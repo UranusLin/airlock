@@ -2,7 +2,7 @@
 
 Working name. Entry for the Nym track of the BNB Privacy Hackathon (HackQuest).
 Deadline to plan against: 2027-01-16 06:59 Taipei (2027-01-15 22:59 UTC).
-Status: draft for the owner's approval.
+Status: approved by the owner on 2026-12-21 (approach A, depth over breadth, one staged demonstration).
 
 ## The problem, in one picture
 
@@ -76,7 +76,7 @@ inside it unmodified.
 | Already done well by | nobody | nymlane | Ripyu, veilverify |
 | Main risk | Rust proxy and container networking | Little left to add | Little left to add |
 
-The owner picked A on 2026-12-21 and asked for more extensions (below).
+The owner picked A on 2026-12-21.
 
 ## Parts
 
@@ -161,31 +161,48 @@ datagram; ICMP ping; an IPv6 connection; a WebSocket; a reused keep-alive
 socket; a worker thread; a Python and a static Go client that ignore proxy
 variables; a connection made after the tunnel is killed.
 
-### 6. Web page
+### 6. Web page and the staged demonstration
 
-A static page (the required "app website"): what Airlock is, the latest
-committed report rendered as tables, the escape-suite result side by side with
-the control, transaction links, and the one command to reproduce. It states
-plainly that the page itself is a viewer; the privacy property belongs to the
-box, not to the visitor's browser.
+One showpiece, and it is the evidence itself: the same escape suite run side by
+side, an ordinary container on the left and Airlock on the right. The headline
+is the count, for example "13 of 13 got out. 0 of 13 got out." The left column
+shows the address the echo service saw for each attempt (a documentation address
+in the committed file); the right column shows the refusal from the flow log.
 
-## Extensions, in priority order
+The static page (the required "app website") carries:
 
-Built only after parts 1 to 6 work end to end.
+- the one-sentence problem first: "Every time your agent reads the chain, its
+  RPC provider learns a little more about you. Airlock leaves it nothing to
+  leak.";
+- a replay of the side-by-side escape run, driven by the committed run files;
+- the flow table: every destination, how it travelled, why any clearnet row
+  exists;
+- latency distributions per flow, mixnet against direct;
+- transaction links for the agent's on-chain steps;
+- a live check a judge can do with nothing installed: the visitor's browser
+  opens its own mixnet tunnel and shows its exit address next to its real one,
+  under a strict content security policy;
+- the one command that regenerates everything.
 
-1. Circuit isolation: a separate tunnel (separate exit) per wallet identity, so
-   one RPC provider cannot link two wallets by exit address. Measured in the
-   report.
-2. Host recipes: one-line configuration to run the BNB Chain MCP server under
-   Airlock from Claude Code, Cursor and similar hosts.
-3. Greenfield as the evidence store for every run, not only the first.
-4. Live browser check on the web page: the visitor's browser opens its own
-   mixnet tunnel and shows its exit address next to its real one, under a strict
-   content security policy.
-5. LLM step through the box (the optional item in part 3) with a committed
-   recording.
-6. Response check: compare the same read across two RPC providers reached
-   through different exits, and flag disagreement.
+The page states plainly that, apart from the live check, it is a viewer: the
+privacy property belongs to the box, not to the visitor's browser. Richness goes
+into evidence, not decoration.
+
+## Extensions
+
+Decided with the owner on 2026-12-21: depth over breadth. Two extensions, both
+of which add to scored items, built only after parts 1 to 6 work end to end.
+
+1. Circuit isolation (flow coverage): a separate tunnel, so a separate exit, per
+   wallet identity, so one RPC provider cannot link two wallets by exit address.
+   Measured in the report.
+2. Host recipes (BNB stack): one-line configuration to run the unmodified BNB
+   Chain MCP server under Airlock from Claude Code, Cursor and similar hosts.
+
+Kept as optional, off by default: the agent's LLM planning step through the box,
+with a committed recording. Dropped: the cross-provider response check (a
+competitor has it and the rubric does not score it) and Greenfield storage for
+every run (the first run's upload is enough).
 
 ## What the owner must do
 
@@ -193,7 +210,7 @@ Built only after parts 1 to 6 work end to end.
 - Start Docker Desktop when the box is tested locally.
 - Approve the X post and the video before they go out. ElevenLabs narration was
   approved on 2026-12-21 for this video.
-- Decide later whether to supply an LLM API key for extension 5.
+- Decide later whether to supply an LLM API key for the optional LLM step.
 
 ## Risks
 
