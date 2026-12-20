@@ -1,0 +1,9 @@
+.git
+.superpowers
+**/target
+**/node_modules
+**/dist
+.env
+.env.*
+docs
+runs

@@ -1,0 +1,50 @@
+# Airlock: `box` has no network except airlock_inner (internal: Docker gives it
+# no route out). Its only next hop is `exit`, which redirects TCP to
+# airlock-exit and routes nothing.
+name: airlock
+
+services:
+  exit:
+    build:
+      context: ..
+      dockerfile: box/Dockerfile.exit
+    image: airlock-exit:dev
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.disable_ipv6: "1"
+    networks:
+      inner:
+        ipv4_address: 10.77.0.2
+      outer:
+        gw_priority: 1
+
+  box:
+    build:
+      context: ..
+      dockerfile: box/Dockerfile.box
+    image: airlock-box:dev
+    # NET_ADMIN to set the route, SETUID/SETGID/SETPCAP to drop privileges;
+    # box-entry.sh drops all of them before the user command runs.
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv4.ping_group_range: "0 2147483647"
+    environment:
+      AIRLOCK_MODE: sealed
+      AIRLOCK_EXIT_ADDR: 10.77.0.2
+    networks:
+      inner:
+        ipv4_address: 10.77.0.10
+    depends_on: [exit]
+
+networks:
+  inner:
+    driver: macvlan
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+  outer: {}

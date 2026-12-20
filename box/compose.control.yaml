@@ -1,0 +1,18 @@
+# The control: the same box image and privilege drop, on an ordinary Docker
+# network with a direct route out. Used to show the escape attempts would
+# succeed without Airlock.
+name: airlock-control
+
+services:
+  box:
+    build:
+      context: ..
+      dockerfile: box/Dockerfile.box
+    image: airlock-box:dev
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, SETPCAP]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv4.ping_group_range: "0 2147483647"
+    environment:
+      AIRLOCK_MODE: control

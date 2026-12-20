@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+# Build context: repository root (see box/compose.yaml).
+
+FROM rust:1.100-slim-trixie AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p airlock-exit \
+ && cp target/release/airlock-exit /airlock-exit
+
+FROM debian:trixie-slim
+# iptables: the redirect and FORWARD policy. tcpdump: networking evidence
+# (docs/box-networking.md); it runs only when invoked by hand.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends iptables iproute2 tcpdump \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /airlock-exit /usr/local/bin/airlock-exit
+COPY box/exit-entry.sh /usr/local/bin/exit-entry.sh
+ENTRYPOINT ["/usr/local/bin/exit-entry.sh"]
+CMD ["airlock-exit"]

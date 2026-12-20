@@ -1,0 +1,10 @@
+[package]
+name = "airlock-exit"
+version = "0.1.0"
+description = "The only way out of the Airlock box"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

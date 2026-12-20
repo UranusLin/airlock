@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1
+# Build context: repository root (see box/compose.yaml).
+# Task 1 box: networking tools only. Node and the BNB tools arrive in Task 4.
+
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl iproute2 iputils-ping libcap2-bin bind9-dnsutils util-linux \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 1000 --user-group agent
+COPY box/box-entry.sh /usr/local/bin/box-entry.sh
+ENTRYPOINT ["/usr/local/bin/box-entry.sh"]
+CMD ["sleep", "infinity"]
