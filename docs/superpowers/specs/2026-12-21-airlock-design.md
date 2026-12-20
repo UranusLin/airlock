@@ -31,6 +31,11 @@ inside it unmodified.
    keys or funds.
 4. An end-to-end agent flow on BNB Chain testnets with transaction hashes.
 
+## Framing
+
+The track asks for a wallet, dApp or agent. The entry is an agent; Airlock is
+the runtime it lives in. README, page and submission text lead with the agent.
+
 ## Non-goals
 
 - Hiding wallet addresses or amounts on chain. The RPC provider still sees which
@@ -140,8 +145,8 @@ by `airlock report`:
    clearnet, with the reason for each clearnet row (Nym API topology lookup and
    the entry gateway only).
 2. Source IP: an echo service asked from inside the box and directly. The direct
-   address is replaced by a documentation address in the committed file; its
-   hash is kept.
+   address is replaced by a documentation address in the committed file. No hash
+   of it is kept: an IPv4 hash can be brute-forced.
 3. Bypass check: the escape suite below, with a guard-off control.
 4. Latency: median and p95 over at least 20 samples per flow, mixnet and direct,
    for at least five flows, including a signed transaction broadcast. Tunnel
@@ -151,9 +156,12 @@ A `Limits:` line states what is not covered.
 
 ### 5. Escape suite
 
-Programs that try to get out, run inside the box and again in an identical
-container with ordinary networking (the control). Expected: every attempt
-reaches the internet in the control and none does in the box.
+Programs that try to get out, run three ways: in an ordinary container (the
+control), in an ordinary container protected by the in-process guard that Nym's
+documentation describes (what the other entries do), and in the box. A packet
+capture decides whether an attempt left outside the mixnet. Expected: all leave
+in the control, none in the box, and some get past the in-process guard. Those
+are the point of the entry.
 
 At least these: direct `fetch` to an IP address; a child process running `curl`;
 a raw TCP socket; UDP DNS to a public resolver; DNS over TCP; a QUIC/UDP
@@ -164,8 +172,8 @@ variables; a connection made after the tunnel is killed.
 ### 6. Web page and the staged demonstration
 
 One showpiece, and it is the evidence itself: the same escape suite run side by
-side, an ordinary container on the left and Airlock on the right. The headline
-is the count, for example "13 of 13 got out. 0 of 13 got out." The left column
+side in three columns: an ordinary container, an in-process guard, and Airlock.
+The headline is the three counts. The left column
 shows the address the echo service saw for each attempt (a documentation address
 in the committed file); the right column shows the refusal from the flow log.
 
