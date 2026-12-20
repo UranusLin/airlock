@@ -1,0 +1,192 @@
+//! Configuration from the environment.
+//!
+//! | variable | default |
+//! | --- | --- |
+//! | `AIRLOCK_LISTEN_ADDR` | `AIRLOCK_INNER_ADDR`, else `10.77.0.2` |
+//! | `AIRLOCK_TRANSPARENT_PORT` / `AIRLOCK_CONNECT_PORT` / `AIRLOCK_SOCKS_PORT` | `15001` / `15002` / `15003` |
+//! | `AIRLOCK_INNER_SUBNET` (never carried) | `10.77.0.0/24` |
+//! | `AIRLOCK_CONTROL` (`host:port` on loopback, or `unix:/path`) | `127.0.0.1:15080` |
+//! | `AIRLOCK_FLOW_LOG` (empty or `off` for none) | `/var/log/airlock/flows.jsonl` |
+//! | `AIRLOCK_FLOW_RING` (lines kept for `GET /flows`) | `100000` |
+//! | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |
+//! | `AIRLOCK_CONNECT_TIMEOUT_MS` | `15000` |
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::policy::Ipv4Net;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ControlAddr {
+    Tcp(SocketAddr),
+    Unix(PathBuf),
+}
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub transparent_listen: SocketAddr,
+    pub connect_listen: SocketAddr,
+    pub socks_listen: SocketAddr,
+    pub control: ControlAddr,
+    pub flow_log: Option<PathBuf>,
+    pub flow_ring: usize,
+    pub inner_net: Ipv4Net,
+    pub ipr: Option<String>,
+    pub connect_timeout: Duration,
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, String> {
+        Self::from_lookup(|k| std::env::var(k).ok())
+    }
+
+    /// Builds the configuration from a variable lookup (tests pass a map).
+    pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let var = |k: &str| {
+            get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        let parse_port = |k: &str, d: u16| -> Result<u16, String> {
+            var(k).map_or(Ok(d), |v| {
+                v.parse().map_err(|_| format!("{k}={v}: not a port"))
+            })
+        };
+
+        let listen_text = var("AIRLOCK_LISTEN_ADDR")
+            .or_else(|| var("AIRLOCK_INNER_ADDR"))
+            .unwrap_or_else(|| "10.77.0.2".into());
+        let listen: Ipv4Addr = listen_text
+            .parse()
+            .map_err(|_| format!("listen address {listen_text}: not an IPv4 address"))?;
+        let at = |port| SocketAddr::new(IpAddr::V4(listen), port);
+
+        let control = match var("AIRLOCK_CONTROL") {
+            None => ControlAddr::Tcp("127.0.0.1:15080".parse().unwrap()),
+            Some(v) => match v.strip_prefix("unix:") {
+                Some(p) => ControlAddr::Unix(PathBuf::from(p)),
+                None => {
+                    let a: SocketAddr = v
+                        .parse()
+                        .map_err(|_| format!("AIRLOCK_CONTROL={v}: not host:port"))?;
+                    if !a.ip().is_loopback() {
+                        return Err(format!(
+                            "AIRLOCK_CONTROL={v}: the control endpoint must be on loopback or a Unix socket"
+                        ));
+                    }
+                    ControlAddr::Tcp(a)
+                }
+            },
+        };
+
+        let flow_log = match get("AIRLOCK_FLOW_LOG") {
+            None => Some(PathBuf::from("/var/log/airlock/flows.jsonl")),
+            Some(v) if v.trim().is_empty() || v.trim() == "off" => None,
+            Some(v) => Some(PathBuf::from(v.trim())),
+        };
+
+        let flow_ring = var("AIRLOCK_FLOW_RING").map_or(Ok(100_000), |v| {
+            v.parse()
+                .map_err(|_| format!("AIRLOCK_FLOW_RING={v}: not a number"))
+        })?;
+
+        let inner_net: Ipv4Net = var("AIRLOCK_INNER_SUBNET")
+            .unwrap_or_else(|| "10.77.0.0/24".into())
+            .parse()
+            .map_err(|e| format!("AIRLOCK_INNER_SUBNET: {e}"))?;
+
+        let timeout_ms: u64 = var("AIRLOCK_CONNECT_TIMEOUT_MS").map_or(Ok(15_000), |v| {
+            v.parse()
+                .map_err(|_| format!("AIRLOCK_CONNECT_TIMEOUT_MS={v}: not a number"))
+        })?;
+
+        Ok(Config {
+            transparent_listen: at(parse_port("AIRLOCK_TRANSPARENT_PORT", 15001)?),
+            connect_listen: at(parse_port("AIRLOCK_CONNECT_PORT", 15002)?),
+            socks_listen: at(parse_port("AIRLOCK_SOCKS_PORT", 15003)?),
+            control,
+            flow_log,
+            flow_ring,
+            inner_net,
+            ipr: var("AIRLOCK_IPR"),
+            connect_timeout: Duration::from_millis(timeout_ms),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn cfg(pairs: &[(&str, &str)]) -> Result<Config, String> {
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        Config::from_lookup(|k| m.get(k).cloned())
+    }
+
+    #[test]
+    fn defaults_bind_inner_address_and_loopback_control() {
+        let c = cfg(&[]).unwrap();
+        assert_eq!(c.transparent_listen, "10.77.0.2:15001".parse().unwrap());
+        assert_eq!(c.connect_listen, "10.77.0.2:15002".parse().unwrap());
+        assert_eq!(c.socks_listen, "10.77.0.2:15003".parse().unwrap());
+        assert_eq!(
+            c.control,
+            ControlAddr::Tcp("127.0.0.1:15080".parse().unwrap())
+        );
+        assert_eq!(
+            c.flow_log,
+            Some(PathBuf::from("/var/log/airlock/flows.jsonl"))
+        );
+        assert_eq!(c.connect_timeout, Duration::from_millis(15_000));
+        assert_eq!(c.inner_net, "10.77.0.0/24".parse().unwrap());
+        assert_eq!(c.ipr, None);
+    }
+
+    #[test]
+    fn overrides() {
+        let c = cfg(&[
+            ("AIRLOCK_INNER_ADDR", "10.77.0.3"),
+            ("AIRLOCK_CONNECT_PORT", "25002"),
+            ("AIRLOCK_CONTROL", "unix:/run/airlock/control.sock"),
+            ("AIRLOCK_FLOW_LOG", "off"),
+            ("AIRLOCK_INNER_SUBNET", "10.88.0.0/16"),
+            ("AIRLOCK_CONNECT_TIMEOUT_MS", "500"),
+            ("AIRLOCK_IPR", "abc"),
+        ])
+        .unwrap();
+        assert_eq!(c.transparent_listen, "10.77.0.3:15001".parse().unwrap());
+        assert_eq!(c.connect_listen, "10.77.0.3:25002".parse().unwrap());
+        assert_eq!(
+            c.control,
+            ControlAddr::Unix("/run/airlock/control.sock".into())
+        );
+        assert_eq!(c.flow_log, None);
+        assert_eq!(c.connect_timeout, Duration::from_millis(500));
+        assert_eq!(c.ipr.as_deref(), Some("abc"));
+        let c = cfg(&[
+            ("AIRLOCK_INNER_ADDR", "10.77.0.3"),
+            ("AIRLOCK_LISTEN_ADDR", "127.0.0.1"),
+        ])
+        .unwrap();
+        assert_eq!(c.socks_listen, "127.0.0.1:15003".parse().unwrap());
+    }
+
+    #[test]
+    fn control_must_not_be_reachable_from_the_box() {
+        assert!(cfg(&[("AIRLOCK_CONTROL", "10.77.0.2:15080")]).is_err());
+        assert!(cfg(&[("AIRLOCK_CONTROL", "0.0.0.0:15080")]).is_err());
+        assert!(cfg(&[("AIRLOCK_CONTROL", "127.0.0.1:9")]).is_ok());
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert!(cfg(&[("AIRLOCK_SOCKS_PORT", "x")]).is_err());
+        assert!(cfg(&[("AIRLOCK_INNER_SUBNET", "10.77.0.0")]).is_err());
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "::1")]).is_err());
+    }
+}

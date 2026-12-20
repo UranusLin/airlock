@@ -1,0 +1,542 @@
+//! The three ways box traffic reaches the exit: transparent (firewall
+//! redirect, original destination from the socket), HTTP CONNECT and SOCKS5.
+//! All three end in [`carry`]: check the destination, take a lease on the
+//! tunnel, dial through it, relay, log one line.
+
+use std::io;
+use std::net::{Ipv4Addr, SocketAddrV4};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::{TcpListener, TcpStream};
+
+use crate::flowlog::{Flow, FlowLog};
+use crate::policy::{self, Ipv4Net};
+use crate::resolver::Resolver;
+use crate::state::{Exit, Lease};
+use crate::tunnel::{BoxStream, DialError};
+
+/// Everything a connection handler needs.
+pub struct Ctx {
+    pub exit: Arc<Exit>,
+    pub log: Arc<FlowLog>,
+    pub resolver: Arc<dyn Resolver>,
+    /// Never carried (the box's own network).
+    pub inner_net: Ipv4Net,
+    pub connect_timeout: Duration,
+    /// Limit for reading a CONNECT head or SOCKS5 negotiation.
+    pub handshake_timeout: Duration,
+}
+
+/// Reads the destination a redirected connection was addressed to.
+pub type OrigDst = Arc<dyn Fn(&TcpStream) -> io::Result<SocketAddrV4> + Send + Sync>;
+
+/// What the client asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dest {
+    V4(Ipv4Addr),
+    Name(String),
+}
+
+async fn accept_loop<F, Fut>(listener: TcpListener, what: &'static str, handle: F)
+where
+    F: Fn(TcpStream) -> Fut,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    loop {
+        match listener.accept().await {
+            Ok((stream, _)) => {
+                let _ = stream.set_nodelay(true);
+                tokio::spawn(handle(stream));
+            }
+            Err(e) => {
+                tracing::warn!(listener = what, error = %e, "accept failed");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    }
+}
+
+pub async fn serve_transparent(listener: TcpListener, ctx: Arc<Ctx>, orig: OrigDst) {
+    accept_loop(listener, "transparent", move |stream| {
+        let ctx = ctx.clone();
+        let orig = orig.clone();
+        async move { handle_transparent(stream, ctx, orig).await }
+    })
+    .await
+}
+
+pub async fn serve_connect(listener: TcpListener, ctx: Arc<Ctx>) {
+    accept_loop(listener, "connect", move |stream| {
+        let ctx = ctx.clone();
+        async move { handle_connect(stream, ctx).await }
+    })
+    .await
+}
+
+pub async fn serve_socks5(listener: TcpListener, ctx: Arc<Ctx>) {
+    accept_loop(listener, "socks5", move |stream| {
+        let ctx = ctx.clone();
+        async move { handle_socks5(stream, ctx).await }
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- transparent
+
+async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
+    let mut flow = ctx.log.begin("tcp", "transparent");
+    let dst = match orig(&client) {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::warn!(error = %e, "no original destination");
+            return flow.refuse("no_original_dst");
+        }
+    };
+    flow.set_ip(Some(dst.ip().to_string()));
+    flow.set_port(dst.port());
+    match dial(&ctx, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
+        Ok((up, lease, ms)) => relay(client, up, Vec::new(), lease, flow, ms).await,
+        Err(reason) => flow.refuse(reason),
+    }
+}
+
+// ------------------------------------------------------------------- CONNECT
+
+/// Parses `host:port` from a CONNECT request line's target.
+pub fn parse_authority(target: &str) -> Result<(Dest, u16), &'static str> {
+    if target.starts_with('[') {
+        return Err("ipv6_not_carried");
+    }
+    let (host, port) = target.rsplit_once(':').ok_or("bad_request")?;
+    let port: u16 = port.parse().map_err(|_| "bad_request")?;
+    if port == 0 {
+        return Err("bad_request");
+    }
+    Ok((parse_host(host)?, port))
+}
+
+/// An IPv4 literal or a DNS name; IPv6 is refused.
+pub fn parse_host(host: &str) -> Result<Dest, &'static str> {
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return Ok(Dest::V4(ip));
+    }
+    if host.contains(':') {
+        return Err("ipv6_not_carried");
+    }
+    let host = host.trim_end_matches('.');
+    let valid = !host.is_empty()
+        && host.len() <= 253
+        && host.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && l.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        });
+    if !valid {
+        return Err("bad_request");
+    }
+    Ok(Dest::Name(host.to_ascii_lowercase()))
+}
+
+fn http_status(reason: &str) -> &'static str {
+    match reason {
+        policy::NOT_PUBLIC => "403 Forbidden",
+        "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" => "503 Service Unavailable",
+        "connect_timeout" => "504 Gateway Timeout",
+        "bad_request" => "400 Bad Request",
+        "not_connect" => "405 Method Not Allowed",
+        _ => "502 Bad Gateway",
+    }
+}
+
+async fn http_refuse(client: &mut TcpStream, reason: &str) {
+    let resp = format!(
+        "HTTP/1.1 {}\r\nX-Airlock-Reason: {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        http_status(reason)
+    );
+    let _ = client.write_all(resp.as_bytes()).await;
+    let _ = client.shutdown().await;
+}
+
+/// Reads up to the end of the request head. Returns the head and any bytes
+/// that followed it.
+async fn read_http_head(client: &mut TcpStream) -> io::Result<(String, Vec<u8>)> {
+    const MAX: usize = 8192;
+    let mut buf = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 1024];
+    loop {
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let rest = buf.split_off(end + 4);
+            return Ok((String::from_utf8_lossy(&buf).into_owned(), rest));
+        }
+        if buf.len() > MAX {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "head too long"));
+        }
+        let n = client.read(&mut chunk).await?;
+        if n == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
+}
+
+async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
+    let mut flow = ctx.log.begin("tcp", "connect");
+    let (head, rest) =
+        match tokio::time::timeout(ctx.handshake_timeout, read_http_head(&mut client)).await {
+            Ok(Ok(h)) => h,
+            _ => {
+                http_refuse(&mut client, "bad_request").await;
+                return flow.refuse("bad_request");
+            }
+        };
+    let mut parts = head.lines().next().unwrap_or("").split_whitespace();
+    let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if !method.eq_ignore_ascii_case("CONNECT") {
+        http_refuse(&mut client, "not_connect").await;
+        return flow.refuse("not_connect");
+    }
+    let (dest, port) = match parse_authority(target) {
+        Ok(d) => d,
+        Err(reason) => {
+            http_refuse(&mut client, reason).await;
+            return flow.refuse(reason);
+        }
+    };
+    flow.set_port(port);
+    match dial(&ctx, &mut flow, dest, port).await {
+        Ok((up, lease, ms)) => {
+            if client
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .is_err()
+            {
+                return flow.tunnelled(Some("client_gone"), ms, 0, 0);
+            }
+            relay(client, up, rest, lease, flow, ms).await
+        }
+        Err(reason) => {
+            http_refuse(&mut client, reason).await;
+            flow.refuse(reason)
+        }
+    }
+}
+
+// -------------------------------------------------------------------- SOCKS5
+
+fn socks_rep(reason: &str) -> u8 {
+    match reason {
+        policy::NOT_PUBLIC => 0x02,
+        "connect_failed" => 0x05,
+        "connect_timeout" | "no_resolver" | "resolve_failed" => 0x04,
+        "socks_cmd_not_supported" => 0x07,
+        "ipv6_not_carried" => 0x08,
+        _ => 0x01,
+    }
+}
+
+async fn socks_reply(client: &mut TcpStream, rep: u8) -> io::Result<()> {
+    client.write_all(&[5, rep, 0, 1, 0, 0, 0, 0, 0, 0]).await
+}
+
+enum SocksReq {
+    Connect(Dest, u16),
+    /// Negotiation done; refuse with this reason (a reply is still owed).
+    Refuse(&'static str, Option<String>, u16),
+}
+
+async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
+    let mut hdr = [0u8; 2];
+    client.read_exact(&mut hdr).await?;
+    if hdr[0] != 5 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not SOCKS5"));
+    }
+    let mut methods = vec![0u8; hdr[1] as usize];
+    client.read_exact(&mut methods).await?;
+    if !methods.contains(&0) {
+        client.write_all(&[5, 0xff]).await?;
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "no acceptable auth",
+        ));
+    }
+    client.write_all(&[5, 0]).await?;
+
+    let mut req = [0u8; 4];
+    client.read_exact(&mut req).await?;
+    if req[0] != 5 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "not SOCKS5"));
+    }
+    let (dest, name) = match req[3] {
+        1 => {
+            let mut ip = [0u8; 4];
+            client.read_exact(&mut ip).await?;
+            (Ok(Dest::V4(Ipv4Addr::from(ip))), None)
+        }
+        3 => {
+            let mut len = [0u8; 1];
+            client.read_exact(&mut len).await?;
+            let mut name = vec![0u8; len[0] as usize];
+            client.read_exact(&mut name).await?;
+            let name = String::from_utf8_lossy(&name).into_owned();
+            (parse_host(&name), Some(name))
+        }
+        4 => {
+            let mut ip = [0u8; 16];
+            client.read_exact(&mut ip).await?;
+            (Err("ipv6_not_carried"), None)
+        }
+        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "bad ATYP")),
+    };
+    let mut port = [0u8; 2];
+    client.read_exact(&mut port).await?;
+    let port = u16::from_be_bytes(port);
+    if req[1] != 1 {
+        return Ok(SocksReq::Refuse("socks_cmd_not_supported", name, port));
+    }
+    Ok(match dest {
+        Ok(d) => SocksReq::Connect(d, port),
+        Err(reason) => SocksReq::Refuse(reason, name, port),
+    })
+}
+
+async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
+    let mut flow = ctx.log.begin("tcp", "socks5");
+    let req = match tokio::time::timeout(ctx.handshake_timeout, socks_negotiate(&mut client)).await
+    {
+        Ok(Ok(r)) => r,
+        _ => return flow.refuse("bad_request"),
+    };
+    let (dest, port) = match req {
+        SocksReq::Connect(d, p) => (d, p),
+        SocksReq::Refuse(reason, name, port) => {
+            flow.set_host(name);
+            flow.set_port(port);
+            let _ = socks_reply(&mut client, socks_rep(reason)).await;
+            return flow.refuse(reason);
+        }
+    };
+    flow.set_port(port);
+    match dial(&ctx, &mut flow, dest, port).await {
+        Ok((up, lease, ms)) => {
+            if socks_reply(&mut client, 0).await.is_err() {
+                return flow.tunnelled(Some("client_gone"), ms, 0, 0);
+            }
+            relay(client, up, Vec::new(), lease, flow, ms).await
+        }
+        Err(reason) => {
+            let _ = socks_reply(&mut client, socks_rep(reason)).await;
+            flow.refuse(reason)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- dial/relay
+
+/// Resolves (through the [`Resolver`] only), checks the destination and opens
+/// a connection through the tunnel. Records host/ip/port in `flow`.
+async fn dial(
+    ctx: &Ctx,
+    flow: &mut Flow,
+    dest: Dest,
+    port: u16,
+) -> Result<(BoxStream, Lease, u64), &'static str> {
+    flow.set_port(port);
+    if let Dest::V4(ip) = &dest {
+        flow.set_ip(Some(ip.to_string()));
+        if !policy::is_public(*ip, &ctx.inner_net) {
+            return Err(policy::NOT_PUBLIC);
+        }
+    }
+    let lease = ctx.exit.acquire()?;
+    let ip = match dest {
+        Dest::V4(ip) => ip,
+        Dest::Name(name) => {
+            flow.set_host(Some(name.clone()));
+            let ip = match ctx.resolver.resolve(&name).await {
+                Ok(ip) => ip,
+                Err(reason) => return Err(static_reason(&reason)),
+            };
+            flow.set_ip(Some(ip.to_string()));
+            if !policy::is_public(ip, &ctx.inner_net) {
+                return Err(policy::NOT_PUBLIC);
+            }
+            ip
+        }
+    };
+    let addr = SocketAddrV4::new(ip, port);
+    let t0 = std::time::Instant::now();
+    let attempt = tokio::time::timeout(ctx.connect_timeout, lease.tunnel.tcp_connect(addr));
+    let result = tokio::select! {
+        r = attempt => r,
+        _ = lease.cut.cancelled() => return Err(lease.cut.reason()),
+    };
+    match result {
+        Err(_) => Err("connect_timeout"),
+        Ok(Err(DialError::Unreachable(e))) => {
+            tracing::debug!(%addr, error = %e, "connect failed");
+            Err("connect_failed")
+        }
+        Ok(Err(DialError::TunnelDown(r))) => {
+            ctx.exit.report_failure(lease.generation, &r).await;
+            Err("tunnel_failed")
+        }
+        Ok(Ok(stream)) => Ok((stream, lease, t0.elapsed().as_millis() as u64)),
+    }
+}
+
+/// Maps a resolver's reason to the static set used in the log.
+fn static_reason(r: &str) -> &'static str {
+    match r {
+        "no_resolver" => "no_resolver",
+        "nxdomain" => "nxdomain",
+        "no_a_record" => "no_a_record",
+        _ => "resolve_failed",
+    }
+}
+
+/// Counts bytes read through it.
+struct Counted<S> {
+    inner: S,
+    read: Arc<AtomicU64>,
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let before = buf.filled().len();
+        let r = Pin::new(&mut self.inner).poll_read(cx, buf);
+        let n = buf.filled().len() - before;
+        self.read.fetch_add(n as u64, Ordering::Relaxed);
+        r
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+/// Relays until either side closes or the lease is cut, then logs the flow.
+/// `early` holds client bytes read past the CONNECT head.
+async fn relay(
+    client: TcpStream,
+    upstream: BoxStream,
+    early: Vec<u8>,
+    lease: Lease,
+    flow: Flow,
+    ms_connect: u64,
+) {
+    let up = Arc::new(AtomicU64::new(0));
+    let down = Arc::new(AtomicU64::new(0));
+    let mut c = Counted {
+        inner: client,
+        read: up.clone(),
+    };
+    let mut u = Counted {
+        inner: upstream,
+        read: down.clone(),
+    };
+    let work = async {
+        if !early.is_empty() {
+            u.inner.write_all(&early).await?;
+            up.fetch_add(early.len() as u64, Ordering::Relaxed);
+        }
+        tokio::io::copy_bidirectional(&mut c, &mut u)
+            .await
+            .map(|_| ())
+    };
+    let reason = tokio::select! {
+        r = work => match r {
+            Ok(()) => None,
+            Err(_) => Some("relay_error"),
+        },
+        _ = lease.cut.cancelled() => Some(lease.cut.reason()),
+    };
+    // Dropping both streams closes the client's connection and the tunnel's.
+    drop(c);
+    drop(u);
+    flow.tunnelled(
+        reason,
+        ms_connect,
+        up.load(Ordering::Relaxed),
+        down.load(Ordering::Relaxed),
+    );
+}
+
+// ------------------------------------------------------------ SO_ORIGINAL_DST
+
+/// The destination the box addressed before the firewall redirected the
+/// connection to the transparent port.
+#[cfg(target_os = "linux")]
+pub fn original_dst(stream: &TcpStream) -> io::Result<SocketAddrV4> {
+    use std::os::fd::AsRawFd;
+
+    // SAFETY: getsockopt writes at most `len` bytes into `addr`, which is a
+    // zeroed sockaddr_in owned by this frame.
+    let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+    let rc = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_IP,
+            libc::SO_ORIGINAL_DST,
+            (&mut addr as *mut libc::sockaddr_in).cast(),
+            &mut len,
+        )
+    };
+    if rc != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let ip = Ipv4Addr::from(u32::from_be(addr.sin_addr.s_addr));
+    Ok(SocketAddrV4::new(ip, u16::from_be(addr.sin_port)))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn original_dst(_stream: &TcpStream) -> io::Result<SocketAddrV4> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "SO_ORIGINAL_DST is Linux-only",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authority_parsing() {
+        assert_eq!(
+            parse_authority("1.2.3.4:443"),
+            Ok((Dest::V4([1, 2, 3, 4].into()), 443))
+        );
+        assert_eq!(
+            parse_authority("API.ipify.org:443"),
+            Ok((Dest::Name("api.ipify.org".into()), 443))
+        );
+        assert_eq!(parse_authority("[::1]:443"), Err("ipv6_not_carried"));
+        assert_eq!(parse_authority("host"), Err("bad_request"));
+        assert_eq!(parse_authority("host:0"), Err("bad_request"));
+        assert_eq!(parse_authority("ho st:80"), Err("bad_request"));
+        assert_eq!(parse_authority("a..b:80"), Err("bad_request"));
+    }
+}

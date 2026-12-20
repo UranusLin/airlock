@@ -1,0 +1,221 @@
+//! Shared harness: the whole exit (state, flow log, three listeners, control
+//! endpoint) on 127.0.0.1 ephemeral ports, with a fake tunnel and resolver.
+#![allow(dead_code)]
+
+use std::net::{SocketAddr, SocketAddrV4};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use airlock_exit::control;
+use airlock_exit::flowlog::FlowLog;
+use airlock_exit::listen::{self, Ctx, OrigDst};
+use airlock_exit::policy::Ipv4Net;
+use airlock_exit::resolver::{NoResolver, Resolver};
+use airlock_exit::state::Exit;
+use airlock_exit::testing::FakeFactory;
+use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+pub struct Opts {
+    pub gate_open: bool,
+    pub connect_timeout: Duration,
+    pub resolver: Arc<dyn Resolver>,
+}
+
+impl Default for Opts {
+    fn default() -> Self {
+        Opts {
+            gate_open: true,
+            connect_timeout: Duration::from_secs(5),
+            resolver: Arc::new(NoResolver),
+        }
+    }
+}
+
+pub struct Stack {
+    pub exit: Arc<Exit>,
+    pub log: Arc<FlowLog>,
+    pub factory: Arc<FakeFactory>,
+    pub transparent: SocketAddr,
+    pub connect: SocketAddr,
+    pub socks: SocketAddr,
+    pub control: SocketAddr,
+    /// What the transparent listener reports as the original destination.
+    pub transparent_dst: Arc<Mutex<SocketAddrV4>>,
+    pub log_path: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+pub async fn start(opts: Opts) -> Stack {
+    let dir = tempfile::tempdir().unwrap();
+    let log_path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&log_path), 10_000).unwrap();
+    let factory = Arc::new(FakeFactory::new(opts.gate_open));
+    let exit = Exit::new(factory.clone());
+    exit.start();
+    if opts.gate_open {
+        assert!(
+            exit.wait_ready(Duration::from_secs(2)).await,
+            "fake tunnel never ready"
+        );
+    }
+
+    let ctx = Arc::new(Ctx {
+        exit: exit.clone(),
+        log: log.clone(),
+        resolver: opts.resolver,
+        inner_net: "10.77.0.0/24".parse::<Ipv4Net>().unwrap(),
+        connect_timeout: opts.connect_timeout,
+        handshake_timeout: Duration::from_secs(5),
+    });
+
+    let transparent_dst = Arc::new(Mutex::new("93.184.216.34:443".parse().unwrap()));
+    let dst = transparent_dst.clone();
+    let orig: OrigDst = Arc::new(move |_s: &TcpStream| Ok(*dst.lock().unwrap()));
+
+    let t = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let c = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let s = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let k = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (transparent, connect, socks, control_addr) = (
+        t.local_addr().unwrap(),
+        c.local_addr().unwrap(),
+        s.local_addr().unwrap(),
+        k.local_addr().unwrap(),
+    );
+    tokio::spawn(listen::serve_transparent(t, ctx.clone(), orig));
+    tokio::spawn(listen::serve_connect(c, ctx.clone()));
+    tokio::spawn(listen::serve_socks5(s, ctx.clone()));
+    tokio::spawn(control::serve_tcp(k, exit.clone(), log.clone()));
+
+    Stack {
+        exit,
+        log,
+        factory,
+        transparent,
+        connect,
+        socks,
+        control: control_addr,
+        transparent_dst,
+        log_path,
+        _dir: dir,
+    }
+}
+
+/// Reads the flow log file as JSON values.
+pub fn read_log(path: &Path) -> Vec<Value> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("flow log line is JSON"))
+        .collect()
+}
+
+/// Waits until the flow log has at least `n` lines.
+pub async fn wait_lines(path: &Path, n: usize, within: Duration) -> Vec<Value> {
+    let deadline = Instant::now() + within;
+    loop {
+        let lines = read_log(path);
+        if lines.len() >= n || Instant::now() > deadline {
+            return lines;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Sends an HTTP CONNECT and returns the stream and the response head.
+pub async fn http_connect(proxy: SocketAddr, target: &str) -> (TcpStream, String) {
+    let mut s = TcpStream::connect(proxy).await.unwrap();
+    s.write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n").as_bytes())
+        .await
+        .unwrap();
+    let head = read_head(&mut s).await;
+    (s, head)
+}
+
+pub async fn read_head(s: &mut TcpStream) -> String {
+    let mut buf = Vec::new();
+    let mut b = [0u8; 1];
+    while !buf.ends_with(b"\r\n\r\n") {
+        match s.read(&mut b).await {
+            Ok(0) | Err(_) => break,
+            Ok(_) => buf.push(b[0]),
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+pub enum SocksTarget<'a> {
+    V4([u8; 4]),
+    Name(&'a str),
+    V6([u8; 16]),
+}
+
+/// Runs a SOCKS5 no-auth CONNECT and returns the stream and the REP byte.
+pub async fn socks5_connect(
+    proxy: SocketAddr,
+    target: SocksTarget<'_>,
+    port: u16,
+) -> (TcpStream, u8) {
+    let mut s = TcpStream::connect(proxy).await.unwrap();
+    s.write_all(&[5, 1, 0]).await.unwrap();
+    let mut sel = [0u8; 2];
+    s.read_exact(&mut sel).await.unwrap();
+    assert_eq!(sel, [5, 0]);
+    let mut req = vec![5, 1, 0];
+    match target {
+        SocksTarget::V4(ip) => {
+            req.push(1);
+            req.extend_from_slice(&ip);
+        }
+        SocksTarget::Name(n) => {
+            req.push(3);
+            req.push(n.len() as u8);
+            req.extend_from_slice(n.as_bytes());
+        }
+        SocksTarget::V6(ip) => {
+            req.push(4);
+            req.extend_from_slice(&ip);
+        }
+    }
+    req.extend_from_slice(&port.to_be_bytes());
+    s.write_all(&req).await.unwrap();
+    let mut rep = [0u8; 10];
+    s.read_exact(&mut rep).await.unwrap();
+    assert_eq!(rep[0], 5);
+    (s, rep[1])
+}
+
+/// One HTTP request to the control endpoint; returns (status, body).
+pub async fn control(addr: SocketAddr, method: &str, path: &str) -> (u16, String) {
+    let mut s = TcpStream::connect(addr).await.unwrap();
+    s.write_all(
+        format!("{method} {path} HTTP/1.1\r\nHost: control\r\nContent-Length: 0\r\n\r\n")
+            .as_bytes(),
+    )
+    .await
+    .unwrap();
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).await.unwrap();
+    let text = String::from_utf8_lossy(&out).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, body.to_string())
+}
+
+/// Reads until EOF or error; returns true if the peer closed within `d`.
+pub async fn closed_within(s: &mut TcpStream, d: Duration) -> bool {
+    let mut buf = [0u8; 1024];
+    let res = tokio::time::timeout(d, async {
+        loop {
+            match s.read(&mut buf).await {
+                Ok(0) | Err(_) => return,
+                Ok(_) => continue,
+            }
+        }
+    })
+    .await;
+    res.is_ok()
+}
