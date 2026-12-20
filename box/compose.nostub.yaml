@@ -1,0 +1,5 @@
+# Test override: exit keeps its firewall but runs no listener.
+# docker compose -f compose.yaml -f compose.nostub.yaml up -d exit
+services:
+  exit:
+    command: ["sleep", "infinity"]

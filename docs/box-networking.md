@@ -43,47 +43,99 @@ curl's exit code.
 
 ## What failed first: the `bridge` driver
 
-With `inner` as a normal `internal: true` bridge network, `curl -m 5
-https://1.1.1.1` from the box timed out. The stub logged nothing. Traffic from
-the box to `10.77.0.2` itself (in-subnet) was redirected correctly, which shows
-that the redirect and `SO_ORIGINAL_DST` work:
+With `inner` as an ordinary `internal: true` bridge network (otherwise the same
+compose file), TCP from the box to off-subnet addresses never reached `exit`.
+Commands and output as run:
 
 ```
-$ docker compose run --rm --no-deps box sh -c 'ip route; curl -m 5 -sS https://1.1.1.1; echo "curl exit=$?"'
-default via 10.77.0.2 dev eth0
-10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10
+$ docker compose run --rm --no-deps box sh -c 'ip -4 addr show | grep inet; ip route; cat /etc/resolv.conf; id; grep ^Cap /proc/self/status; curl -m 5 -sS https://1.1.1.1; echo "curl exit=$?"'
+    inet 127.0.0.1/8 scope host lo
+    inet 10.77.0.10/24 brd 10.77.0.255 scope global eth0
+default via 10.77.0.2 dev eth0 
+10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10 
+nameserver 10.77.0.2
+options ndots:0
+uid=1000(agent) gid=1000(agent) groups=1000(agent)
+CapInh:	0000000000000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+CapAmb:	0000000000000000
 curl: (28) Connection timed out after 5005 milliseconds
 curl exit=28
+$ docker compose logs exit | tail -2
+exit-1  | exit-entry: inner=eth0 (10.77.0.2) ip_forward=0 FORWARD=DROP tcp->:15001
+exit-1  | airlock-exit stub: transparent listener on 0.0.0.0:15001, relaying nothing
+```
 
+The command below captured on exit's inner interface while the box curled `1.1.1.1` and then `10.77.0.2:80`. The capture ran in the
+background with `docker compose exec -T exit timeout 7 tcpdump -Z root -eni eth0 -c 10 not arp`.
+The in-subnet flow arrives, is redirected, and the stub reads its original
+destination. The SYN to `1.1.1.1` never appears:
+
+```
 $ docker compose run --rm --no-deps box sh -c 'curl -m 3 -sS https://1.1.1.1; curl -m 3 -sS http://10.77.0.2:80'
 curl: (28) Connection timed out after 3001 milliseconds
 curl: (56) Recv failure: Connection reset by peer
-# capture on exit's inner interface: only the 10.77.0.2:80 flow appears, no SYN to 1.1.1.1
-19:51:07.536370 9e:e0:5f:95:45:2a > 8e:53:0f:1a:6a:a2, ethertype IPv4 (0x0800), length 74: 10.77.0.10.34516 > 10.77.0.2.80: Flags [S], ...
-# stub:
-transparent peer=10.77.0.10:34516 original_dst=10.77.0.2:80 verdict=closed reason=stub
+
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+6 packets captured
+6 packets received by filter
+0 packets dropped by kernel
+19:51:07.536370 9e:e0:5f:95:45:2a > 8e:53:0f:1a:6a:a2, ethertype IPv4 (0x0800), length 74: 10.77.0.10.34516 > 10.77.0.2.80: Flags [S], seq 1008363585, win 64240, options [mss 1460,sackOK,TS val 1315980326 ecr 0,nop,wscale 10], length 0
+19:51:07.536386 8e:53:0f:1a:6a:a2 > 9e:e0:5f:95:45:2a, ethertype IPv4 (0x0800), length 74: 10.77.0.2.80 > 10.77.0.10.34516: Flags [S.], seq 2789141040, ack 1008363586, win 65160, options [mss 1460,sackOK,TS val 1396650190 ecr 1315980326,nop,wscale 10], length 0
+19:51:07.536396 9e:e0:5f:95:45:2a > 8e:53:0f:1a:6a:a2, ethertype IPv4 (0x0800), length 66: 10.77.0.10.34516 > 10.77.0.2.80: Flags [.], ack 1, win 63, options [nop,nop,TS val 1315980326 ecr 1396650190], length 0
+19:51:07.536426 9e:e0:5f:95:45:2a > 8e:53:0f:1a:6a:a2, ethertype IPv4 (0x0800), length 139: 10.77.0.10.34516 > 10.77.0.2.80: Flags [P.], seq 1:74, ack 1, win 63, options [nop,nop,TS val 1315980326 ecr 1396650190], length 73: HTTP: GET / HTTP/1.1
+19:51:07.536429 8e:53:0f:1a:6a:a2 > 9e:e0:5f:95:45:2a, ethertype IPv4 (0x0800), length 66: 10.77.0.2.80 > 10.77.0.10.34516: Flags [.], ack 74, win 64, options [nop,nop,TS val 1396650190 ecr 1315980326], length 0
+19:51:07.536444 8e:53:0f:1a:6a:a2 > 9e:e0:5f:95:45:2a, ethertype IPv4 (0x0800), length 66: 10.77.0.2.80 > 10.77.0.10.34516: Flags [R.], seq 1, ack 74, win 64, options [nop,nop,TS val 1396650190 ecr 1315980326], length 0
+
+$ docker compose logs exit | tail -1
+exit-1  | transparent peer=10.77.0.10:34516 original_dst=10.77.0.2:80 verdict=closed reason=stub
 ```
 
-The cause is in the Docker Desktop VM. The command below only reads the rules; nothing was changed. Docker's
-`DOCKER-INTERNAL` chain drops any frame entering the internal bridge whose
-destination is outside the subnet. With `bridge-nf-call-iptables=1` this
-applies to bridged traffic, so the box's SYNs to `1.1.1.1`, sent to `exit`'s MAC,
-are dropped on the bridge (counter 12 = the curl retries):
+The cause is in the Docker Desktop VM. The command below only reads rules; nothing in the
+VM was changed. Docker's `DOCKER-INTERNAL` chain drops any frame entering the
+internal bridge whose destination is outside the subnet. With
+`bridge-nf-call-iptables=1` that applies to bridged traffic, so the box's SYNs to
+`1.1.1.1`, sent to exit's MAC, are dropped on the bridge. The drop counter had
+risen to 12 packets after the curls above:
 
 ```
-$ docker run --rm --privileged --net=host --entrypoint sh airlock-exit:dev -c '...; iptables -S DOCKER-INTERNAL -v'
+$ docker run --rm --privileged --net=host --entrypoint sh airlock-exit:dev -c 'echo "# bridge-nf-call-iptables=$(cat /proc/sys/net/bridge/bridge-nf-call-iptables)"; iptables -S DOCKER-INTERNAL -v 2>/dev/null; iptables -L DOCKER-INTERNAL -v -n'
 # bridge-nf-call-iptables=1
 -N DOCKER-INTERNAL
 -A DOCKER-INTERNAL ! -s 10.77.0.0/24 -o br-444cb5e2d699 -c 0 0 -j DROP
 -A DOCKER-INTERNAL ! -d 10.77.0.0/24 -i br-444cb5e2d699 -c 12 720 -j DROP
+Chain DOCKER-INTERNAL (1 references)
+ pkts bytes target     prot opt in     out     source               destination         
+    0     0 DROP       all  --  *      br-444cb5e2d699 !10.77.0.0/24         0.0.0.0/0           
+   12   720 DROP       all  --  br-444cb5e2d699 *       0.0.0.0/0           !10.77.0.0/24        
 ```
 
-A `macvlan` network with `internal: true` has no bridge and no host
-iptables in the path. Docker creates a dummy parent link (`dm-<id>`, no
-uplink) and the containers talk at L2 directly. The VM host netns has no
-`10.77.0.0/24` address, so there is no gateway for the box to reach. The same
-issue would occur with Docker Engine on a Linux host, so `macvlan` is the choice
-everywhere, not only on macOS.
+### Why macvlan works
+
+A `macvlan` network with `internal: true` has no bridge, so no bridge
+netfilter sits in the path. Docker gives it a dummy parent link (`dm-<id>`, no
+uplink), and the containers talk at L2 directly. The VM's host namespace has no
+`10.77.0.0/24` address, so the box has no gateway to reach. The commands below are read-only and were run while the macvlan stack was up:
+
+```
+$ docker run --rm --net=host --entrypoint sh airlock-exit:dev -c 'ip -o link show | grep -i "dm-\|dummy" | cut -c1-120'
+3: dummy0: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000\    link/ether a6:25:da
+41: dm-d8ac265494c2: <BROADCAST,NOARP,UP,LOWER_UP> mtu 1500 qdisc noqueue state UNKNOWN mode DEFAULT group default \
+
+$ docker run --rm --net=host --entrypoint sh airlock-exit:dev -c 'ip -4 addr | grep 10.77 || echo "no 10.77 address in VM host netns"'
+no 10.77 address in VM host netns
+```
+
+Docker Engine on a Linux host installs the same `DOCKER-INTERNAL` rules, so the bridge
+driver should fail there as well. **This is expected but untested**: only Docker
+Desktop on macOS was tried.
+
+With macvlan, isolation no longer depends on Docker's `DOCKER-INTERNAL` rules. It
+depends on three things: the dummy parent with no uplink, the missing default route
+in the box (the box adds a route to `exit` only), and `ip_forward=0` plus
+`FORWARD DROP` in `exit`.
 
 ## Verification (macvlan, final)
 
@@ -95,7 +147,7 @@ pasted as run; lines where compose reports network/container creation are remove
 | # | check | result | where in the log |
 |---|---|---|---|
 | 1 | `curl -m 5 https://1.1.1.1` from box reaches the stub | stub logs `original_dst=1.1.1.1:443` | `##### 1.` |
-| 2 | same curl with the stub stopped (exit runs `sleep infinity`, nat rules still present) | `curl: (7) ... Could not connect to server` after 0 ms (RST from exit, no fallback) | `##### 2.` |
+| 2 | same curl with the stub stopped (`box/compose.nostub.yaml`: exit runs `sleep infinity`, nat rules still present) | `curl: (7) ... Could not connect to server` after 0 ms (RST from exit, no fallback) | `##### 2.` |
 | 3 | `ping -c1 -W2 1.1.1.1` | `100% packet loss` (not a permission error; `ping_group_range` allows unprivileged ICMP) | `##### 3.` |
 | 4 | UDP to `9.9.9.9:53` does not leave | seen on exit's inner `eth0`, **absent** from the outer `eth1` capture; the positive control (same query from exit's own netns) appears on `eth1` with its reply, which shows the outer capture and filter are working; `ip_forward=0`, `-P FORWARD DROP` | `##### 4.` |
 | 5 | user command has no capabilities | `CapInh/CapPrm/CapEff/CapBnd/CapAmb` all 0, `NoNewPrivs: 1`, uid 1000; `ip route replace` -> `Operation not permitted` | `##### 5.` |
@@ -317,19 +369,15 @@ $ docker compose run --rm --no-deps box dig @127.0.0.11 +tries=1 +time=2 example
 
 [exit=0]
 
-##### 2. stub stopped, firewall still up
-$ docker compose down
+##### 2. stub stopped, firewall still up (rerun with the committed override box/compose.nostub.yaml)
+$ docker compose -f compose.yaml -f compose.nostub.yaml up -d exit
 [exit=0]
 
-$ docker compose -f compose.yaml -f /private/tmp/claude-501/s/340198595373/scratchpad/nostub.yaml up -d exit
-[exit=0]
-
-$ docker compose exec -T exit sh -c 'iptables -t nat -S AIRLOCK_INNER; echo pid1=$(tr \\0 \  < /proc/1/cmdline); ls /proc | grep -c ^[0-9]'
+$ docker compose exec -T exit sh -c 'iptables -t nat -S AIRLOCK_INNER; echo pid1=$(tr \\0 \  < /proc/1/cmdline)'
 -N AIRLOCK_INNER
 -A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 53 -j RETURN
 -A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports 15001
 pid1=sleep infinity
-4
 [exit=0]
 
 $ docker compose run --rm --no-deps box curl -m 5 -sS https://1.1.1.1
@@ -366,3 +414,33 @@ $ docker compose -f compose.control.yaml down
   DNS to its resolver"). TCP/53 to foreign resolvers already reaches 15001.
 - `exit` runs its process as root with `NET_ADMIN`/`NET_RAW`. tcpdump is in the
   exit image only to produce this evidence.
+- `box` has a fixed address, so it can exist only once. With the stack up
+  (`docker compose up -d`), a second box via `compose run` fails. Task 4's
+  `airlock run` must either start `exit` alone and `run` the box (as these tests
+  do), or `exec` into a running box through a path that still drops privileges.
+  Never use plain `compose exec`. Output:
+
+```
+$ docker compose up -d
+[exit=0]
+
+$ docker compose run --rm box true
+ Container airlock-exit-1 Running 
+Error response from daemon: failed to set up container networking: Address already in use
+[exit=1]
+
+$ docker compose ps --format '{{.Name}} {{.Status}}'
+airlock-box-1 Up 2 seconds
+airlock-exit-1 Up 2 seconds
+[exit=0]
+
+$ docker compose down
+[exit=0]
+
+```
+- `exit`'s INPUT policy is ACCEPT. Any socket bound on the inner address (or
+  `0.0.0.0`) is reachable from the box. Task 2's control endpoint must bind
+  `127.0.0.1`/a Unix socket, and an INPUT allow-list on the inner interface
+  (15001, 53) would make that hold even if a bind is wrong.
+- macvlan is not available on rootless Docker, and it has not been tried on
+  Docker Engine on Linux or on judges' machines.
