@@ -105,6 +105,15 @@ One binary, the only process with a real network connection.
   verdict (tunnelled, refused). The routing report is built from this log.
 - UDP other than DNS is refused and logged (QUIC falls back to TCP).
 - IPv6 inside the box is off.
+- Watchdog (added 2026-12-21, owner asked for it to be a shown feature). The
+  Nym client gives no health signal, so a tunnel can die without the exit
+  noticing. The exit probes through the tunnel every 30 s; two failures in a
+  row mark the tunnel failed, drop every open relay, refuse new connections and
+  rebuild with backoff (5, 15, 60 s). `/state` reports the probe counters. A
+  dead tunnel never leaks, because the box has no other route; what the
+  watchdog adds is that the box says it is down instead of hanging, and comes
+  back without a person. Half-closed relays are closed after 10 s, idle ones
+  after 300 s, so a stalled peer cannot hold the exit open.
 
 ### 2. The box
 
@@ -167,7 +176,15 @@ At least these: direct `fetch` to an IP address; a child process running `curl`;
 a raw TCP socket; UDP DNS to a public resolver; DNS over TCP; a QUIC/UDP
 datagram; ICMP ping; an IPv6 connection; a WebSocket; a reused keep-alive
 socket; a worker thread; a Python and a static Go client that ignore proxy
-variables; a connection made after the tunnel is killed.
+variables; a connection made after the tunnel is killed; a connection made
+while the tunnel is dead but nobody has told the exit (its outer interface is
+blackholed from outside).
+
+The last one also produces a failure timeline: when the blackhole started, when
+the watchdog declared the tunnel failed, when relays were dropped, when the
+rebuilt tunnel carried its first request. The measured detection and recovery
+times go into the routing report next to the bypass check, and the page shows
+the timeline under the three columns.
 
 ### 6. Web page and the staged demonstration
 
