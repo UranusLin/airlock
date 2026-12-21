@@ -1,6 +1,6 @@
 //! Which destinations the exit will carry: public IPv4 only.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
 /// An IPv4 network such as `10.77.0.0/24`.
@@ -42,26 +42,45 @@ impl FromStr for Ipv4Net {
 
 /// Ranges that are never carried, besides the configured inner subnet.
 const BLOCKED: &[(Ipv4Addr, u8)] = &[
-    (Ipv4Addr::new(0, 0, 0, 0), 8),      // "this network", unspecified
-    (Ipv4Addr::new(10, 0, 0, 0), 8),     // RFC 1918
-    (Ipv4Addr::new(100, 64, 0, 0), 10),  // RFC 6598 shared address space
-    (Ipv4Addr::new(127, 0, 0, 0), 8),    // loopback
-    (Ipv4Addr::new(169, 254, 0, 0), 16), // link-local
-    (Ipv4Addr::new(172, 16, 0, 0), 12),  // RFC 1918
-    (Ipv4Addr::new(192, 168, 0, 0), 16), // RFC 1918
-    (Ipv4Addr::new(224, 0, 0, 0), 4),    // multicast
-    (Ipv4Addr::new(240, 0, 0, 0), 4),    // reserved, broadcast
+    (Ipv4Addr::new(0, 0, 0, 0), 8),       // "this network", unspecified
+    (Ipv4Addr::new(10, 0, 0, 0), 8),      // RFC 1918
+    (Ipv4Addr::new(100, 64, 0, 0), 10),   // RFC 6598 shared address space
+    (Ipv4Addr::new(127, 0, 0, 0), 8),     // loopback
+    (Ipv4Addr::new(169, 254, 0, 0), 16),  // link-local
+    (Ipv4Addr::new(172, 16, 0, 0), 12),   // RFC 1918
+    (Ipv4Addr::new(192, 0, 0, 0), 24),    // IETF protocol assignments
+    (Ipv4Addr::new(192, 0, 2, 0), 24),    // TEST-NET-1 (documentation)
+    (Ipv4Addr::new(192, 168, 0, 0), 16),  // RFC 1918
+    (Ipv4Addr::new(198, 18, 0, 0), 15),   // benchmarking
+    (Ipv4Addr::new(198, 51, 100, 0), 24), // TEST-NET-2 (documentation)
+    (Ipv4Addr::new(203, 0, 113, 0), 24),  // TEST-NET-3 (documentation)
+    (Ipv4Addr::new(224, 0, 0, 0), 4),     // multicast
+    (Ipv4Addr::new(240, 0, 0, 0), 4),     // reserved, broadcast
 ];
 
 /// The refusal reason for destinations that are not public.
 pub const NOT_PUBLIC: &str = "destination_not_public";
 
+/// True if `ip` is in one of the always-blocked ranges.
+pub fn is_blocked(ip: Ipv4Addr) -> bool {
+    BLOCKED
+        .iter()
+        .any(|&(a, p)| Ipv4Net { addr: a, prefix: p }.contains(ip))
+}
+
 /// True if `ip` may be carried through the tunnel.
 pub fn is_public(ip: Ipv4Addr, inner: &Ipv4Net) -> bool {
-    !inner.contains(ip)
-        && !BLOCKED
-            .iter()
-            .any(|&(a, p)| Ipv4Net { addr: a, prefix: p }.contains(ip))
+    !inner.contains(ip) && !is_blocked(ip)
+}
+
+/// [`is_public`] for any address: an IPv4-mapped IPv6 address
+/// (`::ffff:a.b.c.d`) follows the rules of its IPv4 address; any other IPv6
+/// address is never carried.
+pub fn is_public_ip(ip: IpAddr, inner: &Ipv4Net) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_public(v4, inner),
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| is_public(v4, inner)),
+    }
 }
 
 #[cfg(test)]
@@ -88,9 +107,35 @@ mod tests {
             "255.255.255.255",
             "224.0.0.1",
             "100.64.0.1",
+            "192.0.0.8",
+            "198.18.0.1",
+            "198.19.255.254",
+            "192.0.2.1",
+            "198.51.100.7",
+            "203.0.113.7",
         ] {
             assert!(!is_public(ip.parse().unwrap(), &inner()), "{ip}");
         }
+    }
+
+    #[test]
+    fn ipv4_mapped_ipv6_follows_the_ipv4_rules_and_other_ipv6_is_refused() {
+        for ip in [
+            "::ffff:127.0.0.1",
+            "::ffff:10.77.0.2",
+            "::ffff:169.254.169.254",
+            "::ffff:192.168.1.1",
+            "::ffff:203.0.113.7",
+            "::ffff:0.0.0.0",
+            "::1",
+            "2606:4700::1111",
+        ] {
+            let ip: std::net::IpAddr = ip.parse().unwrap();
+            assert!(!is_public_ip(ip, &inner()), "{ip}");
+        }
+        let ok: std::net::IpAddr = "::ffff:1.1.1.1".parse().unwrap();
+        assert!(is_public_ip(ok, &inner()));
+        assert!(is_public_ip("1.1.1.1".parse().unwrap(), &inner()));
     }
 
     #[test]
@@ -108,9 +153,12 @@ mod tests {
 
     #[test]
     fn inner_subnet_is_configurable() {
-        let net: Ipv4Net = "198.51.100.0/24".parse().unwrap();
-        assert!(!is_public("198.51.100.7".parse().unwrap(), &net));
-        assert!(is_public("198.51.101.7".parse().unwrap(), &net));
+        let net: Ipv4Net = "100.127.7.0/24".parse().unwrap();
+        assert!(!is_public("100.127.7.7".parse().unwrap(), &net));
+        assert!(is_public("100.128.7.7".parse().unwrap(), &net));
+        let net: Ipv4Net = "8.8.8.0/24".parse().unwrap();
+        assert!(!is_public("8.8.8.8".parse().unwrap(), &net));
+        assert!(is_public("8.8.4.4".parse().unwrap(), &net));
     }
 
     #[test]

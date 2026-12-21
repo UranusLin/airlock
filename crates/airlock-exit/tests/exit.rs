@@ -411,3 +411,42 @@ async fn flow_line_has_exact_schema() {
     assert_eq!(t.len(), "2026-12-21T00:00:00.000Z".len(), "{t}");
     assert!(t.ends_with('Z') && t.as_bytes()[10] == b'T', "{t}");
 }
+
+#[tokio::test]
+async fn numeric_host_forms_are_policy_checked_and_never_resolved() {
+    let resolver = Arc::new(FakeResolver::new(&[]));
+    let st = start(Opts {
+        resolver: resolver.clone(),
+        ..Opts::default()
+    })
+    .await;
+    for host in ["127.1", "0x7f.1", "2130706433", "10.77.2"] {
+        let (_c, head) = http_connect(st.connect, &format!("{host}:80")).await;
+        assert!(head.starts_with("HTTP/1.1 403"), "{host}: {head}");
+        let (_s, rep) = socks5_connect(st.socks, SocksTarget::Name(host), 80).await;
+        assert_eq!(rep, 2, "{host}");
+    }
+    let (_s, rep) = socks5_connect(
+        st.socks,
+        SocksTarget::V6(
+            "::ffff:127.0.0.1"
+                .parse::<std::net::Ipv6Addr>()
+                .unwrap()
+                .octets(),
+        ),
+        80,
+    )
+    .await;
+    assert_eq!(rep, 2, "mapped loopback");
+    let lines = wait_lines(&st.log_path, 9, Duration::from_secs(2)).await;
+    assert_eq!(lines.len(), 9);
+    for l in &lines {
+        assert_eq!(l["verdict"], "refused");
+        assert_eq!(l["reason"], "destination_not_public", "{l}");
+    }
+    assert!(
+        resolver.queries().is_empty(),
+        "numeric hosts reached the resolver"
+    );
+    assert!(st.box_dials().is_empty());
+}

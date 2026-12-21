@@ -4,7 +4,7 @@
 //! tunnel, dial through it, relay, log one line.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -190,10 +190,22 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
 
 // ------------------------------------------------------------------- CONNECT
 
+/// Why an IPv6 destination is refused: `destination_not_public` for the
+/// IPv4-mapped form of a blocked address, otherwise `ipv6_not_carried`.
+pub fn ipv6_refusal(ip: Ipv6Addr) -> &'static str {
+    match ip.to_ipv4_mapped() {
+        Some(v4) if policy::is_blocked(v4) => policy::NOT_PUBLIC,
+        _ => "ipv6_not_carried",
+    }
+}
+
 /// Parses `host:port` from a CONNECT request line's target.
 pub fn parse_authority(target: &str) -> Result<(Dest, u16), &'static str> {
-    if target.starts_with('[') {
-        return Err("ipv6_not_carried");
+    if let Some(rest) = target.strip_prefix('[') {
+        let v6 = rest
+            .split_once(']')
+            .and_then(|(a, _)| a.parse::<Ipv6Addr>().ok());
+        return Err(v6.map_or("ipv6_not_carried", ipv6_refusal));
     }
     let (host, port) = target.rsplit_once(':').ok_or("bad_request")?;
     let port: u16 = port.parse().map_err(|_| "bad_request")?;
@@ -212,6 +224,12 @@ pub fn parse_host(host: &str) -> Result<Dest, &'static str> {
         return Err("ipv6_not_carried");
     }
     let host = host.trim_end_matches('.');
+    // A host whose last label is numeric is an address in one of the forms
+    // libc's inet_aton accepts (`127.1`, `0x7f.1`, `2130706433`): parsed
+    // here and policy-checked, never sent to a resolver.
+    if host.rsplit('.').next().is_some_and(looks_numeric) {
+        return inet_aton(host).map(Dest::V4).ok_or("bad_request");
+    }
     let valid = !host.is_empty()
         && host.len() <= 253
         && host.split('.').all(|l| {
@@ -224,6 +242,55 @@ pub fn parse_host(host: &str) -> Result<Dest, &'static str> {
         return Err("bad_request");
     }
     Ok(Dest::Name(host.to_ascii_lowercase()))
+}
+
+fn looks_numeric(label: &str) -> bool {
+    let hex = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"));
+    match hex {
+        Some(h) => h.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => !label.is_empty() && label.bytes().all(|b| b.is_ascii_digit()),
+    }
+}
+
+/// One to four parts, each decimal, octal (leading `0`) or hex (`0x`); the
+/// last part fills the remaining bytes, as in libc's `inet_aton`.
+fn inet_aton(host: &str) -> Option<Ipv4Addr> {
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let mut nums = Vec::with_capacity(4);
+    for p in &parts {
+        let n = if let Some(h) = p.strip_prefix("0x").or_else(|| p.strip_prefix("0X")) {
+            if h.is_empty() {
+                return None;
+            }
+            u64::from_str_radix(h, 16).ok()?
+        } else if p.len() > 1 && p.starts_with('0') {
+            u64::from_str_radix(&p[1..], 8).ok()?
+        } else {
+            if p.is_empty() {
+                return None;
+            }
+            p.parse::<u64>().ok()?
+        };
+        nums.push(n);
+    }
+    let (head, last) = nums.split_at(nums.len() - 1);
+    if head.iter().any(|&n| n > 255) {
+        return None;
+    }
+    let last_bits = 8 * (4 - head.len() as u32);
+    if last[0] >= 1u64 << last_bits {
+        return None;
+    }
+    let mut v: u32 = 0;
+    for (i, &n) in head.iter().enumerate() {
+        v |= (n as u32) << (24 - 8 * i as u32);
+    }
+    Some(Ipv4Addr::from(v | last[0] as u32))
 }
 
 fn http_status(reason: &str) -> &'static str {
@@ -377,7 +444,7 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
         4 => {
             let mut ip = [0u8; 16];
             client.read_exact(&mut ip).await?;
-            (Err("ipv6_not_carried"), None)
+            (Err(ipv6_refusal(Ipv6Addr::from(ip))), None)
         }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "bad ATYP")),
     };
@@ -694,5 +761,59 @@ mod tests {
         assert_eq!(parse_authority("host:0"), Err("bad_request"));
         assert_eq!(parse_authority("ho st:80"), Err("bad_request"));
         assert_eq!(parse_authority("a..b:80"), Err("bad_request"));
+    }
+
+    #[test]
+    fn numeric_hosts_are_addresses_never_names() {
+        // inet_aton forms that resolvers and libc accept as addresses.
+        for (host, ip) in [
+            ("127.1", [127, 0, 0, 1]),
+            ("0x7f.1", [127, 0, 0, 1]),
+            ("2130706433", [127, 0, 0, 1]),
+            ("0177.0.0.1", [127, 0, 0, 1]),
+            ("0x7f000001", [127, 0, 0, 1]),
+            ("10.77.2", [10, 77, 0, 2]),
+            ("127.0.0.1.", [127, 0, 0, 1]),
+            ("1.1.1.1", [1, 1, 1, 1]),
+            ("16843009", [1, 1, 1, 1]),
+        ] {
+            assert_eq!(parse_host(host), Ok(Dest::V4(ip.into())), "{host}");
+        }
+        // Numeric-looking but not a valid address: refused, not resolved.
+        for host in [
+            "999.1",
+            "1.2.3.4.5",
+            "0x",
+            "4294967296",
+            "08.1",
+            "1.2.3.256",
+        ] {
+            assert_eq!(parse_host(host), Err("bad_request"), "{host}");
+        }
+        // Names with a numeric label that is not the last one stay names.
+        assert_eq!(
+            parse_host("1.example.com"),
+            Ok(Dest::Name("1.example.com".into()))
+        );
+    }
+
+    #[test]
+    fn ipv6_literals() {
+        assert_eq!(
+            parse_authority("[::ffff:127.0.0.1]:443"),
+            Err(policy::NOT_PUBLIC)
+        );
+        assert_eq!(
+            parse_authority("[::ffff:10.77.0.2]:15001"),
+            Err(policy::NOT_PUBLIC)
+        );
+        assert_eq!(
+            parse_authority("[2606:4700::1111]:443"),
+            Err("ipv6_not_carried")
+        );
+        assert_eq!(
+            parse_authority("[::ffff:1.1.1.1]:443"),
+            Err("ipv6_not_carried")
+        );
     }
 }
