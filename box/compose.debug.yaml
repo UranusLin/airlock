@@ -1,0 +1,24 @@
+# Evidence captures only. Adds `capture`: the exit-debug image (exit +
+# tcpdump) in exit's network namespace, so the image under test stays the
+# default one. Not for normal runs.
+#
+#   docker compose -f compose.yaml -f compose.debug.yaml run -d --rm --no-deps \
+#     capture -i eth1 -w /capture/outer.pcap
+#   docker compose -f compose.yaml -f compose.debug.yaml run --rm --no-deps \
+#     --entrypoint tcpdump capture -nr /capture/outer.pcap
+services:
+  capture:
+    build:
+      context: ..
+      dockerfile: box/Dockerfile.exit
+      target: exit-debug
+    image: airlock-exit-debug:dev
+    network_mode: service:exit
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    entrypoint: ["tcpdump", "-Z", "root", "-n", "-p", "-U"]
+    volumes:
+      - ${AIRLOCK_STATE_DIR:-../.airlock}/capture:/capture
+    depends_on: [exit]

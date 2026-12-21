@@ -1,22 +1,55 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root (see box/compose.yaml).
+#
+# Targets:
+#   exit        (default, last stage) the runtime image: airlock-exit, the
+#               firewall entry script, iptables. No capture or debug tools.
+#   exit-debug  exit + tcpdump, for evidence captures (box/compose.debug.yaml).
+#   test        runs the crate's tests on Linux: docker build --target test
 
-FROM rust:1.100-slim-trixie AS build
+FROM rust:1.100-slim-trixie AS toolchain
+# The Nym dependency tree builds C code: aws-lc-sys (cmake, C/C++), ring,
+# blake3, zstd-sys and a bundled sqlite (cc).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake g++ make perl pkg-config \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
+# The dependency build is slow (several minutes). The registry and target
+# directories are BuildKit cache mounts, so a source change rebuilds only the
+# crate itself.
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+
+FROM toolchain AS build
+RUN --mount=type=cache,id=airlock-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=airlock-target,target=/src/target \
     cargo build --release --locked -p airlock-exit \
  && cp target/release/airlock-exit /airlock-exit
 
-FROM debian:trixie-slim
-# iptables: the redirect and FORWARD policy. tcpdump: networking evidence
-# (docs/box-networking.md); it runs only when invoked by hand.
+FROM toolchain AS test
+RUN --mount=type=cache,id=airlock-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=airlock-target,target=/src/target \
+    cargo test --locked -p airlock-exit > /test.log 2>&1; rc=$?; \
+    grep -E '^(test |test result:)' /test.log; exit $rc
+
+FROM debian:trixie-slim AS runtime
+# iptables: the firewall (exit-entry.sh). ca-certificates: the Nym client's TLS
+# to the Nym API uses the system roots. setpriv (util-linux) drops to the
+# unprivileged user after the firewall is installed.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends iptables iproute2 tcpdump \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends ca-certificates iptables iproute2 \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --user-group --home-dir /nonexistent --shell /usr/sbin/nologin airlock \
+ && install -d -o airlock -g airlock -m 0750 /var/log/airlock \
+ && install -d -o airlock -g airlock -m 0750 /run/airlock
 COPY --from=build /airlock-exit /usr/local/bin/airlock-exit
 COPY box/exit-entry.sh /usr/local/bin/exit-entry.sh
 ENTRYPOINT ["/usr/local/bin/exit-entry.sh"]
 CMD ["airlock-exit"]
+
+FROM runtime AS exit-debug
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tcpdump \
+ && rm -rf /var/lib/apt/lists/*
+
+FROM runtime AS exit

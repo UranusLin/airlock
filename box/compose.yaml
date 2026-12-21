@@ -1,6 +1,10 @@
 # Airlock: `box` has no network except airlock_inner (internal: Docker gives it
 # no route out). Its only next hop is `exit`, which redirects TCP to
 # airlock-exit and routes nothing.
+#
+# State on the host (default ../.airlock, git-ignored; AIRLOCK_STATE_DIR moves
+# it): log/flows.jsonl (the flow log) and run/control.sock (the control
+# endpoint). The box mounts neither.
 name: airlock
 
 services:
@@ -8,12 +12,43 @@ services:
     build:
       context: ..
       dockerfile: box/Dockerfile.exit
+      target: exit
     image: airlock-exit:dev
+    # NET_ADMIN for the firewall, CHOWN for the state directories,
+    # SETUID/SETGID/SETPCAP to drop privileges. exit-entry.sh drops all of
+    # them before airlock-exit runs.
     cap_drop: [ALL]
-    cap_add: [NET_ADMIN, NET_RAW]
+    cap_add: [NET_ADMIN, CHOWN, SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /run:size=1m,mode=0755
+      - /tmp:size=16m,mode=1777
+    volumes:
+      - ${AIRLOCK_STATE_DIR:-../.airlock}/log:/var/log/airlock
+      - ${AIRLOCK_STATE_DIR:-../.airlock}/run:/run/airlock
     sysctls:
       net.ipv4.ip_forward: "0"
       net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    environment:
+      AIRLOCK_INNER_ADDR: 10.77.0.2
+      AIRLOCK_LISTEN_ADDR: 10.77.0.2
+      AIRLOCK_TRANSPARENT_PORT: "15001"
+      AIRLOCK_CONNECT_PORT: "15002"
+      AIRLOCK_SOCKS_PORT: "15003"
+      AIRLOCK_INNER_SUBNET: 10.77.0.0/24
+      AIRLOCK_CONTROL: unix:/run/airlock/control.sock
+      AIRLOCK_FLOW_LOG: /var/log/airlock/flows.jsonl
+      AIRLOCK_PROBE_INTERVAL_MS: ${AIRLOCK_PROBE_INTERVAL_MS:-30000}
+      # Pin the exit (IPR address); empty: pick one automatically.
+      AIRLOCK_IPR: ${AIRLOCK_IPR:-}
+      # The uid airlock-exit runs as. On a Linux host, set it to your own uid
+      # to read the log and use the socket without sudo.
+      AIRLOCK_UID: ${AIRLOCK_UID:-10001}
+      HOME: /tmp
+      RUST_LOG: ${RUST_LOG:-info}
     networks:
       inner:
         ipv4_address: 10.77.0.2
@@ -29,6 +64,16 @@ services:
     # box-entry.sh drops all of them before the user command runs.
     cap_drop: [ALL]
     cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/agent:size=64m,uid=1000,gid=1000,mode=0700
+    volumes:
+      # The root filesystem is read-only, so the resolver is set by a mount
+      # rather than by box-entry.sh writing the file.
+      - ./resolv.box.conf:/etc/resolv.conf:ro
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"
       net.ipv4.ping_group_range: "0 2147483647"

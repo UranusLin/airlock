@@ -1,32 +1,113 @@
 #!/bin/sh
-# Entry for the `exit` container: install the firewall, then run the command
-# (default: airlock-exit). Fails closed: any error stops the container.
+# Entry for the `exit` container: check the kernel settings, install the
+# firewall, make the state directories writable, then run the command (default:
+# airlock-exit) as an unprivileged user with no capabilities.
+#
+# Fails closed: any error stops the container. Idempotent: running it again in
+# the same network namespace leaves exactly one copy of every rule (own chains
+# are flushed and refilled; jumps are added only if missing).
 set -eu
 
 INNER_ADDR=${AIRLOCK_INNER_ADDR:-10.77.0.2}
 TRANSPARENT_PORT=${AIRLOCK_TRANSPARENT_PORT:-15001}
+CONNECT_PORT=${AIRLOCK_CONNECT_PORT:-15002}
+SOCKS_PORT=${AIRLOCK_SOCKS_PORT:-15003}
+# DNS from the box, to exit or to any outside resolver, lands here. Nothing
+# listens yet (Task 3): until then such queries are refused.
+DNS_PORT=${AIRLOCK_DNS_PORT:-53}
+RUN_UID=${AIRLOCK_UID:-10001}
+RUN_GID=${AIRLOCK_GID:-$RUN_UID}
+STATE_DIRS="/var/log/airlock /run/airlock"
+
+die() {
+  echo "exit-entry: $*" >&2
+  exit 1
+}
+
+as_user() {
+  setpriv --reuid="$RUN_UID" --regid="$RUN_GID" --clear-groups -- "$@"
+}
 
 # Find the inner interface by its address; interface order is not stable.
 inner_if=$(ip -o -4 addr show | awk -v a="$INNER_ADDR" '{split($4, p, "/"); if (p[1] == a) print $2}')
-if [ -z "$inner_if" ]; then
-  echo "exit-entry: no interface has $INNER_ADDR" >&2
-  exit 1
-fi
+[ -n "$inner_if" ] || die "no interface has $INNER_ADDR"
 
-# exit never routes box packets. ip_forward is set to 0 by compose (sysctls);
-# /proc/sys is read-only here, so check rather than set.
-if [ "$(cat /proc/sys/net/ipv4/ip_forward)" != "0" ]; then
-  echo "exit-entry: net.ipv4.ip_forward is not 0" >&2
-  exit 1
-fi
-iptables -P FORWARD DROP
+# --- kernel settings (set by compose `sysctls`; /proc/sys is read-only here)
+# exit never routes box packets.
+[ "$(cat /proc/sys/net/ipv4/ip_forward)" = 0 ] || die "net.ipv4.ip_forward is not 0"
+# IPv6 is off on every interface of exit, inner and outer: the box cannot use
+# it, and the Nym client reaches the Nym API and gateways over IPv4 only.
+v6=/proc/sys/net/ipv6/conf
+[ "$(cat $v6/all/disable_ipv6)" = 1 ] || die "net.ipv6.conf.all.disable_ipv6 is not 1"
+[ "$(cat $v6/all/forwarding)" = 0 ] || die "net.ipv6.conf.all.forwarding is not 0"
+[ "$(cat "$v6/$inner_if/forwarding")" = 0 ] || die "IPv6 forwarding is on for $inner_if"
+for d in "$v6"/*/; do
+  i=$(basename "$d")
+  case "$i" in all | default) continue ;; esac
+  [ "$(cat "$d/disable_ipv6")" = 1 ] || die "IPv6 is enabled on $i"
+done
 
-# All TCP arriving from the box goes to the transparent listener, except DNS
-# over TCP addressed to exit itself (the resolver, Task 3).
-iptables -t nat -N AIRLOCK_INNER
-iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport 53 -j RETURN
+# --- IPv6: nothing in, nothing out, nothing through (belt and braces)
+ip6tables -P INPUT DROP
+ip6tables -P FORWARD DROP
+ip6tables -P OUTPUT DROP
+
+# --- IPv4 nat: what the box's packets are redirected to
+#   TCP to exit's CONNECT/SOCKS5 ports: delivered as addressed
+#   DNS (TCP and UDP port 53) to any address: exit's own DNS port
+#   anything else addressed to exit itself (inner or outer address): not
+#     redirected, so the filter below drops it
+#   all other TCP: the transparent listener
+iptables -t nat -N AIRLOCK_INNER 2>/dev/null || true
+iptables -t nat -F AIRLOCK_INNER
+iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$CONNECT_PORT" -j RETURN
+iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$SOCKS_PORT" -j RETURN
+iptables -t nat -A AIRLOCK_INNER -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
+iptables -t nat -A AIRLOCK_INNER -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
+iptables -t nat -A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
 iptables -t nat -A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports "$TRANSPARENT_PORT"
-iptables -t nat -A PREROUTING -i "$inner_if" -j AIRLOCK_INNER
+iptables -t nat -C PREROUTING -i "$inner_if" -j AIRLOCK_INNER 2>/dev/null \
+  || iptables -t nat -A PREROUTING -i "$inner_if" -j AIRLOCK_INNER
 
-echo "exit-entry: inner=$inner_if ($INNER_ADDR) ip_forward=0 FORWARD=DROP tcp->:$TRANSPARENT_PORT"
-exec "$@"
+# --- IPv4 filter: what the box may reach on exit (after the redirect)
+iptables -P FORWARD DROP
+iptables -N AIRLOCK_INNER_IN 2>/dev/null || true
+iptables -F AIRLOCK_INNER_IN
+iptables -A AIRLOCK_INNER_IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A AIRLOCK_INNER_IN -m conntrack --ctstate INVALID -j DROP
+for port in "$TRANSPARENT_PORT" "$CONNECT_PORT" "$SOCKS_PORT" "$DNS_PORT"; do
+  iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p tcp --dport "$port" -j ACCEPT
+done
+iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p udp --dport "$DNS_PORT" -j ACCEPT
+iptables -A AIRLOCK_INNER_IN -j DROP
+iptables -C INPUT -i "$inner_if" -j AIRLOCK_INNER_IN 2>/dev/null \
+  || iptables -I INPUT 1 -i "$inner_if" -j AIRLOCK_INNER_IN
+
+# exit opens nothing towards the box; it only answers.
+iptables -N AIRLOCK_INNER_OUT 2>/dev/null || true
+iptables -F AIRLOCK_INNER_OUT
+iptables -A AIRLOCK_INNER_OUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A AIRLOCK_INNER_OUT -j DROP
+iptables -C OUTPUT -o "$inner_if" -j AIRLOCK_INNER_OUT 2>/dev/null \
+  || iptables -I OUTPUT 1 -o "$inner_if" -j AIRLOCK_INNER_OUT
+
+# --- state directories (volumes): flow log and control socket
+for d in $STATE_DIRS; do
+  [ -d "$d" ] || die "$d is missing"
+  if ! as_user test -w "$d"; then
+    chown "$RUN_UID:$RUN_GID" "$d" 2>/dev/null || true
+  fi
+  as_user test -w "$d" || die "$d is not writable by uid $RUN_UID"
+done
+
+echo "exit-entry: inner=$inner_if ($INNER_ADDR) ip_forward=0 ipv6=off FORWARD=DROP" \
+  "inner-in=tcp:$TRANSPARENT_PORT,$CONNECT_PORT,$SOCKS_PORT,$DNS_PORT udp:$DNS_PORT" \
+  "tcp->:$TRANSPARENT_PORT dns->:$DNS_PORT uid=$RUN_UID"
+
+# Drop to the unprivileged user: no capabilities, none inheritable, an empty
+# bounding set, and no way to gain any (no_new_privs).
+exec setpriv \
+  --reuid="$RUN_UID" --regid="$RUN_GID" --clear-groups \
+  --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+  --no-new-privs \
+  -- "$@"
