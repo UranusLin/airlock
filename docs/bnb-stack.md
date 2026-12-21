@@ -74,9 +74,10 @@ marked, and its step degrades to `skipped` or to a recorded failure.
   SDK paid itself is not known. Whether MegaFuel's testnet policy sponsors
   `register` for some address is still not confirmed.
 - `registerAgent` sends `register`, waits for its receipt, then sends
-  `setAgentURI` (the token URI gains the agent id). Through the mixnet the
-  first receipt came about 140 s after the call and the second transaction
-  about 130 s later. The SDK call cannot be cancelled: in run
+  `setAgentURI` (selector `0x0af28bd3`; the token URI gains the agent id).
+  Through the mixnet the `register` transaction was mined about 140 s after
+  the call started and the second one about 130 s later (block times; when
+  the SDK saw each receipt is not recorded). The SDK call cannot be cancelled: in run
   `20261221-195149` the agent stopped waiting after 180 s, recorded the step
   as failed, and the SDK sent `setAgentURI` while the next step ran. The
   identity step now waits up to 300 s, then keeps waiting up to 60 s more
@@ -87,7 +88,7 @@ marked, and its step degrades to `skipped` or to a recorded failure.
   ("already registered"). The agent id cannot be found from the address in
   the box: the registry is not enumerable (`supportsInterface(0x780e9d63)` is
   false and `tokenOfOwnerByIndex` reverts), and both Binance seed RPCs answer
-  `eth_getLogs` with "limit exceeded" even for a one-block range (checked
+  `eth_getLogs` with "limit exceeded" even for a range of two blocks (checked
   2026-12-22 from the host). The SDK's own lookup (`getLocalAgentInfo`) asks
   the 8004scan.io indexer, another host, and reads only its first 100
   agents, so the agent does not use it. Known ids are recorded in
@@ -188,9 +189,10 @@ runs `20261221-151340` and `20261221-195149`:
 
 - In those files the slowest successful mixnet sample took 19.1 s (an MCP
   tool call in `20261221-195149`, whose 99th percentile over all flows was
-  16.1 s), so one RPC try keeps its 30 s
-  limit and one MCP try its 60 s (the server's own timeout answered at about
-  41 s).
+  16.1 s), so one RPC try keeps its 30 s limit. MCP calls in the agent are
+  slower than the sampler's: in `20261221-195149` those that succeeded took
+  up to 56.1 s (40.4, 42.7 and 43.0 s for others) and the server's own
+  timeout answered at about 41 s, so one MCP try now has 90 s (it had 60 s).
 - A failed mixnet sample was followed by a success within 5.5 to 30.5 s
   (streaks of 1 to 3 failures, 12 of 132 samples in `20261221-195149`; none
   in `20261221-151340`). Many of the agent's failed tries in
@@ -204,15 +206,24 @@ runs `20261221-151340` and `20261221-195149`:
   (the polls are reads; the transaction is never sent again).
 - The subscription may open sockets for up to 60 s (5 sockets at most)
   before its 60 s window starts at the first block.
-- Each step has a time budget after which no new try starts (a try already
-  running keeps its own limit): identity 150 s, mcp-reads 180 s, subscribe
-  120 s, pay 150 s, 10 minutes for the agent stage, plus at most one try's
-  limit per step and the receipt wait of a transaction already sent; evidence
-  300 s. The first registration of an address waits longer (above). A call
-  cut short says so (`stopped`). A whole tunnel failure (detected after 61 to
-  76 s, a request through again about 30 s after it was lifted, in
-  `20261221-195149`) can still outlast a step's tries; every try is
-  recorded and counted either way.
+- Each step has a time budget after which it starts no new try and no new
+  call (a call that would start later records no try and says it was not
+  tried): identity 120 s, mcp-reads 150 s, subscribe 120 s (it bounds itself:
+  60 s to open, up to 30 s for a first block, 60 s window), pay 120 s;
+  evidence, a stage of its own, 300 s. A call cut short says so (`stopped`).
+  Not cut by a budget: a try already running (RPC 30 s, MCP 90 s), the
+  receipt wait of a transaction already broadcast (180 s), and, after a
+  registration was sent, the reads that decide what happened (identity).
+- So the agent stage (identity, mcp-reads, subscribe, pay) has 8.5 minutes
+  of budgets. Its hard worst case, every running try reaching its limit at
+  the deadline and pay's receipt never coming, is about 15.5 minutes
+  (identity 150 s, mcp-reads 240 s, subscribe 150 s, pay 390 s), plus up to
+  6 minutes once, for an address's first registration. In conditions like
+  run `20261221-195149` (most failures within 41 s, the identity already
+  registered) the estimate is 8 to 10 minutes; not measured yet. A whole
+  tunnel failure (detected after 61 to 76 s, a request through again about
+  30 s after it was lifted, in `20261221-195149`) can still outlast a
+  step's tries; every try is recorded and counted either way.
 
 ## Testnets only, and the key
 

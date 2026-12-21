@@ -181,6 +181,7 @@ is.
   takes the agent id from `packages/agent/box/erc8004-agents.json` and checks
   it with `ownerOf`.
 - **Patience has a budget.** Reads are tried up to five times within a
-  per-step time budget (10 minutes for the agent stage); a tunnel failure
+  per-step time budget (8.5 minutes for the agent stage; about 15.5 minutes
+  in the hard worst case, `docs/bnb-stack.md`, "Patience"); a tunnel failure
   longer than that still fails the step, with every try recorded. A
-  broadcast is never sent twice (`docs/bnb-stack.md`, "Patience").
+  broadcast is never sent twice.

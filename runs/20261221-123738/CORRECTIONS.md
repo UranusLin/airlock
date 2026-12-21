@@ -84,7 +84,8 @@ text above is left as first published.
 ## Report re-rendered after the first keyed run (2026-12-22)
 
 `routing-report.md` and `routing-report.json` were re-rendered from this
-run's committed files (`airlock report --run`, code `9424592`) after the
+run's committed files (`airlock report --run` at commit `c886088`, whose
+report wording is from `9424592`) after the
 report gained two statements: Part 4 says it measures time only (its
 signed-transaction flow is a timed broadcast, not the agent's transactions),
 and Limits says that no Result judges whether the agent's steps succeeded,
