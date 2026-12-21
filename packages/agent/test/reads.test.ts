@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CHAINS } from '../box/chains.ts';
 import { loadKey } from '../box/key.ts';
+import { judgeToolResult } from '../box/mcp.ts';
 import { mcpReads, plannedCalls } from '../box/reads.ts';
 import type { AgentCtx } from '../box/steps.ts';
 
@@ -68,5 +69,27 @@ describe('mcp-reads', () => {
     expect(JSON.stringify(o)).toContain('"keySeen":false');
     expect(JSON.stringify(o)).not.toContain('"keySeen":true');
     expect(JSON.stringify(o).toLowerCase()).not.toContain(KEY.slice(2));
+  });
+});
+
+describe('what counts as a failed tool call', () => {
+  it('a result whose JSON says status "error" is a failed try, though the server did not set isError (@bnb-chain/mcp 1.6.0)', async () => {
+    const o = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }));
+    expect(o.status).toBe('failed');
+    const c = o.calls.find((x) => x.name === 'gnfd_get_all_sps')!;
+    expect(c.ok).toBe(false);
+    expect(c.attempts.every((a) => !a.ok)).toBe(true);
+    expect(c.attempts[0]?.error).toMatch(/Cannot find module/);
+    expect(c.result).toBeUndefined();
+  });
+
+  it('judgeToolResult: error text, isError, and a JSON status "error" or "failed" fail; a JSON answer that merely mentions an error does not', () => {
+    expect(judgeToolResult({ content: [{ type: 'text', text: 'Error fetching: x' }] }).isError).toBe(true);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '{"a":1}' }], isError: true }).isError).toBe(true);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '{\n  "status": "error",\n  "message": "m"\n}' }] }).isError).toBe(true);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '{"status":"failed"}' }] }).isError).toBe(true);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '{"status":"success","data":{"note":"error"}}' }] }).isError).toBe(false);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '{"number":"1"}' }] }).isError).toBe(false);
+    expect(judgeToolResult({ content: [{ type: 'text', text: '[{"status":"error"}]' }] }).isError).toBe(false);
   });
 });

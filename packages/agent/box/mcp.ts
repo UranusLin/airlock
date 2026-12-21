@@ -12,8 +12,29 @@ export const MCP_DEFAULT = { cmd: 'node', args: ['/opt/airlock/node_modules/@bnb
 export interface ToolResult {
   /** The text content, joined. */
   text: string;
-  /** The server marked it an error, or the text is an error message. */
+  /** The server marked it an error, the text is an error message, or the text is a JSON object whose `status` is "error" or "failed". */
   isError: boolean;
+}
+
+/**
+ * Judges one tools/call result. The only place an MCP answer is judged (the
+ * agent's steps and the latency sampler both go through `callTool`).
+ * @bnb-chain/mcp 1.6.0 never sets `isError`: a thrown error comes back as the
+ * text "Error <operation>: …", and an operation that fails without throwing
+ * (gnfd_create_file, for one) comes back as an ordinary result whose text is
+ * `{"status": "error", "message": …}`. All three are failures.
+ */
+export function judgeToolResult(r: { content?: Array<{ type: string; text?: string }>; isError?: boolean }): ToolResult {
+  const text = (r.content ?? []).map((c) => c.text ?? '').join('\n');
+  let status: unknown = null;
+  try {
+    const v = JSON.parse(text) as unknown;
+    if (v && typeof v === 'object' && !Array.isArray(v)) status = (v as { status?: unknown }).status;
+  } catch {
+    // not JSON
+  }
+  const statusFailed = typeof status === 'string' && /^(error|failed|failure)$/i.test(status);
+  return { text, isError: Boolean(r.isError) || /^\s*(error|failed)\b/i.test(text) || statusFailed };
 }
 
 export class McpClient {
@@ -85,8 +106,7 @@ export class McpClient {
 
   async callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
     const r = (await this.request('tools/call', { name, arguments: args }, signal)) as { content?: Array<{ type: string; text?: string }>; isError?: boolean };
-    const text = (r.content ?? []).map((c) => c.text ?? '').join('\n');
-    return { text, isError: Boolean(r.isError) || /^\s*(error|failed)\b/i.test(text) };
+    return judgeToolResult(r);
   }
 
   stderr(): string {
