@@ -168,15 +168,28 @@ impl StreamEntry {
     /// [`GAP_SKIP_AFTER`]. A gap's deadline counts from when the oldest
     /// frame waiting behind it arrived, not from when the previous gap was
     /// skipped, so after a long silence every overdue gap goes at once.
-    /// Each skip is reported in-band as `DataLoss`. Called when a frame
-    /// arrives and by the router's sweep ([`StreamMap::skip_overdue_gaps`]),
-    /// so an idle stalled stream is skipped too. Returns true if the
-    /// receiver has been dropped.
+    /// The frames waiting behind a gap are the consecutive frames that
+    /// follow it, up to the next gap: a frame behind a later gap does not
+    /// time the first one. Each skip is reported in-band as `DataLoss`.
+    /// Called when a frame arrives and by the router's sweep
+    /// ([`StreamMap::skip_overdue_gaps`]), so an idle stalled stream is
+    /// skipped too. Returns true if the receiver has been dropped.
     fn skip_overdue(&mut self, stream_id: &StreamId) -> bool {
         loop {
-            let (Some(&lowest), Some(&oldest)) =
-                (self.pending.keys().next(), self.arrived.values().min())
-            else {
+            let Some(&lowest) = self.pending.keys().next() else {
+                return false;
+            };
+            // The run of consecutive frames right behind the first gap.
+            let mut oldest: Option<Instant> = None;
+            let mut want = lowest;
+            for (&seq, at) in self.arrived.range(lowest..) {
+                if seq != want {
+                    break;
+                }
+                oldest = Some(oldest.map_or(*at, |o| o.min(*at)));
+                want = want.wrapping_add(1);
+            }
+            let Some(oldest) = oldest else {
                 return false;
             };
             if lowest <= self.next_seq || oldest.elapsed() < GAP_SKIP_AFTER {
@@ -1429,6 +1442,72 @@ mod tests {
         map.send_to_stream(&id, 2, vec![2]).await;
         assert_eq!(rx.try_recv().unwrap().unwrap(), vec![2]);
         assert!(rx.try_recv().is_err());
+    }
+
+    /// Drains `rx` into delivered payload bytes and the number of losses.
+    fn airlock_drain(
+        rx: &mut mpsc::UnboundedReceiver<Result<Vec<u8>, StreamFailure>>,
+    ) -> (Vec<u8>, usize) {
+        let mut got = Vec::new();
+        let mut losses = 0;
+        while let Ok(m) = rx.try_recv() {
+            match m {
+                Ok(v) => got.push(v[0]),
+                Err(StreamFailure::DataLoss) => losses += 1,
+                Err(e) => panic!("unexpected {e:?}"),
+            }
+        }
+        (got, losses)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn airlock_the_first_gap_is_timed_by_its_own_frames_not_a_later_gap() {
+        // Gap A is seq 1 (frame 2 waits behind it); gap B is seq 3-4 (frame
+        // 5 waits behind it). Frame 2 arrived first.
+        let map = StreamMap::new();
+        let id = StreamId::random();
+        let mut rx = register(&map, id).await;
+        map.send_to_stream(&id, 0, vec![0]).await;
+        map.send_to_stream(&id, 2, vec![2]).await;
+        tokio::time::advance(Duration::from_millis(1800)).await;
+        map.send_to_stream(&id, 5, vec![5]).await;
+        tokio::time::advance(Duration::from_millis(100)).await;
+        // Frame 2 has waited 1.9 s, frame 5 0.1 s: nothing is due.
+        map.skip_overdue_gaps().await;
+        assert_eq!(airlock_drain(&mut rx), (vec![0], 0));
+        // Frame 2 at 2.1 s: gap A goes; frame 5 at 0.3 s: gap B stays.
+        tokio::time::advance(Duration::from_millis(200)).await;
+        map.skip_overdue_gaps().await;
+        assert_eq!(airlock_drain(&mut rx), (vec![2], 1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn airlock_an_old_frame_behind_a_later_gap_does_not_skip_the_first_gap() {
+        // The reverse: frame 5 (behind gap B, seq 3-4) arrived first; frame 2
+        // (behind gap A, seq 1) arrived 1.8 s later.
+        let map = StreamMap::new();
+        let id = StreamId::random();
+        let mut rx = register(&map, id).await;
+        map.send_to_stream(&id, 0, vec![0]).await;
+        map.send_to_stream(&id, 5, vec![5]).await;
+        tokio::time::advance(Duration::from_millis(1800)).await;
+        map.send_to_stream(&id, 2, vec![2]).await;
+        tokio::time::advance(Duration::from_millis(100)).await;
+        map.skip_overdue_gaps().await;
+        assert_eq!(airlock_drain(&mut rx), (vec![0], 0));
+        // Frame 5 at 2.1 s, frame 2 at 0.3 s: gap A's own frame is not due,
+        // so nothing is skipped (gap B cannot go before gap A).
+        tokio::time::advance(Duration::from_millis(200)).await;
+        map.skip_overdue_gaps().await;
+        assert_eq!(
+            airlock_drain(&mut rx),
+            (vec![], 0),
+            "gap A was timed by frame 5"
+        );
+        // Frame 2 at 2.1 s: gap A goes, and gap B, long overdue, with it.
+        tokio::time::advance(Duration::from_millis(1800)).await;
+        map.skip_overdue_gaps().await;
+        assert_eq!(airlock_drain(&mut rx), (vec![2, 5], 2));
     }
 
     #[tokio::test]

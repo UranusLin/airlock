@@ -293,7 +293,9 @@ applied with `[patch.crates-io]`, and applied to every stream, not only
 `IpMixStream`'s): a gap is skipped once a frame waiting behind it has
 waited 2 s, and the skipped frame counts as lost (TCP inside the tunnel
 retransmits it). A gap's deadline counts from when the oldest frame behind
-it arrived, so after a silence every overdue gap is skipped at once. The
+it arrived (the consecutive frames that follow the gap, up to the next gap;
+a frame behind a later gap does not time the first one), so after a silence
+every overdue gap is skipped at once. The
 check runs when a frame arrives and on a 1 s sweep in the router loop, so a
 stream that stalls and then receives nothing is skipped too. The 2 s stays:
 no measurement yet shows a shorter wait is better. The skip has a cost: at
@@ -342,6 +344,8 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (they write no line) |
 | `ipr_connected` | string \| null | the Nym exit (IPR address, `client.key@gateway`; the gateway's identity is after `@`) of the current tunnel, or while none is ready of the latest build attempt; null before a build completes or when it was not seen. `nym-smolmix` 4.0.0 has no API for it: the exit reads the Nym SDK's own log event `Connecting to IP packet router at <address>` (a `tracing` layer that sees it whatever `RUST_LOG` says, into a slot of the build whose future logged it: builds that overlap never mix) |
 | `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | `sdk_log` when that event named the exit; `unknown` when a build completed without it (an SDK release that rewords the message shows here, not as a silent null); null before a build completes. With `AIRLOCK_IPR` pinned, a build whose exit is `unknown` or another one is shut down and counts as failed (fail closed) |
+| `ready_at` | string \| null | when `state` last changed to `"ready"`, in UTC ISO 8601 with milliseconds, by exit's own clock; kept while the tunnel is failed; null before the first ready |
+| `failed_at` | string \| null | when `state` last changed to `"failed"` (a watchdog failure, a failed first build, or a stop), same format and clock; a rebuild that fails while the state stays `"failed"` does not move it; kept after the next ready, so a slow poller still reads it; null before the first failure. The escape suite measures `detect_s` from it |
 
 ### Health check
 
@@ -379,7 +383,8 @@ on the socket, instead of deleting it.
 
 One JSON object per line at `AIRLOCK_FLOW_LOG` (`/var/log/airlock/flows.jsonl`,
 on the host `.airlock/log/flows.jsonl`). The schema is in the plan (Task 2),
-plus `seq` and, on summary lines only, `count` and `distinct`:
+plus `seq` and, on summary lines only, `count`, `distinct` and
+`distinct_capped`:
 
 - `id` is assigned when a flow starts; `seq` when its line is written (1, 2,
   3… in file order). Both **continue across restarts**: on start,
@@ -404,8 +409,12 @@ plus `seq` and, on summary lines only, `count` and `distinct`:
     the number of repeats);
   - at most 64 distinct keys per `(proto, via, verdict, reason)` get
     individual lines in a window; the rest become one overflow summary line
-    with `host`/`ip` null, `port` 0, `"count"` (flows) and `"distinct"`
-    (distinct destinations among them).
+    with `host`/`ip` null, `port` 0, `"count"` (flows), `"distinct"`
+    (distinct destinations among them) and `"distinct_capped"`. To bound
+    memory, at most 4096 overflowing destinations are remembered per window
+    and group: past that, `distinct` stays at 4096, `distinct_capped` is
+    `true` and `distinct` is a lower bound ("at least 4096"); `count` is
+    always exact.
 
   Summary lines are written by a timer within about 1.2 s. Totals not
   written individually are in `/state` as `suppressed`.

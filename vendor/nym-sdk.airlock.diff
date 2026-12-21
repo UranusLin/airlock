@@ -1,5 +1,5 @@
 diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Cargo.toml.orig -x .cargo_vcs_info.json -x .cargo-ok nym-sdk-4.0.0/Cargo.toml vendor/nym-sdk/Cargo.toml
---- nym-sdk-4.0.0/Cargo.toml	2026-12-21 17:09:17
+--- nym-sdk-4.0.0/Cargo.toml	2006-07-24 09:21:28
 +++ vendor/nym-sdk/Cargo.toml	2026-12-21 16:05:30
 @@ -454,3 +454,9 @@
  optional = true
@@ -12,7 +12,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
 +nym-test-utils = "4.0.0"
 +tokio = { version = "1.47", features = ["test-util", "macros", "rt-multi-thread"] }
 diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Cargo.toml.orig -x .cargo_vcs_info.json -x .cargo-ok nym-sdk-4.0.0/src/mixnet/paths.rs vendor/nym-sdk/src/mixnet/paths.rs
---- nym-sdk-4.0.0/src/mixnet/paths.rs	2026-12-21 17:09:17
+--- nym-sdk-4.0.0/src/mixnet/paths.rs	2006-07-24 09:21:28
 +++ vendor/nym-sdk/src/mixnet/paths.rs	2026-12-21 17:09:36
 @@ -254,7 +254,9 @@
      }
@@ -26,8 +26,8 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
      use super::*;
      use nym_client_core::client::base_client::storage::gateways_storage::{
 diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Cargo.toml.orig -x .cargo_vcs_info.json -x .cargo-ok nym-sdk-4.0.0/src/mixnet/stream/mod.rs vendor/nym-sdk/src/mixnet/stream/mod.rs
---- nym-sdk-4.0.0/src/mixnet/stream/mod.rs	2026-12-21 17:09:17
-+++ vendor/nym-sdk/src/mixnet/stream/mod.rs	2026-12-21 17:52:25
+--- nym-sdk-4.0.0/src/mixnet/stream/mod.rs	2006-07-24 09:21:28
++++ vendor/nym-sdk/src/mixnet/stream/mod.rs	2026-12-21 19:00:01
 @@ -112,6 +112,10 @@
      pending: BTreeMap<u32, Vec<u8>>,
      /// Total payload bytes in `pending`; makes the overflow check O(1).
@@ -48,7 +48,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
              if self.sender.send(Ok(msg)).is_err() {
                  return true;
              }
-@@ -158,6 +164,38 @@
+@@ -158,6 +164,51 @@
          false
      }
  
@@ -56,15 +56,28 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
 +    /// [`GAP_SKIP_AFTER`]. A gap's deadline counts from when the oldest
 +    /// frame waiting behind it arrived, not from when the previous gap was
 +    /// skipped, so after a long silence every overdue gap goes at once.
-+    /// Each skip is reported in-band as `DataLoss`. Called when a frame
-+    /// arrives and by the router's sweep ([`StreamMap::skip_overdue_gaps`]),
-+    /// so an idle stalled stream is skipped too. Returns true if the
-+    /// receiver has been dropped.
++    /// The frames waiting behind a gap are the consecutive frames that
++    /// follow it, up to the next gap: a frame behind a later gap does not
++    /// time the first one. Each skip is reported in-band as `DataLoss`.
++    /// Called when a frame arrives and by the router's sweep
++    /// ([`StreamMap::skip_overdue_gaps`]), so an idle stalled stream is
++    /// skipped too. Returns true if the receiver has been dropped.
 +    fn skip_overdue(&mut self, stream_id: &StreamId) -> bool {
 +        loop {
-+            let (Some(&lowest), Some(&oldest)) =
-+                (self.pending.keys().next(), self.arrived.values().min())
-+            else {
++            let Some(&lowest) = self.pending.keys().next() else {
++                return false;
++            };
++            // The run of consecutive frames right behind the first gap.
++            let mut oldest: Option<Instant> = None;
++            let mut want = lowest;
++            for (&seq, at) in self.arrived.range(lowest..) {
++                if seq != want {
++                    break;
++                }
++                oldest = Some(oldest.map_or(*at, |o| o.min(*at)));
++                want = want.wrapping_add(1);
++            }
++            let Some(oldest) = oldest else {
 +                return false;
 +            };
 +            if lowest <= self.next_seq || oldest.elapsed() < GAP_SKIP_AFTER {
@@ -87,7 +100,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
      /// Record proof of life from the peer: resolve `wait_established`,
      /// refresh the idle clock, and clear keepalive miss tracking so an armed
      /// stream that had given up resumes pinging. `arm` marks the stream as
-@@ -216,6 +254,22 @@
+@@ -216,6 +267,22 @@
  /// the stream (see [`StreamFailure`]).
  const MAX_REORDER_BUFFER_BYTES: usize = 8 * 1024 * 1024;
  
@@ -110,7 +123,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
  /// The stream and orphan-frame tables, always locked together.
  struct StreamMapInner {
      streams: HashMap<StreamId, StreamEntry>,
-@@ -267,12 +321,16 @@
+@@ -267,12 +334,16 @@
              .map(|orphan| orphan.pending)
              .unwrap_or_default();
          let pending_bytes = pending.values().map(Vec::len).sum();
@@ -127,7 +140,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
              established_tx,
              peer,
              armed: false,
-@@ -374,6 +432,9 @@
+@@ -374,6 +445,9 @@
              if let Some(replaced) = entry.pending.insert(seq, data) {
                  // Duplicate seq: the replaced payload leaves the buffer.
                  entry.pending_bytes -= replaced.len();
@@ -137,7 +150,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
              }
          }
  
-@@ -401,7 +462,11 @@
+@@ -401,7 +475,11 @@
              }
          }
  
@@ -150,7 +163,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
          if receiver_dropped {
              inner.streams.remove(stream_id);
          } else {
-@@ -413,6 +478,22 @@
+@@ -413,6 +491,22 @@
          }
      }
  
@@ -173,7 +186,7 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
      /// Keepalive sweep for outbound streams, run from the router's tick.
      /// Only armed streams are pinged: a peer that has never sent a
      /// liveness frame has not proved it speaks the extension, so it is
-@@ -693,10 +774,17 @@
+@@ -693,10 +787,17 @@
      let check_every = std::cmp::min(idle_timeout, MAX_CLEANUP_INTERVAL);
      let mut cleanup_interval = tokio::time::interval(check_every);
      cleanup_interval.tick().await; // consume the immediate first tick
@@ -191,11 +204,10 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
              _ = cleanup_interval.tick() => {
                  streams.cleanup_stale(idle_timeout).await;
                  streams
-@@ -1213,6 +1301,133 @@
-             assert!(rx.try_recv().unwrap().is_ok());
+@@ -1214,6 +1315,199 @@
          }
          // Outer Err: the channel is drained, not a stream failure.
-+        assert!(rx.try_recv().is_err());
+         assert!(rx.try_recv().is_err());
 +    }
 +
 +    #[tokio::test(start_paused = true)]
@@ -322,6 +334,73 @@ diff -ruN -x C -x LICENSE -x NOTICE.airlock -x rustfmt.toml -x Cargo.lock -x Car
 +        tokio::time::advance(GAP_SKIP_AFTER * 3).await;
 +        map.send_to_stream(&id, 2, vec![2]).await;
 +        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![2]);
-         assert!(rx.try_recv().is_err());
++        assert!(rx.try_recv().is_err());
++    }
++
++    /// Drains `rx` into delivered payload bytes and the number of losses.
++    fn airlock_drain(
++        rx: &mut mpsc::UnboundedReceiver<Result<Vec<u8>, StreamFailure>>,
++    ) -> (Vec<u8>, usize) {
++        let mut got = Vec::new();
++        let mut losses = 0;
++        while let Ok(m) = rx.try_recv() {
++            match m {
++                Ok(v) => got.push(v[0]),
++                Err(StreamFailure::DataLoss) => losses += 1,
++                Err(e) => panic!("unexpected {e:?}"),
++            }
++        }
++        (got, losses)
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn airlock_the_first_gap_is_timed_by_its_own_frames_not_a_later_gap() {
++        // Gap A is seq 1 (frame 2 waits behind it); gap B is seq 3-4 (frame
++        // 5 waits behind it). Frame 2 arrived first.
++        let map = StreamMap::new();
++        let id = StreamId::random();
++        let mut rx = register(&map, id).await;
++        map.send_to_stream(&id, 0, vec![0]).await;
++        map.send_to_stream(&id, 2, vec![2]).await;
++        tokio::time::advance(Duration::from_millis(1800)).await;
++        map.send_to_stream(&id, 5, vec![5]).await;
++        tokio::time::advance(Duration::from_millis(100)).await;
++        // Frame 2 has waited 1.9 s, frame 5 0.1 s: nothing is due.
++        map.skip_overdue_gaps().await;
++        assert_eq!(airlock_drain(&mut rx), (vec![0], 0));
++        // Frame 2 at 2.1 s: gap A goes; frame 5 at 0.3 s: gap B stays.
++        tokio::time::advance(Duration::from_millis(200)).await;
++        map.skip_overdue_gaps().await;
++        assert_eq!(airlock_drain(&mut rx), (vec![2], 1));
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn airlock_an_old_frame_behind_a_later_gap_does_not_skip_the_first_gap() {
++        // The reverse: frame 5 (behind gap B, seq 3-4) arrived first; frame 2
++        // (behind gap A, seq 1) arrived 1.8 s later.
++        let map = StreamMap::new();
++        let id = StreamId::random();
++        let mut rx = register(&map, id).await;
++        map.send_to_stream(&id, 0, vec![0]).await;
++        map.send_to_stream(&id, 5, vec![5]).await;
++        tokio::time::advance(Duration::from_millis(1800)).await;
++        map.send_to_stream(&id, 2, vec![2]).await;
++        tokio::time::advance(Duration::from_millis(100)).await;
++        map.skip_overdue_gaps().await;
++        assert_eq!(airlock_drain(&mut rx), (vec![0], 0));
++        // Frame 5 at 2.1 s, frame 2 at 0.3 s: gap A's own frame is not due,
++        // so nothing is skipped (gap B cannot go before gap A).
++        tokio::time::advance(Duration::from_millis(200)).await;
++        map.skip_overdue_gaps().await;
++        assert_eq!(
++            airlock_drain(&mut rx),
++            (vec![], 0),
++            "gap A was timed by frame 5"
++        );
++        // Frame 2 at 2.1 s: gap A goes, and gap B, long overdue, with it.
++        tokio::time::advance(Duration::from_millis(1800)).await;
++        map.skip_overdue_gaps().await;
++        assert_eq!(airlock_drain(&mut rx), (vec![2, 5], 2));
      }
  
+     #[tokio::test]

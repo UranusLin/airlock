@@ -41,6 +41,8 @@ async fn state_reports_ready_with_schema() {
         "ipr_source",
         "flowlog_failed",
         "last_probe_error",
+        "ready_at",
+        "failed_at",
     ];
     want.sort();
     let mut keys = keys;
@@ -53,6 +55,8 @@ async fn state_reports_ready_with_schema() {
     assert_eq!(v["ipr_connected"], "fake.client@fakegateway");
     assert_eq!(v["ipr_source"], "sdk_log");
     assert_eq!(v["flowlog_failed"], false);
+    assert!(v["ready_at"].is_string(), "{v}");
+    assert!(v["failed_at"].is_null(), "{v}");
 }
 
 #[tokio::test]

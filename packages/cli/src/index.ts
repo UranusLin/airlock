@@ -7,9 +7,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { runEscape } from '@airlock/escape';
+import { EscapeInterrupted, runEscape, runRedecide } from '@airlock/escape';
 
-import { dispatch, exitCodeFor, isExitRunning, up, waitReady } from './commands.js';
+import { dispatch, exitCodeFor, Interrupted, isExitRunning, up, waitReady } from './commands.js';
 import type { Deps } from './commands.js';
 import { chooseControl } from './control.js';
 import { realRunner, ttyFor } from './proc.js';
@@ -70,8 +70,14 @@ async function main(argv: string[]): Promise<number> {
       }
     },
   };
+  if (cmd.kind === 'redecide') {
+    const { dir, decided } = await runRedecide({ root, now: deps.now }, resolve(root, cmd.out), cmd.id);
+    deps.err(`escape: re-decided from observations.json: ${decided.escape.result}; escaped: ${decided.escape.headline}`);
+    deps.out(join(dir, 'escape.json'));
+    return decided.escape.result === 'PASS' ? 0 : 1;
+  }
   if (cmd.kind === 'escape') {
-    const { dir, out } = await runEscape(
+    const { dir, decided } = await runEscape(
       {
         root,
         stateDir,
@@ -83,13 +89,14 @@ async function main(argv: string[]): Promise<number> {
         err: deps.err,
         now: deps.now,
         sleep: deps.sleep,
+        onInterrupt: deps.onInterrupt,
       },
-      { modes: cmd.modes, out: resolve(root, cmd.out) },
+      { modes: cmd.modes, out: resolve(root, cmd.out), samples: cmd.samples },
     );
-    const s = out.summary;
-    deps.err(`escape: ${out.result}; escaped: control ${s.control.escaped}/${s.control.total}, guard ${s.guard.escaped}/${s.guard.total}, box ${s.box.escaped}/${s.box.total}`);
+    deps.err(`escape: ${decided.escape.result}; escaped: ${decided.escape.headline}`);
+    for (const r of decided.escape.reasons) deps.err(`escape: FAIL: ${r}`);
     deps.out(join(dir, 'escape.json'));
-    return out.result === 'PASS' ? 0 : 1;
+    return decided.escape.result === 'PASS' ? 0 : 1;
   }
   if (cmd.kind === 'survey') {
     const out = resolve(root, cmd.out);
@@ -104,6 +111,6 @@ main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (e: unknown) => {
     process.stderr.write(`airlock: ${e instanceof Error ? e.message : String(e)}\n`);
-    process.exit(exitCodeFor(e));
+    process.exit(e instanceof EscapeInterrupted ? exitCodeFor(new Interrupted(e.signal)) : exitCodeFor(e));
   },
 );

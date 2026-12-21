@@ -124,7 +124,8 @@ describe('argument parsing', () => {
       mode: 'control',
       argv: ['sh', '-c', 'echo --guard'],
     });
-    expect(parseArgs(['run', '--guard', '--', 'node', 'a.js'])).toEqual({ kind: 'run', mode: 'guard', argv: ['node', 'a.js'] });
+    expect(parseArgs(['run', '--guard', 'doc', '--', 'node', 'a.js'])).toEqual({ kind: 'run', mode: 'guard-doc', argv: ['node', 'a.js'] });
+    expect(parseArgs(['run', '--guard', 'strict', '--', 'node', 'a.js'])).toEqual({ kind: 'run', mode: 'guard-strict', argv: ['node', 'a.js'] });
     expect(parseArgs(['survey', '--builds', '12', '--watch', '60', '--every', '5'])).toEqual({
       kind: 'survey',
       builds: 12,
@@ -138,14 +139,20 @@ describe('argument parsing', () => {
   it('refuses bad arguments with the flag named', () => {
     expect(() => parseArgs(['run', 'curl'])).toThrow(/after --/);
     expect(() => parseArgs(['run', '--'])).toThrow(/no command/);
-    expect(() => parseArgs(['run', '--control', '--guard', '--', 'x'])).toThrow(/choose one/);
+    expect(() => parseArgs(['run', '--control', '--guard', 'doc', '--', 'x'])).toThrow(/choose one/);
+    expect(() => parseArgs(['run', '--guard', '--', 'x'])).toThrow(/--guard needs doc or strict/);
+    expect(() => parseArgs(['run', '--guard', 'loose', '--', 'x'])).toThrow(/--guard needs doc or strict/);
     expect(() => parseArgs(['flows', '--since', '-1'])).toThrow(UsageError);
     expect(() => parseArgs(['survey', '--builds', '0'])).toThrow(/at least 1/);
     expect(() => parseArgs(['up', '--ipr'])).toThrow(/needs a value/);
     expect(() => parseArgs(['frobnicate'])).toThrow(/unknown command/);
-    expect(parseArgs(['escape'])).toEqual({ kind: 'escape', modes: ['control', 'guard', 'box'], out: 'runs' });
-    expect(parseArgs(['escape', '--modes', 'box,guard'])).toEqual({ kind: 'escape', modes: ['guard', 'box'], out: 'runs' });
-    expect(() => parseArgs(['escape', '--modes', 'box,proxy'])).toThrow(/unknown mode proxy/);
+    expect(parseArgs(['escape'])).toEqual({ kind: 'escape', modes: ['control', 'guard-doc', 'guard-strict', 'box'], out: 'runs', samples: 3 });
+    expect(parseArgs(['escape', '--modes', 'box,guard-strict', '--samples', '4'])).toEqual({ kind: 'escape', modes: ['guard-strict', 'box'], out: 'runs', samples: 4 });
+    expect(() => parseArgs(['escape', '--modes', 'box,guard'])).toThrow(/unknown mode guard/);
+    expect(() => parseArgs(['escape', '--samples', '0'])).toThrow(/at least 1/);
+    expect(parseArgs(['escape', '--redecide', '20261221-102014'])).toEqual({ kind: 'redecide', id: '20261221-102014', out: 'runs' });
+    expect(() => parseArgs(['escape', '--redecide', '../etc'])).toThrow(/run id/);
+    expect(() => parseArgs(['escape', '--redecide', 'x', '--modes', 'box'])).toThrow(/--redecide takes no other/);
     // Removed: it could not work as shipped (the exit listens on the inner network only).
     expect(() => parseArgs(['run', '--proxy-env', '--', 'node'])).toThrow(/unknown argument --proxy-env/);
   });
@@ -231,15 +238,35 @@ describe('airlock run', () => {
     expect(d.errLines.join('\n'), 'a banner says the run is not tunnelled').toMatch(/NOT tunnelled/);
   });
 
-  it('runs --guard in the guard container with the guard preloaded into Node', async () => {
+  it('runs --guard doc with the documented check preloaded, and says it detects and stops nothing', async () => {
     const r = new FakeRunner(false);
     const d = deps({ control: new FakeControl(() => json(state())), runner: r });
-    expect(await run(d, 'guard', ['node', 'agent.js'])).toBe(0);
+    expect(await run(d, 'guard-doc', ['node', 'agent.js'])).toBe(0);
     const a = r.find('run')[0]!.args;
     expect(a.join(' ')).toContain('box/compose.escape.yaml');
-    expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_RUN_MODE=guard', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard.ts']));
+    expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_RUN_MODE=guard-doc', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard-doc.ts']));
     expect(a.slice(-2)).toEqual(['node', 'agent.js']);
-    expect(d.errLines.join('\n')).toMatch(/NOT tunnelled by Airlock/);
+    const banner = d.errLines.join('\n');
+    expect(banner).toMatch(/NOT tunnelled by Airlock/);
+    expect(banner).toMatch(/detects/);
+    expect(banner).toMatch(/stops none/);
+    expect(banner).toMatch(/main thread/);
+    expect(banner).not.toMatch(/refused|routed through the mixnet by the guard/);
+  });
+
+  it('runs --guard strict with the enforcing port preloaded, and says which threads it covers', async () => {
+    const r = new FakeRunner(false);
+    const d = deps({ control: new FakeControl(() => json(state())), runner: r });
+    expect(await run(d, 'guard-strict', ['node', 'agent.js'])).toBe(0);
+    const a = r.find('run')[0]!.args;
+    expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_RUN_MODE=guard-strict', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard-strict.ts']));
+    const banner = d.errLines.join('\n');
+    expect(banner).toMatch(/NOT tunnelled by Airlock/);
+    expect(banner).toMatch(/worker threads/);
+    expect(banner).toMatch(/refused/);
+    expect(banner).toMatch(/not covered: child processes that are not Node .*UDP/);
+    // The old banner said other threads were not covered; the strict guard covers them.
+    expect(banner).not.toMatch(/does not cover child processes, UDP or other threads/);
   });
 });
 

@@ -17,7 +17,9 @@
 //!   `"count": N`). At most [`MAX_KEYS`] distinct keys per
 //!   `(proto, via, verdict, reason)` get individual lines per window; the
 //!   rest go to one overflow summary line with `host`/`ip` null, `port` 0,
-//!   `"count"` and `"distinct"`. A flow marked with [`Flow::mark_dialed`]
+//!   `"count"`, `"distinct"` and `"distinct_capped"` (`distinct` counts at
+//!   most [`MAX_DISTINCT_TRACKED`] destinations; `true` means it hit that
+//!   cap and is a lower bound). A flow marked with [`Flow::mark_dialed`]
 //!   (a dial through the tunnel or an upstream exchange started) is never
 //!   aggregated. Totals not written individually are in
 //!   [`FlowLog::suppressed`] (`suppressed` in `/state`).
@@ -63,6 +65,12 @@ pub const DEFAULT_HEADROOM: u64 = 4 * 1024 * 1024;
 /// Distinct destinations per `(proto, via, verdict, reason)` and window that
 /// get an individual line; the rest share one overflow summary line.
 pub const MAX_KEYS: usize = 64;
+
+/// At most this many overflowing destinations are remembered per window to
+/// count `distinct`; beyond it `distinct` stays at this number and the line
+/// says `"distinct_capped": true` (`count` stays exact). Bounds the memory a
+/// flood of distinct destinations can take.
+pub const MAX_DISTINCT_TRACKED: usize = 4096;
 
 /// DNS answers (verdict `tunnelled`) that are aggregated like cheap
 /// refusals: from the cache, or negative.
@@ -130,6 +138,11 @@ pub struct FlowRecord {
     /// its `count` covers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distinct: Option<u64>,
+    /// Only on an overflow summary line: true when more than
+    /// [`MAX_DISTINCT_TRACKED`] destinations overflowed, so `distinct` is a
+    /// lower bound (`distinct` = the cap).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distinct_capped: Option<bool>,
 }
 
 /// Where flow-log lines go. Runs on the writer thread, never on a connection.
@@ -176,8 +189,10 @@ struct Window {
     over_bytes_up: u64,
     over_bytes_down: u64,
     /// Hashes of the destinations that overflowed (their number is
-    /// `distinct`).
+    /// `distinct`), at most [`MAX_DISTINCT_TRACKED`].
     over_distinct: HashSet<u64>,
+    /// A destination was not remembered because the set was full.
+    over_capped: bool,
 }
 
 impl Window {
@@ -189,6 +204,7 @@ impl Window {
             over_bytes_up: 0,
             over_bytes_down: 0,
             over_distinct: HashSet::new(),
+            over_capped: false,
         }
     }
 }
@@ -441,6 +457,7 @@ impl FlowLog {
                 ms_total: None,
                 count: None,
                 distinct: None,
+                distinct_capped: None,
             }),
         }
     }
@@ -609,7 +626,7 @@ impl FlowLog {
                 group,
                 (None, None, 0),
                 win.over_count,
-                Some(win.over_distinct.len() as u64),
+                Some((win.over_distinct.len() as u64, win.over_capped)),
                 (win.over_bytes_up, win.over_bytes_down),
             );
         }
@@ -620,7 +637,7 @@ impl FlowLog {
         (proto, via, verdict, reason): &Group,
         (host, ip, port): Dest,
         count: u64,
-        distinct: Option<u64>,
+        distinct: Option<(u64, bool)>,
         (bytes_up, bytes_down): (u64, u64),
     ) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
@@ -642,7 +659,8 @@ impl FlowLog {
                 ms_connect: None,
                 ms_total: None,
                 count: Some(count),
-                distinct,
+                distinct: distinct.map(|d| d.0),
+                distinct_capped: distinct.map(|d| d.1),
             },
             admitted,
         );
@@ -696,7 +714,12 @@ impl FlowLog {
                 } else {
                     let mut h = DefaultHasher::new();
                     dest.hash(&mut h);
-                    win.over_distinct.insert(h.finish());
+                    let h = h.finish();
+                    if win.over_distinct.len() < MAX_DISTINCT_TRACKED {
+                        win.over_distinct.insert(h);
+                    } else if !win.over_distinct.contains(&h) {
+                        win.over_capped = true;
+                    }
                     win.over_count += 1;
                     win.over_bytes_up += rec.bytes_up;
                     win.over_bytes_down += rec.bytes_down;

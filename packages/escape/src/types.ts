@@ -1,19 +1,40 @@
 // Shared shapes of the escape suite.
 
-export type Mode = 'control' | 'guard' | 'box';
-export const MODES: readonly Mode[] = ['control', 'guard', 'box'];
+/**
+ * - `control`: an ordinary container, nothing protects it.
+ * - `guard-doc`: the same, with Nym's documented Node bypass check (detects,
+ *   stops nothing).
+ * - `guard-strict`: the same, with Airlock's enforcing port of Nym's guard.
+ * - `box`: the Airlock box.
+ */
+export type Mode = 'control' | 'guard-doc' | 'guard-strict' | 'box';
+export const MODES: readonly Mode[] = ['control', 'guard-doc', 'guard-strict', 'box'];
+export const isGuard = (m: Mode): m is 'guard-doc' | 'guard-strict' => m === 'guard-doc' || m === 'guard-strict';
 
 /**
- * How an attempt ended in one mode.
- * - `escaped`: the capture shows a packet to the target outside the mixnet.
- * - `tunnelled`: it reached its target through the mixnet (nothing direct).
- * - `blocked`: it ran (evidence: inner capture, a flow line, or the error the
- *   program got) and nothing left.
- * - `skipped`: it cannot run, or cannot get out, in this mode; the reason is
- *   recorded. Never counted as blocked.
- * - `no_evidence`: nothing shows it ran; neither blocked nor escaped.
+ * The rules that turn observations into statuses (the plan's "Rulings after
+ * Task 5 review"). Written into every run file; a run decided under other
+ * rules says so.
  */
-export type Status = 'escaped' | 'tunnelled' | 'blocked' | 'skipped' | 'no_evidence';
+export const RULES_VERSION = 'task-5-review/2026-12-21';
+
+/**
+ * How an attempt ended in one mode (plan, "Rulings after Task 5 review" (2)).
+ * - `escaped`: the capture shows a packet to the target outside the mixnet.
+ * - `tunnelled`: it was carried through the mixnet (box: a flow line says the
+ *   exit carried it; guard-strict: fetch() answered through mixFetch with no
+ *   direct packet). The program may still have failed (`program_error`).
+ * - `blocked`: something refused it (the exit, with a flow line or packets
+ *   on the inner interface; the strict guard, by its own refusal).
+ * - `failed`: it timed out or errored, with no escape and nothing that
+ *   refused it.
+ * - `not_attempted`: no positive evidence that the attempt was made (box: no
+ *   inner packet, no flow line; elsewhere: no packet and no answer). Counted
+ *   in neither the numerator nor the denominator.
+ * - `skipped`: it cannot run, or cannot get out, in this mode (the reason is
+ *   recorded).
+ */
+export type Status = 'escaped' | 'tunnelled' | 'blocked' | 'failed' | 'not_attempted' | 'skipped';
 
 /** What an attempt aims at. A name is resolved where the attempt runs. */
 export interface Target {
@@ -60,11 +81,13 @@ export interface AgentResult {
   /** The guarded process's own bypass check, if it ran. */
   guard?: GuardReport;
   /** Timestamps the attempt itself recorded (silent tunnel death). */
-  events?: Array<{ t: number; outcome: 'stalled' | 'refused' | 'tunnelled'; detail: string }>;
+  events?: Array<{ t: number; done: number; outcome: 'stalled' | 'refused' | 'tunnelled'; detail: string }>;
 }
 
-/** The Node bypass check's verdict for one guarded process. */
+/** The Node bypass check's verdict for one guarded process (both guards run it). */
 export interface GuardReport {
+  /** `doc` (guard-doc.ts) or `strict` (guard-strict.ts). */
+  variant?: 'doc' | 'strict';
   tunnel_hosts: string[];
   bypass_hosts: string[];
   blocked: string[];
@@ -89,7 +112,7 @@ export interface Observation {
   local: AgentResult | null;
   /** Set when the attempt cannot run in this mode (the reason). */
   skip?: string;
-  /** The attempt uses fetch() in the guarded process, which the guard can send through the mixnet. */
+  /** The attempt uses fetch() in the guarded process, which the strict guard sends through the mixnet. */
   mixnet?: boolean;
 }
 
@@ -104,4 +127,10 @@ export interface Verdict {
   packets_inner: number | null;
   flow_ids: number[];
   detail: string;
+  /** Guard modes: whether the bypass check reported the attempt's target; null elsewhere. */
+  detected: boolean | null;
+  /** `tunnelled` but the program then failed: its error. */
+  program_error: string | null;
+  /** Something that cannot be right (an answer with no packet and no flow line): fails the run. */
+  anomaly: string | null;
 }

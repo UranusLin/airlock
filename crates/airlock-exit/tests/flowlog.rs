@@ -321,7 +321,59 @@ fn a_burst_of_distinct_destinations_is_bounded_and_summarised_with_distinct() {
     for o in &over {
         assert!(o["ip"].is_null() && o["port"] == 0, "{o}");
         assert_eq!(o["reason"], "destination_not_public");
+        assert_eq!(o["distinct_capped"], false, "{o}");
     }
+}
+
+#[test]
+fn the_overflow_distinct_count_is_bounded_and_says_when_it_is_capped() {
+    use airlock_exit::flowlog::MAX_DISTINCT_TRACKED;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 100_000).unwrap();
+    let n = (MAX_DISTINCT_TRACKED as u32) * 3;
+    for i in 0..n {
+        let mut f = log.begin("tcp", "transparent");
+        f.set_ip(Some(format!(
+            "10.{}.{}.{}",
+            i / 65536,
+            (i / 256) % 256,
+            i % 256
+        )));
+        f.set_port(443);
+        f.refuse("destination_not_public");
+    }
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    let single = lines.iter().filter(|l| l.get("count").is_none()).count() as u64;
+    let over: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l.get("distinct").is_some())
+        .collect();
+    let count: u64 = over.iter().map(|l| l["count"].as_u64().unwrap()).sum();
+    assert_eq!(
+        single + count,
+        u64::from(n),
+        "every flow is counted exactly"
+    );
+    let mut capped = 0;
+    for o in &over {
+        let d = o["distinct"].as_u64().unwrap();
+        assert!(d <= MAX_DISTINCT_TRACKED as u64, "{o}");
+        if o["distinct_capped"] == true {
+            capped += 1;
+            assert_eq!(
+                d, MAX_DISTINCT_TRACKED as u64,
+                "a capped line gives the cap: {o}"
+            );
+            assert!(o["count"].as_u64().unwrap() > d, "{o}");
+        } else {
+            assert_eq!(o["distinct_capped"], false, "{o}");
+            assert_eq!(o["distinct"], o["count"], "all distinct here: {o}");
+        }
+    }
+    assert!(capped >= 1, "no window passed the cap: {over:?}");
 }
 
 #[test]

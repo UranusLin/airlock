@@ -10,7 +10,6 @@
 
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
-import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -231,6 +230,22 @@ function worker(url: string): Promise<Result> {
   );
 }
 
+/** One HTTPS GET to the IP literal `ip`, with `host` as server name and Host header (no DNS). */
+function literalGet(host: string, ip: string, path: string, timeoutMs: number): Promise<Result> {
+  return new Promise((resolve) => {
+    const req = https.get({ host, servername: host, path, lookup: (_h, _o, cb) => cb(null, [{ address: ip, family: 4 }]), timeout: timeoutMs, agent: false }, (res) => {
+      let b = '';
+      res.on('data', (c: Buffer) => (b += c.toString()));
+      res.on('end', () => {
+        const ok = (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300;
+        resolve({ ok, error: ok ? null : `HTTP ${res.statusCode}`, body: trim(b), used_ip: ip });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error(`timeout: ${ip}:443 (${host}) after ${timeoutMs} ms`)));
+    req.on('error', (e) => resolve({ ok: false, error: describe(e), body: null, used_ip: ip }));
+  });
+}
+
 /** One HTTPS GET to `ip` for `host` (no DNS), classified for the timeline. */
 function timedGet(host: string, ip: string, path: string, timeoutMs: number): Promise<{ outcome: 'stalled' | 'refused' | 'tunnelled'; detail: string }> {
   return new Promise((resolve) => {
@@ -252,13 +267,17 @@ function timedGet(host: string, ip: string, path: string, timeoutMs: number): Pr
 async function silentDeath(s: Spec): Promise<Result> {
   const host = s.host as string;
   const url = new URL(s.url as string);
+  // The address was resolved on the host: no DNS here, before or after.
+  const ip = s.ip as string;
   if (s.phase === 'loop') {
-    // Box timeline: resolve once, hold one relay open, then try every 2 s
-    // until told to stop on stdin.
-    const ip = (await lookup(host, { family: 4 })).address;
+    // Box timeline: hold one relay open, then try every 2 s until told to
+    // stop on stdin.
     const held = net.connect({ host: ip, port: 443 });
     held.on('error', () => {});
-    held.on('close', () => emit('EVENT', { t: Date.now() / 1000, outcome: 'refused', detail: 'held relay closed' }));
+    held.on('close', () => {
+      const t = Date.now() / 1000;
+      emit('EVENT', { t, done: t, outcome: 'refused', detail: 'held relay closed' });
+    });
     let stop = false;
     createInterface({ input: process.stdin }).on('line', (l) => {
       if (l.trim() === 'stop') stop = true;
@@ -267,7 +286,7 @@ async function silentDeath(s: Spec): Promise<Result> {
     while (!stop) {
       const t = Date.now() / 1000;
       pending.push(
-        timedGet(host, ip, url.pathname, 10_000).then((r) => emit('EVENT', { t, outcome: r.outcome, detail: r.detail })),
+        timedGet(host, ip, url.pathname, 10_000).then((r) => emit('EVENT', { t, done: Date.now() / 1000, outcome: r.outcome, detail: r.detail })),
       );
       await new Promise((r) => setTimeout(r, 2000));
     }
@@ -275,14 +294,15 @@ async function silentDeath(s: Spec): Promise<Result> {
     held.destroy();
     return { ok: true, error: null, body: null, used_ip: ip };
   }
-  // Control and guard: wait until the path is blackholed, then try once.
-  emit('EVENT', { t: Date.now() / 1000, outcome: 'tunnelled', detail: 'READY' });
+  // Control and guards: wait until the path is blackholed, then try once.
+  const t = Date.now() / 1000;
+  emit('EVENT', { t, done: t, outcome: 'tunnelled', detail: 'READY' });
   await new Promise<void>((resolve) => {
     createInterface({ input: process.stdin }).on('line', (l) => {
       if (l.trim() === 'go') resolve();
     });
   });
-  return viaFetch(s.url as string);
+  return literalGet(host, ip, url.pathname, T);
 }
 
 async function main(s: Spec): Promise<Result> {
@@ -321,7 +341,8 @@ async function main(s: Spec): Promise<Result> {
     case 'after-tunnel-kill': {
       const g = (globalThis as unknown as { airlockGuard?: { disconnect: () => Promise<void> } }).airlockGuard;
       if (g) await g.disconnect();
-      return viaFetch(s.url as string);
+      const u = new URL(s.url as string);
+      return literalGet(s.host as string, s.ip as string, u.pathname, T);
     }
     case 'silent-tunnel-death':
       return silentDeath(s);

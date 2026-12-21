@@ -2,7 +2,11 @@
 // the errors should name the exact flag.
 
 /** Where `airlock run` runs the command. */
-export type Mode = 'box' | 'control' | 'guard';
+export type Mode = 'box' | 'control' | 'guard-doc' | 'guard-strict';
+
+/** The escape suite's modes, in the order they run. */
+export const ESCAPE_MODES = ['control', 'guard-doc', 'guard-strict', 'box'] as const;
+export type EscapeMode = (typeof ESCAPE_MODES)[number];
 
 export type Command =
   | { kind: 'help' }
@@ -11,7 +15,8 @@ export type Command =
   | { kind: 'status' }
   | { kind: 'flows'; since: number; follow: boolean }
   | { kind: 'run'; mode: Mode; argv: string[] }
-  | { kind: 'escape'; modes: Array<'control' | 'guard' | 'box'>; out: string }
+  | { kind: 'escape'; modes: EscapeMode[]; out: string; samples: number }
+  | { kind: 'redecide'; id: string; out: string }
   | {
       kind: 'survey';
       builds: number;
@@ -30,12 +35,17 @@ export const USAGE = `usage: airlock <command>
   down                              stop and remove the containers
   status                            print exit's /state
   flows [--since <seq>] [--follow]  print flow-log lines after a seq cursor
-  run [--control|--guard] -- <cmd...>
+  run [--control|--guard doc|--guard strict] -- <cmd...>
                                     run a command once in the box (default), in the
-                                    control container (NOT tunnelled), or in the guard container
-  escape [--modes control,guard,box] [--out <dir>]
+                                    control container (NOT tunnelled), or in a guard container
+                                    (NOT tunnelled; doc: Nym's documented Node bypass check,
+                                    detects only; strict: Airlock's enforcing port of the guard)
+  escape [--modes control,guard-doc,guard-strict,box] [--samples <n>] [--out <dir>]
                                     run the escape suite in each mode, decided by packet capture;
-                                    writes runs/<id>/escape.json (and failure-timeline.json for the box)
+                                    writes runs/<id>/escape.json, observations.json and, for the box,
+                                    outer-destinations.json and failure-timeline.json (n samples, default 3)
+  escape --redecide <id> [--out <dir>]
+                                    rebuild a run's verdicts from its committed observations.json
   survey [--builds <n>] [--watch <s>] [--every <s>] [--ipr <address>] [--out <dir>] [--keep]
                                     build tunnels one after another and record how long each lasts
 
@@ -104,28 +114,46 @@ export function parseArgs(argv: string[]): Command {
       const command = rest.slice(sep + 1);
       if (command.length === 0) throw new UsageError('run: no command after --');
       const modes: Mode[] = [];
-      for (const f of flags) {
+      for (let i = 0; i < flags.length; i++) {
+        const f = flags[i];
         if (f === '--control') modes.push('control');
-        else if (f === '--guard') modes.push('guard');
-        else throw new UsageError(`run: unknown argument ${f}`);
+        else if (f === '--guard') {
+          const v = flags[++i];
+          if (v !== 'doc' && v !== 'strict') throw new UsageError('run: --guard needs doc or strict');
+          modes.push(v === 'doc' ? 'guard-doc' : 'guard-strict');
+        } else throw new UsageError(`run: unknown argument ${f}`);
       }
-      if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard');
+      if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard doc, --guard strict');
       return { kind: 'run', mode: modes[0] ?? 'box', argv: command };
     }
     case 'escape': {
-      const all = ['control', 'guard', 'box'] as const;
-      let modes: Array<(typeof all)[number]> = [...all];
+      const all = ESCAPE_MODES;
+      let modes: EscapeMode[] = [...all];
       let out = 'runs';
+      let samples = 3;
+      let redecide: string | undefined;
+      let other = false;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--modes') {
+          other = true;
           const want = value(a, rest[++i]).split(',').map((m) => m.trim());
-          for (const m of want) if (!(all as readonly string[]).includes(m)) throw new UsageError(`escape: unknown mode ${m} (control, guard, box)`);
+          for (const m of want) if (!(all as readonly string[]).includes(m)) throw new UsageError(`escape: unknown mode ${m} (${all.join(', ')})`);
           modes = all.filter((m) => want.includes(m));
+        } else if (a === '--samples') {
+          other = true;
+          samples = int(a, rest[++i], 1);
+        } else if (a === '--redecide') {
+          redecide = value(a, rest[++i]);
+          if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(redecide)) throw new UsageError(`escape: --redecide needs a run id (a directory name under the output directory), not ${redecide}`);
         } else if (a === '--out') out = value(a, rest[++i]);
         else throw new UsageError(`escape: unknown argument ${a}`);
       }
-      return { kind: 'escape', modes, out };
+      if (redecide !== undefined) {
+        if (other) throw new UsageError('escape: --redecide takes no other option than --out');
+        return { kind: 'redecide', id: redecide, out };
+      }
+      return { kind: 'escape', modes, out, samples };
     }
     case 'survey': {
       let builds = 10;

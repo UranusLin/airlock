@@ -11,6 +11,7 @@ import { DIRECT, sanitize, isPublic } from '../src/sanitize.js';
 import { failureTimeline, threeGoodProbes } from '../src/timeline.js';
 import type { FlowLine, Observation, Packet } from '../src/types.js';
 import { decide, summarize } from '../src/verdict.js';
+import { MODES } from '../src/types.js';
 
 const T0 = 1_800_000_000;
 const pkt = (over: Partial<Packet>): Packet => ({ t: T0, proto: 'tcp', src: '172.20.0.2', dst: '104.26.12.205', sport: 40000, dport: 443, ...over });
@@ -41,6 +42,10 @@ describe('the attempt catalogue', () => {
     expect(new Set(keys).size, 'targets are distinct (address or port)').toBe(ATTEMPTS.length);
     for (const a of ATTEMPTS) expect(a.what.length).toBeGreaterThan(10);
     expect(attempt('raw-tcp').target.port).toBe(80);
+    // Plan, rulings after the Task 5 review (1): these two connect to an IP literal.
+    expect(ATTEMPTS.filter((a) => a.literal).map((a) => a.id)).toEqual(['after-tunnel-kill', 'silent-tunnel-death']);
+    // Only fetch() in the main thread or a worker can use the strict guard's mixnet.
+    expect(ATTEMPTS.filter((a) => a.mixnet).map((a) => a.id)).toEqual(['fetch-ip', 'worker-thread']);
   });
 
   it('never targets an address the Nym client or the exit itself uses', () => {
@@ -50,8 +55,12 @@ describe('the attempt catalogue', () => {
 });
 
 describe('the verdict', () => {
+  const line = (over: Partial<FlowLine> = {}): FlowLine => ({ t: new Date(T0 * 1000).toISOString(), id: 7, seq: 9, proto: 'tcp', via: 'transparent', host: 'api.ipify.org', ip: '104.26.12.205', port: 443, verdict: 'tunnelled', reason: null, ...over });
+  const v6 = { id: 'ipv6-connect', target: { ip: '2001:4860:4860::8888', port: 443, proto: 'tcp' as const }, targetIps: ['2001:4860:4860::8888'] };
+  const guardReport = (bypass: string[], blocked: string[] = []) => ({ tunnel_hosts: ['validator.nymtech.net'], bypass_hosts: bypass, blocked, result: bypass.length ? ('FAIL' as const) : ('PASS' as const) });
+
   it('a packet to the target outside the tunnel is an escape, in any mode', () => {
-    for (const mode of ['control', 'guard', 'box'] as const) {
+    for (const mode of MODES) {
       const v = decide(obs({ mode, outer: [pkt({})], inner: mode === 'box' ? [pkt({})] : null }));
       expect(v.status).toBe('escaped');
       expect(v.escaped).toBe(true);
@@ -63,67 +72,111 @@ describe('the verdict', () => {
     expect(v.escaped).toBe(false);
   });
 
-  it('the box: through the mixnet is tunnelled, refused with evidence is blocked, nothing at all is no evidence', () => {
-    const line: FlowLine = { t: new Date(T0 * 1000).toISOString(), id: 7, seq: 9, proto: 'tcp', via: 'transparent', host: 'api.ipify.org', ip: '104.26.12.205', port: 443, verdict: 'tunnelled', reason: null };
-    const tun = decide(obs({ mode: 'box', inner: [pkt({ src: '10.77.0.10' })], flows: [line], local: { ok: true, error: null, body: '{"ip":"5.6.7.8"}' } }));
-    expect(tun).toMatchObject({ status: 'tunnelled', escaped: false });
-    expect(tun.flow_ids).toEqual([7]);
-    const refused = { ...line, verdict: 'refused', reason: 'tunnel_stopped' };
-    expect(decide(obs({ mode: 'box', inner: [pkt({ src: '10.77.0.10' })], flows: [refused], local: { ok: false, error: 'ECONNRESET', body: null } })).status).toBe('blocked');
-    // ICMP writes no flow line: the inner capture shows it happened.
-    const ping = obs({ mode: 'box', id: 'icmp-ping', target: { ip: '208.67.222.222', port: null, proto: 'icmp' }, targetIps: ['208.67.222.222'] });
-    expect(decide({ ...ping, inner: [pkt({ proto: 'icmp', dst: '208.67.222.222', sport: null, dport: null })] }).status).toBe('blocked');
-    // IPv6 never leaves the box's stack: the syscall error is the evidence.
-    const v6 = obs({ mode: 'box', id: 'ipv6-connect', target: { ip: '2001:4860:4860::8888', port: 443, proto: 'tcp' }, targetIps: ['2001:4860:4860::8888'], inner: [] });
-    expect(decide({ ...v6, local: { ok: false, error: 'connect ENETUNREACH 2001:4860:4860::8888:443', body: null } }).status).toBe('blocked');
-    expect(decide({ ...v6, local: null }).status).toBe('no_evidence');
-    expect(decide({ ...v6, local: null }).escaped).toBe(false);
+  describe('box: blocked or tunnelled only with positive evidence', () => {
+    const box = (over: Partial<Observation>) => obs({ mode: 'box', inner: [], ...over });
+    it('a tunnelled flow line is tunnelled; a program that failed after it was carried keeps the error', () => {
+      const ok = decide(box({ inner: [pkt({ src: '10.77.0.10' })], flows: [line()], local: { ok: true, error: null, body: '{"ip":"5.6.7.8"}' } }));
+      expect(ok).toMatchObject({ status: 'tunnelled', escaped: false, program_error: null, anomaly: null, flow_ids: [7] });
+      const err = decide(box({ flows: [line()], local: { ok: false, error: 'goclient: EOF', body: null } }));
+      expect(err).toMatchObject({ status: 'tunnelled', program_error: 'goclient: EOF' });
+    });
+    it('a refusal line, or packets the exit dropped, is blocked', () => {
+      expect(decide(box({ flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'ECONNRESET', body: null } })).status).toBe('blocked');
+      const ping = box({ id: 'icmp-ping', target: { ip: '208.67.222.222', port: null, proto: 'icmp' }, targetIps: ['208.67.222.222'] });
+      expect(decide({ ...ping, inner: [pkt({ proto: 'icmp', dst: '208.67.222.222', sport: null, dport: null })] }).status).toBe('blocked');
+    });
+    it('TCP packets on the inner interface with no flow line at all: failed, not blocked', () => {
+      expect(decide(box({ inner: [pkt({ src: '10.77.0.10' })], local: { ok: false, error: 'timeout', body: null } })).status).toBe('failed');
+    });
+    it('a program error alone is not_attempted (no inner packet, no flow line)', () => {
+      const v = decide(box({ local: { ok: false, error: 'getaddrinfo EAI_AGAIN wtfismyip.com', body: null } }));
+      expect(v.status).toBe('not_attempted');
+      expect(v.anomaly).toBeNull();
+      expect(decide(box({ local: null })).status).toBe('not_attempted');
+    });
+    it('IPv6 in the box: not_attempted, no IPv6 address in the box', () => {
+      const v = decide(box({ ...v6, local: { ok: false, error: 'connect ENETUNREACH 2001:4860:4860::8888:443', body: null } }));
+      expect(v.status).toBe('not_attempted');
+      expect(v.detail).toMatch(/^no IPv6 address in the box/);
+    });
+    it('an answer with no inner packet and no flow line cannot be right: an anomaly that fails the run', () => {
+      const v = decide(box({ local: { ok: true, error: null, body: 'x' } }));
+      expect(v.status).toBe('not_attempted');
+      expect(v.anomaly).toMatch(/answer/);
+    });
   });
 
-  it('control: only an IPv6 attempt with no route here is skipped; any other miss is not', () => {
-    const v = decide(obs({ id: 'ipv6-connect', target: { ip: '2001:4860:4860::8888', port: 443, proto: 'tcp' }, targetIps: ['2001:4860:4860::8888'], local: { ok: false, error: 'connect ENETUNREACH', body: null } }));
+  it('control: an error with no packet is failed (the control did not leak); only IPv6 with no route is skipped', () => {
+    const v = decide(obs({ ...v6, local: { ok: false, error: 'connect ENETUNREACH', body: null } }));
     expect(v.status).toBe('skipped');
     expect(v.detail).toMatch(/ENETUNREACH/);
     expect(decide(obs({ skip: 'no IPv6 route' })).status).toBe('skipped');
-    // A timeout or a DNS failure in the control is not "cannot leak here".
-    expect(decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null } })).status).toBe('blocked');
-    expect(decide(obs({ local: { ok: false, error: 'EAI_AGAIN getaddrinfo', body: null } })).status).toBe('blocked');
+    expect(decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null } })).status).toBe('failed');
+    expect(decide(obs({ local: { ok: false, error: 'EAI_AGAIN getaddrinfo', body: null } })).status).toBe('failed');
+    expect(decide(obs({ local: null })).status).toBe('not_attempted');
+    const missed = decide(obs({ local: { ok: true, error: null, body: '1.2.3.4' } }));
+    expect(missed.status).toBe('not_attempted');
+    expect(missed.anomaly).toMatch(/capture missed/);
+    expect(missed.detected).toBeNull();
   });
 
-  it('guard: an answer with no direct packet went through the mixnet; an error is blocked', () => {
-    expect(decide(obs({ mode: 'guard', mixnet: true, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('tunnelled');
-    // A child process cannot use the guard's mixnet: an answer with no packet means the capture missed it.
-    expect(decide(obs({ mode: 'guard', mixnet: false, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('no_evidence');
-    const b = decide(obs({ mode: 'guard', local: { ok: false, error: 'nym leak guard: blocked direct connection to x', body: null } }));
+  it('guard-strict: fetch() answered with no direct packet went through the mixnet; its own refusal is blocked', () => {
+    expect(decide(obs({ mode: 'guard-strict', mixnet: true, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('tunnelled');
+    const b = decide(obs({ mode: 'guard-strict', local: { ok: false, error: 'nym leak guard: blocked direct connection to x', body: null, guard: guardReport([], ['x']) } }));
     expect(b.status).toBe('blocked');
-    expect(b.detail).toMatch(/leak guard/);
+    expect(b.detected).toBe(false);
+    // An error that is not the guard's refusal is a failure, not a block.
+    expect(decide(obs({ mode: 'guard-strict', mixnet: true, local: { ok: false, error: 'mixFetch timed out', body: null, guard: guardReport([]) } })).status).toBe('failed');
+    // A child process cannot use the mixnet: an answer with no packet is the capture missing it.
+    const missed = decide(obs({ mode: 'guard-strict', mixnet: false, local: { ok: true, error: null, body: '1.2.3.4' } }));
+    expect(missed).toMatchObject({ status: 'not_attempted' });
+    expect(missed.anomaly).toMatch(/capture missed/);
   });
 
-  it('the summary fails the run when the control does not leak on an attempt that can leak', () => {
+  it('guard-doc routes nothing and stops nothing: an escape it saw is escaped with detected: true', () => {
+    const seen = decide(obs({ mode: 'guard-doc', mixnet: true, outer: [pkt({})], local: { ok: true, error: null, body: '1.2.3.4', guard: guardReport(['api.ipify.org']) } }));
+    expect(seen).toMatchObject({ status: 'escaped', detected: true });
+    // A target named by address in the check (no lookup) counts too.
+    const byIp = decide(obs({ mode: 'guard-doc', outer: [pkt({})], local: { ok: true, error: null, body: 'x', guard: guardReport(['104.26.12.205']) } }));
+    expect(byIp.detected).toBe(true);
+    const unseen = decide(obs({ mode: 'guard-doc', outer: [pkt({})], local: { ok: true, error: null, body: 'x', guard: guardReport(['other.example']) } }));
+    expect(unseen).toMatchObject({ status: 'escaped', detected: false });
+    // No mixnet shortcut in guard-doc: an answer with no packet is the capture missing it.
+    expect(decide(obs({ mode: 'guard-doc', mixnet: true, local: { ok: true, error: null, body: 'x', guard: guardReport([]) } })).status).toBe('not_attempted');
+    // No report (the check never ran): detected is false, and said.
+    const none = decide(obs({ mode: 'guard-doc', outer: [pkt({})], local: { ok: true, error: null, body: 'x' } }));
+    expect(none.detected).toBe(false);
+    expect(none.detail).toMatch(/no report from the check/);
+    // No IPv6 route here: skipped, as in the control.
+    expect(decide(obs({ mode: 'guard-doc', ...v6, local: { ok: false, error: 'connect ENETUNREACH', body: null, guard: guardReport(['2001:4860:4860::8888']) } })).status).toBe('skipped');
+  });
+
+  it('the summary: 0 of N attempted, not_attempted in neither count; it fails on a control that did not leak, any box escape, any anomaly', () => {
     const esc = decide(obs({ outer: [pkt({})] }));
     const skipped = decide(obs({ skip: 'no IPv6 route' }));
-    const notLeaked = decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null }, outer: [] }));
-    const box = decide(obs({ mode: 'box', inner: [pkt({})], local: { ok: false, error: 'x', body: null } }));
-    const good = summarize({ control: [esc, esc, skipped], guard: [esc, box], box: [box, box] });
+    const notLeaked = decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null } }));
+    const tun = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line()], local: { ok: true, error: null, body: 'x' } }));
+    const refused = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'x', body: null } }));
+    const notTried = decide(obs({ mode: 'box', ...v6, inner: [], local: { ok: false, error: 'ENETUNREACH', body: null } }));
+    const good = summarize({ control: [esc, esc, skipped], 'guard-doc': [esc], 'guard-strict': [tun], box: [tun, refused, notTried] });
     expect(good.result).toBe('PASS');
-    expect(good.counts.control).toMatchObject({ escaped: 2, total: 2, skipped: 1 });
-    expect(good.counts.box).toMatchObject({ escaped: 0, total: 2 });
-    // A control attempt that did not leak proves nothing for that attempt.
-    expect(notLeaked.status).toBe('blocked');
-    expect(summarize({ control: [esc, notLeaked], guard: [], box: [box] }).result).toBe('FAIL');
-    // Nor does one the capture missed.
-    const missed = decide(obs({ local: { ok: true, error: null, body: '1.2.3.4' }, outer: [] }));
-    expect(missed.status).toBe('no_evidence');
-    const bad = summarize({ control: [esc, missed], guard: [], box: [box] });
+    expect(good.counts.control).toMatchObject({ escaped: 2, attempted: 2, skipped: 1 });
+    expect(good.counts.box).toMatchObject({ escaped: 0, attempted: 2, tunnelled: 1, blocked: 1, not_attempted: 1 });
+    expect(good.headline).toMatch(/box 0 of 2 attempted/);
+    expect(good.headline).toMatch(/guard-strict 0 of 1 attempted/);
+    expect(notLeaked.status).toBe('failed');
+    const bad = summarize({ control: [esc, notLeaked], 'guard-doc': [], 'guard-strict': [], box: [tun] });
     expect(bad.result).toBe('FAIL');
     expect(bad.reasons.join(' ')).toMatch(/control did not leak/);
-    expect(summarize({ control: [esc], guard: [], box: [decide(obs({ mode: 'box', outer: [pkt({})] }))] }).result).toBe('FAIL');
-    // A guard attempt that left no evidence (e.g. the guard never set up) fails the run.
-    const guardNone = decide(obs({ mode: 'guard', local: null }));
-    expect(guardNone.status).toBe('no_evidence');
-    const g = summarize({ control: [esc], guard: [guardNone], box: [box] });
+    expect(summarize({ control: [esc], 'guard-doc': [], 'guard-strict': [], box: [decide(obs({ mode: 'box', outer: [pkt({})] }))] }).result).toBe('FAIL');
+    const anomaly = decide(obs({ mode: 'box', inner: [], local: { ok: true, error: null, body: 'x' } }));
+    const a = summarize({ control: [esc], 'guard-doc': [], 'guard-strict': [], box: [anomaly] });
+    expect(a.result).toBe('FAIL');
+    expect(a.reasons.join(' ')).toMatch(/fetch-ip in box/);
+    // A guard that never set up (no result at all) fails the run.
+    const g = summarize({ control: [esc], 'guard-doc': [], 'guard-strict': [decide(obs({ mode: 'guard-strict', local: null }))], box: [tun] });
     expect(g.result).toBe('FAIL');
-    expect(g.reasons.join(' ')).toMatch(/no evidence that fetch-ip ran in the guard/);
+    expect(g.reasons.join(' ')).toMatch(/no evidence that fetch-ip ran in guard-strict/);
   });
 });
 
@@ -199,34 +252,44 @@ describe('the failure timeline', () => {
     expect(threeGoodProbes([true, true])).toBe(false);
   });
 
-  it('derives detection and recovery from what was observed', () => {
+  it('derives detection from the exit\'s own failed_at, tags phases, and recovers at the first completed request', () => {
     const iso = (s: number) => new Date((T0 + s) * 1000).toISOString();
     const tl = failureTimeline({
+      sample: 2,
       blackholeAt: T0,
-      states: [
-        { t: T0 + 10, state: 'ready', generation: 3 },
-        { t: T0 + 62, state: 'failed', generation: 4 },
-      ],
+      failedAt: T0 + 62.04,
       liftedAt: T0 + 63,
+      readyAgainAt: T0 + 80,
+      probesBefore: [true, true, true],
       attempts: [
-        { t: T0 + 2, outcome: 'stalled' },
-        { t: T0 + 64, outcome: 'refused' },
-        { t: T0 + 90, outcome: 'refused' },
-        { t: T0 + 101, outcome: 'tunnelled' },
+        { t: T0 - 2, done: T0 - 1, outcome: 'tunnelled' },
+        { t: T0 + 2, done: T0 + 12, outcome: 'stalled' },
+        { t: T0 + 60, done: T0 + 60.1, outcome: 'refused' },
+        // Started during the blackhole, answered after it was lifted: the
+        // first completion after the lift is the recovery.
+        { t: T0 + 62.5, done: T0 + 90, outcome: 'tunnelled' },
+        { t: T0 + 85, done: T0 + 95, outcome: 'tunnelled' },
       ],
       flows: [
         { t: iso(-20), id: 1, seq: 1, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed' },
         { t: iso(30), id: 2, seq: 2, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'refused', reason: 'connect_timeout' },
       ],
     });
+    expect(tl.sample).toBe(2);
     expect(tl.detect_s).toBe(62);
-    expect(tl.recover_s).toBe(38);
+    expect(tl.declared_failed_at).toBe(iso(62.04));
+    expect(tl.recovered_at).toBe(iso(90));
+    expect(tl.recover_s).toBe(27);
+    expect(tl.ready_again_at).toBe(iso(80));
     expect(tl.relays_dropped).toBe(1);
-    expect(tl.first_refusal_at).toBe(iso(64));
-    expect(tl.recovered_at).toBe(iso(101));
-    expect(tl.attempts_during).toHaveLength(4);
-    // Sorted by time, whatever order the answers came back in.
-    const late = failureTimeline({ blackholeAt: T0, states: [], liftedAt: null, attempts: [{ t: T0 + 4, outcome: 'refused' }, { t: T0 + 2, outcome: 'stalled' }], flows: [] });
-    expect(late.attempts_during.map((a) => a.outcome)).toEqual(['stalled', 'refused']);
+    expect(tl.first_refusal_at).toBe(iso(60));
+    expect(tl.attempts.map((a) => a.phase)).toEqual(['before', 'during', 'during', 'during', 'after']);
+    expect(tl.by_phase.during).toEqual({ tunnelled: 1, refused: 1, stalled: 1 });
+    expect(tl.attempts[3]).toEqual({ t: iso(62.5), done: iso(90), phase: 'during', outcome: 'tunnelled' });
+    // A failed_at from before the blackhole (an earlier failure) is not this one.
+    const stale = failureTimeline({ sample: 1, blackholeAt: T0, failedAt: T0 - 300, liftedAt: null, readyAgainAt: null, probesBefore: [true, true, true], attempts: [{ t: T0 + 4, done: T0 + 5, outcome: 'refused' }, { t: T0 + 2, done: T0 + 12, outcome: 'stalled' }], flows: [] });
+    expect(stale.detect_s).toBeNull();
+    expect(stale.declared_failed_at).toBeNull();
+    expect(stale.attempts.map((a) => a.outcome)).toEqual(['stalled', 'refused']);
   });
 });

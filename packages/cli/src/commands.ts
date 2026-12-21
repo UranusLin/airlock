@@ -246,17 +246,32 @@ export async function flows(d: Deps, since: number, follow: boolean): Promise<nu
   }
 }
 
+/** What each guard run does and does not do, said on stderr before it starts. */
+export const GUARD_BANNER: Record<'guard-doc' | 'guard-strict', string> = {
+  'guard-doc':
+    'airlock: GUARD RUN (doc): NOT tunnelled by Airlock; an ordinary network. Every Node process sets up a Nym mix tunnel and runs ' +
+    "Nym's documented Node bypass check (net.client.socket): it detects new direct TCP connections from the main thread and stops none " +
+    'of them; it does not see UDP, reused sockets, worker threads or child processes. Your requests are not sent through the mixnet ' +
+    'unless your program calls mixFetch itself.',
+  'guard-strict':
+    "airlock: GUARD RUN (strict): NOT tunnelled by Airlock; an ordinary network. Every Node process, main and worker threads, runs Airlock's " +
+    "enforcing port of Nym's guard: fetch() in the main thread goes through the mixnet (mixFetch), any other direct TCP connection is " +
+    'refused (deny by default; fetch() in a worker thread is refused too), and the documented bypass check reports. ' +
+    'Still not covered: child processes that are not Node (curl, Python, Go) and UDP.',
+};
+
 /** `airlock run`: the command's exit code. */
 export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> {
   switch (mode) {
-    case 'guard': {
-      d.err('airlock: GUARD RUN: NOT tunnelled by Airlock; an ordinary network, with Node processes started under Nym\'s in-process guard (it does not cover child processes, UDP or other threads)');
+    case 'guard-doc':
+    case 'guard-strict': {
+      d.err(GUARD_BANNER[mode]);
       const net = await docker(d, { cmd: 'docker', args: ['network', 'inspect', ESCAPE_NETWORK] }, 'pipe');
       if (net.code !== 0) {
         const made = await docker(d, escapeNetwork(), 'pipe');
         if (made.code !== 0) throw new DockerError(`docker network create failed: ${made.stderr.trim()}`);
       }
-      const r = await docker(d, runGuard(where(d), argv, d.tty), 'inherit');
+      const r = await docker(d, runGuard(where(d), mode === 'guard-doc' ? 'doc' : 'strict', argv, d.tty), 'inherit');
       return r.code;
     }
     case 'control': {
@@ -282,7 +297,7 @@ export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> 
   }
 }
 
-export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' }>): Promise<number> {
+export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' } | { kind: 'redecide' }>): Promise<number> {
   switch (c.kind) {
     case 'up':
       await up(d, c.ipr === undefined ? { build: c.build } : { build: c.build, ipr: c.ipr }, d.out);

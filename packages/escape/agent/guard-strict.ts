@@ -1,5 +1,9 @@
-// The in-process guard, as Nym's documentation describes it, for a Node
-// process. Loaded with `node --import ./guard.ts app.ts`. Clean-room code
+// guard-strict: Airlock's enforcing port of Nym's in-process guard to a Node
+// process (the escape suite's `guard-strict` column). Nym publishes no such
+// thing for Node: its integration page says that in Node.js the bypass check
+// "gives detection, and no in-process mechanism gives enforcement". The
+// check exactly as Nym's pages give it, and nothing more, is guard-doc.ts.
+// Loaded with `node --import ./guard-strict.ts app.ts`. Clean-room code
 // written from these pages (read 2026-12-21):
 //
 //  - https://nym.com/docs/developers/routing-report#node-bypass-check
@@ -12,7 +16,7 @@
 //  - https://nym.com/docs/developers/browser-routing (the leak guard: wrap
 //    the request functions, check each request's host against the routed
 //    set, `onLeak` logs and, with FAIL_CLOSED, throws before the native
-//    call). Ported to Node's fetch, http, https and net, as the plan asks.
+//    call). Ported to Node's fetch, http, https and net.
 //
 // Where the pages leave a choice, the stricter one is taken:
 //  - FAIL_CLOSED is true (the page's own advice for development: an
@@ -30,9 +34,9 @@
 //    mix tunnel: the same wrappers refuse every host that is not a tunnel
 //    host of the main thread, and fetch() is refused rather than sent
 //    directly.
-// What the pages say the guard does not cover is left uncovered: other
-// processes (child_process), UDP (node:dgram, DNS lookups), sockets opened
-// in setup. The guard does not add protections the pages do not describe.
+// Not covered (outside what an in-process wrapper can reach): other
+// processes (child_process; a child `node` started with NODE_OPTIONS loads
+// this guard too), UDP (node:dgram, the system resolver's lookups).
 
 import dc from 'node:diagnostics_channel';
 import net from 'node:net';
@@ -162,6 +166,7 @@ process.on('exit', () => {
   dc.unsubscribe('net.client.socket', onSocket);
   const bypassHosts = new Set(connections.filter((c) => c.phase === 'app' && !tunnelHosts.has(c.host)).map((c) => c.host));
   const report = {
+    variant: 'strict',
     thread: isMainThread ? 'main' : 'worker',
     tunnel_hosts: [...tunnelHosts],
     bypass_hosts: [...bypassHosts],

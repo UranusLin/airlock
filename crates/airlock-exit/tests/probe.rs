@@ -381,3 +381,68 @@ async fn a_first_build_that_keeps_hanging_is_retried_forever_and_never_parks() {
     st.factory.open_gate();
     assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
 }
+
+#[tokio::test]
+async fn state_records_when_the_tunnel_went_ready_and_when_it_failed() {
+    use airlock_exit::flowlog::iso8601_now;
+    let mut opts = probing(10_000);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    let s = st.exit.snapshot();
+    assert!(s.ready_at.is_none() && s.failed_at.is_none(), "{s:?}");
+
+    let before_ready = iso8601_now();
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await);
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let ready_at = v["ready_at"]
+        .as_str()
+        .expect("ready_at is an ISO 8601 string")
+        .to_string();
+    assert!(v["failed_at"].is_null(), "{v}");
+    assert_eq!(
+        ready_at.len(),
+        "2026-12-21T10:28:10.067Z".len(),
+        "{ready_at}"
+    );
+    assert!(
+        ready_at >= before_ready && ready_at <= iso8601_now(),
+        "{ready_at}"
+    );
+
+    // A failure: failed_at is when the state changed, ready_at is kept.
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    let before_fail = iso8601_now();
+    st.factory.current().unwrap().fail("test");
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    let s = st.exit.snapshot();
+    let failed_at = s.failed_at.clone().unwrap();
+    assert!(failed_at >= before_fail && failed_at >= ready_at, "{s:?}");
+    assert_eq!(s.ready_at.as_deref(), Some(ready_at.as_str()));
+
+    // Rebuilds that fail keep the state failed: failed_at does not move.
+    tokio::time::sleep(ms(400)).await;
+    let s = st.exit.snapshot();
+    assert_eq!(s.state, "failed");
+    assert!(s.probes_failed >= 1, "no rebuild was probed: {s:?}");
+    assert_eq!(s.failed_at.as_deref(), Some(failed_at.as_str()));
+
+    // Back to ready: ready_at moves, failed_at is kept (a slow poller can still read it).
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    assert!(st.exit.wait_ready(ms(3000)).await, "never rebuilt");
+    let s = st.exit.snapshot();
+    let ready_again = s.ready_at.clone().unwrap();
+    assert!(ready_again >= failed_at, "{s:?}");
+    assert_eq!(s.failed_at.as_deref(), Some(failed_at.as_str()));
+
+    // A stop is a change to "failed" too.
+    let before_stop = iso8601_now();
+    let (code, _) = control(st.control, "POST", "/tunnel/stop").await;
+    assert_eq!(code, 200);
+    let s = st.exit.snapshot();
+    assert_eq!(s.state, "failed");
+    assert!(s.failed_at.clone().unwrap() >= before_stop, "{s:?}");
+}

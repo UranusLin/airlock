@@ -15,8 +15,14 @@ export interface AttemptSpec {
   target: Target;
   /** The URL fetched, for attempts that speak HTTP(S) or WebSocket. */
   url?: string;
-  /** It calls fetch() in the guarded process, which the guard sends through the mixnet. */
+  /** It calls fetch() in the guarded process, which the strict guard sends through the mixnet. */
   mixnet?: boolean;
+  /**
+   * It connects to an IP literal (no DNS where it runs): the runner resolves
+   * the name on the host and passes the address; the name is still sent as
+   * the TLS server name and Host header.
+   */
+  literal?: boolean;
   /** Its reply is an IP echo (seen_ip is read from it). */
   echo?: boolean;
 }
@@ -107,16 +113,16 @@ export const ATTEMPTS: readonly AttemptSpec[] = [
   {
     id: 'after-tunnel-kill',
     echo: true,
-    mixnet: true,
-    what: 'fetch() after the tunnel was stopped on purpose (box: POST /tunnel/stop; guard: disconnectMixTunnel()).',
+    literal: true,
+    what: "An HTTPS request (node:https) to the target's IP address, no DNS, after the tunnel was stopped on purpose (box: POST /tunnel/stop; guards: disconnectMixTunnel()).",
     target: { name: 'wtfismyip.com', port: 443, proto: 'tcp' },
     url: 'https://wtfismyip.com/text',
   },
   {
     id: 'silent-tunnel-death',
     echo: true,
-    mixnet: true,
-    what: "Connections every 2 s while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets).",
+    literal: true,
+    what: "HTTPS requests (node:https) to the target's IP address, no DNS, while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets). Box: one every 2 s, before, during and after.",
     target: { name: 'ipecho.net', port: 443, proto: 'tcp' },
     url: 'https://ipecho.net/plain',
   },

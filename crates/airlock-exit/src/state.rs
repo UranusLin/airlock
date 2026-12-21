@@ -16,6 +16,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::flowlog::iso8601_now;
 use crate::tunnel::{BoxFuture, Tunnel, TunnelFactory};
 
 /// How a tunnel is probed: before it goes `ready`, and by the watchdog.
@@ -114,6 +115,8 @@ impl Phase {
 /// | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (no flow line) |
 /// | `ipr_connected` | string \| null | the exit (IPR address, `client.key@gateway`) of the current tunnel, or while none is ready of the latest build attempt, as the Nym SDK logged it; null before a build completes or if it was not seen |
 /// | `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | where `ipr_connected` came from: the SDK's connect message, or `"unknown"` when a build completed and the message was not seen (a reworded SDK message shows here); null before a build completes |
+/// | `ready_at` | string \| null | when `state` last changed to `"ready"` (UTC, ISO 8601, ms, exit's clock); kept while failed; null before the first ready |
+/// | `failed_at` | string \| null | when `state` last changed to `"failed"` (a failure or a stop; rebuilds that fail while it stays failed do not move it); kept after the next ready; null before the first failure |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -135,6 +138,8 @@ pub struct StateView {
     pub aaaa_empty: u64,
     pub ipr_connected: Option<String>,
     pub ipr_source: Option<&'static str>,
+    pub ready_at: Option<String>,
+    pub failed_at: Option<String>,
 }
 
 /// Health probing and automatic recovery.
@@ -255,6 +260,10 @@ struct Inner {
     last_ipr: Option<String>,
     /// Where `last_ipr` came from; `None` before a build completes.
     ipr_source: Option<&'static str>,
+    /// When the phase last changed to `Ready` (ISO 8601).
+    ready_at: Option<String>,
+    /// When the phase last changed to `Failed` or `Stopped` (ISO 8601).
+    failed_at: Option<String>,
 }
 
 pub struct Exit {
@@ -304,6 +313,8 @@ impl Exit {
                 build_task: None,
                 last_ipr: None,
                 ipr_source: None,
+                ready_at: None,
+                failed_at: None,
             }),
             phase_tx,
         })
@@ -314,6 +325,13 @@ impl Exit {
     }
 
     fn set_phase(&self, inner: &mut Inner, phase: Phase) {
+        let down = |p: Phase| matches!(p, Phase::Failed | Phase::Stopped);
+        if phase == Phase::Ready && inner.phase != Phase::Ready {
+            inner.ready_at = Some(iso8601_now());
+        }
+        if down(phase) && !down(inner.phase) {
+            inner.failed_at = Some(iso8601_now());
+        }
         inner.phase = phase;
         self.phase_tx.send_replace(phase);
     }
@@ -747,6 +765,8 @@ impl Exit {
             aaaa_empty: 0,
             ipr_connected: inner.last_ipr.clone(),
             ipr_source: inner.ipr_source,
+            ready_at: inner.ready_at.clone(),
+            failed_at: inner.failed_at.clone(),
         }
     }
 

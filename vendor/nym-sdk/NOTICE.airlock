@@ -31,10 +31,16 @@ applies):
    in-band as StreamFailure::DataLoss, which IpMixStream treats as a lost
    packet (TCP inside the tunnel retransmits). Each pending frame's arrival
    time is kept, so a gap's deadline counts from when the oldest frame
-   behind it arrived: after a silence every overdue gap is skipped at once.
+   behind it arrived, where the frames behind a gap are the consecutive
+   frames that follow it up to the next gap (a frame waiting behind a later
+   gap does not time the first one): after a silence every overdue gap is
+   skipped at once.
    The check runs when a frame arrives and, so that an idle stalled stream
    is skipped too, on a 1 s sweep in the router loop (GAP_SWEEP_EVERY).
-   Four unit tests are added (airlock_*).
+   Six unit tests are added (airlock_*).
+   (Changed 2026-12-21 after review: the deadline used to come from the
+   oldest pending frame overall, which let an old frame behind a later gap
+   skip the first gap early. The measurements below predate that change.)
    Evidence and its limits (runs/diag-20261221-152824/ in the Airlock
    repository): short gaps are common and usually fill in about 0.1 s; in
    one unpatched run a missing sequence number was still missing about

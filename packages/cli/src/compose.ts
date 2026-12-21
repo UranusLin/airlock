@@ -82,14 +82,16 @@ export function escapeNetwork(): Invocation {
 }
 
 /**
- * Runs `argv` once in the guard container: the box image on an ordinary
- * network, with every Node process started with Nym's in-process guard
- * (packages/escape/agent/guard.ts) preloaded.
+ * Runs `argv` once in a guard container: the box image on an ordinary
+ * network, with every Node process started with a guard preloaded
+ * (NODE_OPTIONS): `doc` = packages/escape/agent/guard-doc.ts, Nym's
+ * documented Node bypass check (detects, stops nothing); `strict` =
+ * guard-strict.ts, Airlock's enforcing port.
  */
-export function runGuard(w: Where, argv: string[], tty: boolean): Invocation {
+export function runGuard(w: Where, variant: 'doc' | 'strict', argv: string[], tty: boolean): Invocation {
   const args = ['compose', '-f', join(w.root, 'box', 'compose.escape.yaml'), '--progress', 'quiet', 'run', '--rm'];
   if (!tty) args.push('-T');
-  args.push('-e', 'AIRLOCK_RUN_MODE=guard', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard.ts', 'box', ...argv);
+  args.push('-e', `AIRLOCK_RUN_MODE=guard-${variant}`, '-e', `NODE_OPTIONS=--import=/opt/airlock/escape/guard-${variant}.ts`, 'box', ...argv);
   return { cmd: 'docker', args, env: env(w) };
 }
 
