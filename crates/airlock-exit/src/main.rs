@@ -1,7 +1,6 @@
 //! `airlock-exit` binary. Configuration: see `config.rs`.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use airlock_exit::config::{Config, ControlAddr};
 use airlock_exit::flowlog::FlowLog;
@@ -32,8 +31,12 @@ async fn main() {
 async fn run() -> Result<(), String> {
     let cfg = Config::from_env()?;
     let factory: Arc<dyn TunnelFactory> = Arc::new(NymFactory::new(cfg.ipr.as_deref())?);
-    let log = FlowLog::open(cfg.flow_log.as_deref(), cfg.flow_ring)
-        .map_err(|e| format!("flow log {:?}: {e}", cfg.flow_log))?;
+    let log = FlowLog::open_with(
+        cfg.flow_log.as_deref(),
+        cfg.flow_ring,
+        cfg.flowlog_max_bytes,
+    )
+    .map_err(|e| format!("flow log {:?}: {e}", cfg.flow_log))?;
     let exit = Exit::with_options(factory.clone(), cfg.exit_options());
 
     let bind = |what: &'static str, addr| async move {
@@ -51,7 +54,7 @@ async fn run() -> Result<(), String> {
         resolver: Arc::new(NoResolver),
         inner_net: cfg.inner_net,
         connect_timeout: cfg.connect_timeout,
-        handshake_timeout: Duration::from_secs(10),
+        handshake_timeout: cfg.handshake_timeout,
         linger: cfg.linger,
         idle_timeout: cfg.idle_timeout,
     });

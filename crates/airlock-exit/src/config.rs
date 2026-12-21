@@ -8,6 +8,9 @@
 //! | `AIRLOCK_CONTROL` (`host:port` on loopback, or `unix:/path`) | `127.0.0.1:15080` |
 //! | `AIRLOCK_FLOW_LOG` (empty or `off` for none) | `/var/log/airlock/flows.jsonl` |
 //! | `AIRLOCK_FLOW_RING` (lines kept for `GET /flows`) | `100000` |
+//! | `AIRLOCK_FLOWLOG_MAX_BYTES` (file cap; one rotated copy `.1` is kept) | `67108864` (64 MiB) |
+//! | `AIRLOCK_MAX_CONNS` (open box connections across the three TCP listeners) | `256` |
+//! | `AIRLOCK_HANDSHAKE_TIMEOUT_MS` (CONNECT head / SOCKS5 negotiation) | `10000` |
 //! | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |
 //! | `AIRLOCK_CONNECT_TIMEOUT_MS` | `15000` |
 //! | `AIRLOCK_PROBE_INTERVAL_MS` (tunnel health probe; `0` disables) | `30000` |
@@ -35,6 +38,9 @@ pub struct Config {
     pub control: ControlAddr,
     pub flow_log: Option<PathBuf>,
     pub flow_ring: usize,
+    pub flowlog_max_bytes: u64,
+    pub max_conns: usize,
+    pub handshake_timeout: Duration,
     pub inner_net: Ipv4Net,
     pub ipr: Option<String>,
     pub connect_timeout: Duration,
@@ -68,6 +74,11 @@ impl Config {
         let listen: Ipv4Addr = listen_text
             .parse()
             .map_err(|_| format!("listen address {listen_text}: not an IPv4 address"))?;
+        if listen.is_unspecified() {
+            return Err(format!(
+                "listen address {listen_text}: must be the inner address, not every interface"
+            ));
+        }
         let at = |port| SocketAddr::new(IpAddr::V4(listen), port);
 
         let control = match var("AIRLOCK_CONTROL") {
@@ -110,6 +121,14 @@ impl Config {
             })
         };
         let timeout_ms = ms("AIRLOCK_CONNECT_TIMEOUT_MS", 15_000)?;
+        let flowlog_max_bytes = ms(
+            "AIRLOCK_FLOWLOG_MAX_BYTES",
+            crate::flowlog::DEFAULT_MAX_BYTES,
+        )?;
+        let max_conns = ms("AIRLOCK_MAX_CONNS", 256)?;
+        if max_conns == 0 {
+            return Err("AIRLOCK_MAX_CONNS=0: must be at least 1".into());
+        }
         let probe_ms = ms("AIRLOCK_PROBE_INTERVAL_MS", 30_000)?;
 
         Ok(Config {
@@ -119,6 +138,9 @@ impl Config {
             control,
             flow_log,
             flow_ring,
+            flowlog_max_bytes,
+            max_conns: max_conns as usize,
+            handshake_timeout: Duration::from_millis(ms("AIRLOCK_HANDSHAKE_TIMEOUT_MS", 10_000)?),
             inner_net,
             ipr: var("AIRLOCK_IPR"),
             connect_timeout: Duration::from_millis(timeout_ms),
@@ -175,6 +197,32 @@ mod tests {
         assert_eq!(o.probe_target, "9.9.9.9:443".parse().unwrap());
         assert_eq!(o.probe_failures, 2);
         assert_eq!(o.backoff, [5, 15, 60].map(Duration::from_secs).to_vec());
+    }
+
+    #[test]
+    fn flowlog_cap_and_connection_limits() {
+        let c = cfg(&[]).unwrap();
+        assert_eq!(c.flowlog_max_bytes, 64 * 1024 * 1024);
+        assert_eq!(c.max_conns, 256);
+        assert_eq!(c.handshake_timeout, Duration::from_secs(10));
+        let c = cfg(&[
+            ("AIRLOCK_FLOWLOG_MAX_BYTES", "4096"),
+            ("AIRLOCK_MAX_CONNS", "8"),
+            ("AIRLOCK_HANDSHAKE_TIMEOUT_MS", "250"),
+        ])
+        .unwrap();
+        assert_eq!(c.flowlog_max_bytes, 4096);
+        assert_eq!(c.max_conns, 8);
+        assert_eq!(c.handshake_timeout, Duration::from_millis(250));
+        assert!(cfg(&[("AIRLOCK_MAX_CONNS", "0")]).is_err());
+        assert!(cfg(&[("AIRLOCK_FLOWLOG_MAX_BYTES", "big")]).is_err());
+    }
+
+    #[test]
+    fn listen_address_must_not_be_unspecified() {
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "0.0.0.0")]).is_err());
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "::")]).is_err());
+        assert!(cfg(&[("AIRLOCK_INNER_ADDR", "0.0.0.0")]).is_err());
     }
 
     #[test]

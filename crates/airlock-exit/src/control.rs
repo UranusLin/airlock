@@ -2,7 +2,8 @@
 //! inner interface, so nothing in the box can reach it).
 //!
 //! - `GET /state` → [`crate::state::StateView`] as JSON
-//! - `GET /flows[?since=<id>]` → flow-log lines kept in memory, as JSON lines
+//! - `GET /flows[?since=<seq>]` → flow-log lines kept in memory with `seq`
+//!   above the cursor, in write order, as JSON lines
 //! - `POST /tunnel/stop` → stops the tunnel (open relays end), returns state
 //! - `POST /tunnel/start` → starts a build unless one is ready or running, 202
 
@@ -81,7 +82,11 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     const JSON: &str = "application/json";
 
-    let state_json = |exit: &Exit| serde_json::to_string(&exit.snapshot()).unwrap_or_default();
+    let state_json = |exit: &Exit| {
+        let mut view = exit.snapshot();
+        view.flowlog_errors = log.errors();
+        serde_json::to_string(&view).unwrap_or_default()
+    };
     match (method, path) {
         ("GET", "/state") => respond(&mut s, "200 OK", JSON, &state_json(&exit)).await,
         ("GET", "/flows") => {

@@ -390,6 +390,7 @@ async fn flow_line_has_exact_schema() {
     let mut expected = vec![
         "t",
         "id",
+        "seq",
         "proto",
         "via",
         "host",

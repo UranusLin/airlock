@@ -1,22 +1,46 @@
 //! Flow log: one JSON object per line, written once when a connection ends or
 //! is refused, to a file and to an in-memory ring served by `GET /flows`.
+//!
+//! Each line carries `id` (assigned when the flow starts) and `seq` (assigned
+//! when the line is written, strictly increasing in file order). `GET /flows`
+//! uses `seq` as its cursor, so a long flow that ends after shorter ones is
+//! not skipped.
+//!
+//! File writes happen on a dedicated thread fed by a bounded channel: a slow
+//! or stalled disk never blocks a connection. A line that cannot be written
+//! (write error, failed rotation, full channel) is counted in
+//! [`FlowLog::errors`] (`flowlog_errors` in `/state`); the ring still has it.
+//! The file is capped at `max_bytes`: when the next line would pass the cap,
+//! the file is renamed to `<name>.1` (replacing an older `.1`) and a new one
+//! is started.
 
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+/// Default cap for the flow-log file (`AIRLOCK_FLOWLOG_MAX_BYTES`): 64 MiB.
+pub const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Lines waiting for the writer thread before new ones are dropped (and
+/// counted as errors).
+const QUEUE: usize = 65_536;
 
 /// One line of `flows.jsonl`. Field order is the schema's order.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FlowRecord {
     /// When the connection was accepted (UTC, ISO 8601, milliseconds).
     pub t: String,
+    /// Assigned when the flow starts.
     pub id: u64,
+    /// Assigned when the line is written: 1, 2, 3… in file order.
+    pub seq: u64,
     pub proto: String,
     pub via: String,
     pub host: Option<String>,
@@ -30,32 +54,145 @@ pub struct FlowRecord {
     pub ms_total: Option<u64>,
 }
 
+/// Where flow-log lines go. Runs on the writer thread, never on a connection.
+pub trait Sink: Send {
+    /// Writes one complete line (with its newline).
+    fn write_line(&mut self, line: &[u8]) -> io::Result<()>;
+}
+
+/// The flow-log file, capped at `max` bytes with one rotated copy.
+struct FileSink {
+    path: PathBuf,
+    file: File,
+    size: u64,
+    max: u64,
+}
+
+impl FileSink {
+    fn open(path: &Path, max: u64) -> io::Result<Self> {
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+        }
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        let size = file.metadata()?.len();
+        Ok(FileSink {
+            path: path.to_path_buf(),
+            file,
+            size,
+            max: max.max(1),
+        })
+    }
+
+    fn rotate(&mut self) -> io::Result<()> {
+        let mut old = self.path.clone().into_os_string();
+        old.push(".1");
+        std::fs::rename(&self.path, &old)?;
+        self.file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
+        self.size = 0;
+        Ok(())
+    }
+}
+
+impl Sink for FileSink {
+    fn write_line(&mut self, line: &[u8]) -> io::Result<()> {
+        let n = line.len() as u64;
+        let rotated = if self.size > 0 && self.size + n > self.max {
+            self.rotate()
+        } else {
+            Ok(())
+        };
+        // A failed rotation still writes the line to the current file, so no
+        // line is lost; the failure is reported (and counted) all the same.
+        self.file.write_all(line)?;
+        self.size += n;
+        rotated
+    }
+}
+
+enum Msg {
+    Line(Vec<u8>),
+    Flush(mpsc::Sender<()>),
+}
+
 pub struct FlowLog {
     next_id: AtomicU64,
-    file: Mutex<Option<File>>,
-    ring: Mutex<VecDeque<FlowRecord>>,
+    errors: Arc<AtomicU64>,
+    /// The ring, the next `seq`, and the writer queue: `seq` order, ring order
+    /// and file order are the same because all three change under this lock.
+    ring: Mutex<Ring>,
     ring_cap: usize,
 }
 
+struct Ring {
+    next_seq: u64,
+    recs: VecDeque<FlowRecord>,
+    writer: Option<SyncSender<Msg>>,
+}
+
 impl FlowLog {
-    /// Opens (appends to) `path`, creating its directory. `None` keeps the
-    /// ring only.
+    /// Opens (appends to) `path`, creating its directory, capped at
+    /// [`DEFAULT_MAX_BYTES`]. `None` keeps the ring only.
     pub fn open(path: Option<&Path>, ring_cap: usize) -> io::Result<Arc<Self>> {
-        let file = match path {
-            Some(p) => {
-                if let Some(dir) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(dir)?;
-                }
-                Some(OpenOptions::new().create(true).append(true).open(p)?)
-            }
+        Self::open_with(path, ring_cap, DEFAULT_MAX_BYTES)
+    }
+
+    /// Like [`FlowLog::open`] with a file cap of `max_bytes`.
+    pub fn open_with(
+        path: Option<&Path>,
+        ring_cap: usize,
+        max_bytes: u64,
+    ) -> io::Result<Arc<Self>> {
+        let sink = match path {
+            Some(p) => Some(Box::new(FileSink::open(p, max_bytes)?) as Box<dyn Sink>),
             None => None,
         };
-        Ok(Arc::new(FlowLog {
+        Ok(Self::build(sink, ring_cap))
+    }
+
+    /// A flow log writing to `sink` (tests use this to simulate a failing or
+    /// stalled disk).
+    pub fn with_sink(sink: Box<dyn Sink>, ring_cap: usize) -> Arc<Self> {
+        Self::build(Some(sink), ring_cap)
+    }
+
+    fn build(sink: Option<Box<dyn Sink>>, ring_cap: usize) -> Arc<Self> {
+        let errors = Arc::new(AtomicU64::new(0));
+        let writer = sink.map(|mut sink| {
+            let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
+            let errors = errors.clone();
+            std::thread::Builder::new()
+                .name("airlock-flowlog".into())
+                .spawn(move || {
+                    for msg in rx {
+                        match msg {
+                            Msg::Line(line) => {
+                                if let Err(e) = sink.write_line(&line) {
+                                    errors.fetch_add(1, Ordering::Relaxed);
+                                    tracing::error!(error = %e, "flow log write failed");
+                                }
+                            }
+                            Msg::Flush(done) => {
+                                let _ = done.send(());
+                            }
+                        }
+                    }
+                })
+                .expect("flow log writer thread");
+            tx
+        });
+        Arc::new(FlowLog {
             next_id: AtomicU64::new(1),
-            file: Mutex::new(file),
-            ring: Mutex::new(VecDeque::with_capacity(ring_cap.min(4096))),
+            errors,
+            ring: Mutex::new(Ring {
+                next_seq: 1,
+                recs: VecDeque::with_capacity(ring_cap.min(4096)),
+                writer,
+            }),
             ring_cap: ring_cap.max(1),
-        }))
+        })
     }
 
     /// Starts a flow. The returned [`Flow`] writes exactly one line: through
@@ -68,6 +205,7 @@ impl FlowLog {
             rec: Some(FlowRecord {
                 t: iso8601_now(),
                 id,
+                seq: 0,
                 proto: proto.into(),
                 via: via.into(),
                 host: None,
@@ -83,28 +221,59 @@ impl FlowLog {
         }
     }
 
-    /// Records in the ring with `id > since`, oldest first.
+    /// Records in the ring with `seq > since`, in write order.
     pub fn since(&self, since: u64) -> Vec<FlowRecord> {
-        let ring = self.ring.lock().unwrap_or_else(|p| p.into_inner());
-        ring.iter().filter(|r| r.id > since).cloned().collect()
+        let ring = self.lock();
+        ring.recs
+            .iter()
+            .filter(|r| r.seq > since)
+            .cloned()
+            .collect()
     }
 
-    fn write(&self, rec: FlowRecord) {
-        let mut line = serde_json::to_string(&rec).unwrap_or_default();
-        line.push('\n');
-        {
-            let mut file = self.file.lock().unwrap_or_else(|p| p.into_inner());
-            if let Some(f) = file.as_mut()
-                && let Err(e) = f.write_all(line.as_bytes())
-            {
-                tracing::error!(error = %e, "flow log write failed");
+    /// Lines that could not be written to the file.
+    pub fn errors(&self) -> u64 {
+        self.errors.load(Ordering::Relaxed)
+    }
+
+    /// Blocks until every line written so far has reached the sink. Call it
+    /// from a blocking context (it waits for the writer thread).
+    pub fn flush(&self) {
+        let (tx, rx) = mpsc::channel();
+        let sent = {
+            let ring = self.lock();
+            match &ring.writer {
+                Some(w) => w.send(Msg::Flush(tx)).is_ok(),
+                None => false,
+            }
+        };
+        if sent {
+            let _ = rx.recv();
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Ring> {
+        self.ring.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn write(&self, mut rec: FlowRecord) {
+        let mut ring = self.lock();
+        rec.seq = ring.next_seq;
+        ring.next_seq += 1;
+        if let Some(w) = &ring.writer {
+            let mut line = serde_json::to_vec(&rec).unwrap_or_default();
+            line.push(b'\n');
+            match w.try_send(Msg::Line(line)) {
+                Ok(()) => {}
+                Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
+                    self.errors.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
-        let mut ring = self.ring.lock().unwrap_or_else(|p| p.into_inner());
-        if ring.len() >= self.ring_cap {
-            ring.pop_front();
+        if ring.recs.len() >= self.ring_cap {
+            ring.recs.pop_front();
         }
-        ring.push_back(rec);
+        ring.recs.push_back(rec);
     }
 }
 
