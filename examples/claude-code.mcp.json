@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "bnb-chain-airlock": {
+      "command": "node",
+      "args": [
+        "/ABSOLUTE/PATH/TO/airlock/packages/cli/dist/index.js",
+        "run",
+        "--",
+        "npx",
+        "-y",
+        "@bnb-chain/mcp@1.6.0"
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "note": "exit's flow log around both checks: the last seq before the first check was 1740, and it was still 1740 after the second check (and 12 s of quiet): no flow line was written while the server started and listed its tools. Read from .airlock/log/flows.jsonl on the machine that ran the checks.",
+  "seq_before": 1740,
+  "seq_after": 1740
+}

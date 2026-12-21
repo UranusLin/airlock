@@ -11,19 +11,77 @@ exit itself, through DNS over HTTPS inside the tunnel.
 | port | what | reaches it |
 | --- | --- | --- |
 | 15001 | transparent: the firewall redirects the box's TCP here; the original destination comes from `SO_ORIGINAL_DST` | any TCP from the box not addressed to exit itself |
-| 15002 | HTTP CONNECT (IPv4 literal or name; names go to the resolver below) | `10.77.0.2:15002` |
-| 15003 | SOCKS5, no auth, CONNECT only, ATYP 1 and 3 | `10.77.0.2:15003` |
+| 15002 | HTTP CONNECT (IPv4 literal or name; names go to the resolver below); an identity in `Proxy-Authorization: Basic` ([Identities](#identities)) | `10.77.0.2:15002` |
+| 15003 | SOCKS5, CONNECT only, ATYP 1 and 3; no auth, or username/password (RFC 1929) whose username is an identity ([Identities](#identities)) | `10.77.0.2:15003` |
 | 15053 | DNS, UDP and TCP (below) | UDP/TCP port 53 from the box, to any address (the firewall redirects it) |
 | 15054 | UDP sink: refused and logged, never answered | every other UDP datagram from the box, to any address (redirected) |
 
 All three TCP listeners end in the same path: refuse non-public destinations
 (`destination_not_public`), refuse everything while the flow log has failed
-(`flowlog_failed`) or is full (`flowlog_full`), take a lease on the ready
-tunnel (otherwise `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`),
+(`flowlog_failed`) or is full (`flowlog_full`), pick the tunnel (the
+default one, or the identity's own: `identity_cap` beyond four), take a
+lease on it while it is ready (otherwise `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`),
 `tcp_connect` through the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay,
 write one flow-log line. A refused CONNECT or SOCKS5 request always logs what
 was asked for: the name in `host`, an address (IPv4 or IPv6) in `ip`, and the
 port.
+
+## Identities
+
+An identity is a label, `[a-z0-9_-]{1,32}`, that a box connection names to
+get a tunnel of its own (circuit isolation):
+
+- **How a connection names it.** SOCKS5: the username of RFC 1929
+  username/password authentication (preferred whenever the client offers
+  it; the password is ignored). HTTP CONNECT: the user in
+  `Proxy-Authorization: Basic` (the password is ignored). No username, an
+  empty one, or `default`: the default tunnel, exactly as without
+  identities. The **transparent listener cannot carry an identity**: a
+  redirected connection has only its source address, and every box has the
+  same one (`10.77.0.10`). Its flows, and the box resolver's DNS, always use
+  the default tunnel.
+- **A label that is not valid** (upper case, spaces, more than 32
+  characters, a non-`Basic` or undecodable header) is refused
+  `bad_identity` (SOCKS5 REP 2, HTTP 403) after the request is read, so the
+  line has the requested destination; the label itself is not logged and no
+  tunnel is made.
+- **One tunnel per identity.** Each identity owns a tunnel of its own with
+  its own watchdog (probe, failure, rebuild with the backoff below), its own
+  lease and cut, its own probe connection, and its own resolver: names its
+  CONNECT and SOCKS5 requests ask for are resolved by DNS over HTTPS through
+  that identity's tunnel, with a cache of its own. A flow of an identity is
+  carried only by that identity's tunnel; while it is not ready the flow is
+  refused (`tunnel_not_ready`, `tunnel_failed`, `tunnel_stopped`), never
+  carried by the default tunnel or another identity's. A failed identity
+  tunnel cuts and refuses only its own flows; a dial that finds a tunnel
+  dead fails only the tunnel it was made on.
+- **Built on first use.** The first flow naming a new label starts that
+  identity's build and is refused `tunnel_not_ready` (a build takes tens of
+  seconds, longer than client connect timeouts). `POST /identity/<label>`
+  makes it from the host; `airlock run --identity` does that and waits until
+  `/state` `identities.<label>` is ready.
+- **At most 4** identity tunnels besides the default, for the exit's
+  lifetime; a fifth label is refused `identity_cap` (SOCKS5 REP 2, HTTP 503).
+  `airlock down` and `up` start afresh.
+- **A distinct exit per identity, chosen explicitly.** `nym-smolmix` 4.0.0
+  offers one choice of exit: `TunnelBuilder::ipr_address` (pin an IP packet
+  router), or none, in which case the SDK picks at random weighted by
+  performance (`get_best_ipr` in `nym_sdk::ip_packet_client::discovery`).
+  The entry gateway is not chosen by the caller. So each identity build asks
+  the Nym API's directory through the SDK's own
+  `retrieve_exit_nodes_with_performance` (the list the automatic choice
+  draws from), picks one the same weighted way among exits whose gateway no
+  other tunnel holds (the default tunnel's current exit and every other
+  identity's), pins it, and requires the SDK's connect message to confirm
+  it (fail closed, as with `AIRLOCK_IPR`). No such exit, or the directory
+  unreachable: the build fails and follows the backoff; it never falls back
+  to an automatic choice. A later rebuild of the default tunnel (automatic
+  choice) may land on an exit an identity holds. A different exit gateway is
+  not a different public address by construction; `airlock measure` records
+  the address an echo service sees for each.
+- **`stop` and `start`** (`POST /tunnel/stop`, `/tunnel/start`, shutdown)
+  reach every tunnel. The compose healthcheck and `airlock run`'s readiness
+  check look at the default tunnel only.
 
 ## Names (DNS)
 
@@ -317,8 +375,9 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | --- | --- |
 | `GET /state` | the state object below |
 | `GET /flows[?since=<seq>][&limit=<n>]` | up to `n` (default 10000) flow-log lines with `seq > since`, in write order, as NDJSON; a page, not a stream: ask again with the last `seq`. From the in-memory ring (`AIRLOCK_FLOW_RING`, default 100000) when it reaches back to the cursor, else from the file. The cursor is `seq`, not `id`: lines are written when a flow ends, so a long flow has a low `id` and a high `seq` |
-| `POST /tunnel/stop` | stops the tunnel (open relays end, new connections refused `tunnel_stopped`); 200 + state |
-| `POST /tunnel/start` | starts a build unless one is ready (a build in progress is cancelled and replaced); 202 + state |
+| `POST /tunnel/stop` | stops the tunnel and every identity tunnel (open relays end, new connections refused `tunnel_stopped`); 200 + state |
+| `POST /tunnel/start` | starts a build of each tunnel that is not ready (a build in progress is cancelled and replaced); 202 + state |
+| `POST /identity/<label>` | makes identity `label`'s tunnel if it has none (its build starts: its first use); 202 + that tunnel's view (below); 403 `{"error":"bad_identity"}` for a label that is not valid (or `default`); 503 `{"error":"identity_cap"}` when four exist |
 | `POST /probe` | one probe through the ready tunnel now: `{"ok":bool,"ms":n,"generation":n,"error":string\|null}` (the error names the failed stage); 409 + state if no tunnel is ready. Counted in `probes_ok`/`probes_failed`, not in the watchdog's run of failures |
 
 `GET /state` fields, in order:
@@ -346,6 +405,9 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | `sdk_log` when that event named the exit; `unknown` when a build completed without it (an SDK release that rewords the message shows here, not as a silent null); null before a build completes. With `AIRLOCK_IPR` pinned, a build whose exit is `unknown` or another one is shut down and counts as failed (fail closed) |
 | `ready_at` | string \| null | when `state` last changed to `"ready"`, in UTC ISO 8601 with milliseconds, by exit's own clock; kept while the tunnel is failed; null before the first ready |
 | `failed_at` | string \| null | when `state` last changed to `"failed"` (a watchdog failure, a failed first build, or a stop), same format and clock; a rebuild that fails while the state stays `"failed"` does not move it; kept after the next ready, so a slow poller still reads it; null before the first failure. The escape suite measures `detect_s` from it |
+| `builds` | number | build attempts started since start: the first build, each `start`, each automatic rebuild |
+| `build_failures` | number | build attempts that did not go ready while they were current: the build failed or ran out of time, or its first probe failed |
+| `identities` | object | one entry per identity tunnel, by label (`{}` when none): `state`, `setup_ms`, `first_probe_ms`, `error`, `generation`, `builds`, `build_failures`, `probes_ok`, `probes_failed`, `last_probe_error`, `ipr_connected`, `ipr_source`, `ready_at`, `failed_at`, each as above for that tunnel |
 
 ### Health check
 
@@ -383,8 +445,13 @@ on the socket, instead of deleting it.
 
 One JSON object per line at `AIRLOCK_FLOW_LOG` (`/var/log/airlock/flows.jsonl`,
 on the host `.airlock/log/flows.jsonl`). The schema is in the plan (Task 2),
-plus `seq` and, on summary lines only, `count`, `distinct` and
+plus `seq`, `identity` and, on summary lines only, `count`, `distinct` and
 `distinct_capped`:
+
+- `identity` (string) is present only on lines of an identity's tunnel
+  (its flows, and its `identity_cap` refusals); it is **absent** for the
+  default tunnel, so every line written before identities existed reads the
+  same. A `bad_identity` line has no `identity` (the label is not logged).
 
 - `id` is assigned when a flow starts; `seq` when its line is written (1, 2,
   3… in file order). Both **continue across restarts**: on start,
@@ -400,14 +467,15 @@ plus `seq` and, on summary lines only, `count`, `distinct` and
   `ipv6_not_carried`, `tunnel_not_ready`, `tunnel_failed`, `tunnel_stopped`,
   `flowlog_full`, `flowlog_failed`). DNS answers from the cache and negative
   ones (`tunnelled` with `cache`, `nxdomain`, `no_a_record`, `formerr`) are
-  aggregated the same way. The key is `(proto, via, verdict, reason, host,
-  ip, port)`:
+  aggregated the same way, and so are `bad_identity` and `identity_cap`. The
+  key is `(proto, via, verdict, reason, identity, host, ip, port)`, so
+  refusals of different identities are never merged:
   - the first line of a key in a one-second window is written individually,
     so every distinct refused destination gets its own line;
   - repeats of a key in that window become one summary line for that key
     (its `host`/`ip`/`port`, `bytes_*` summed, `ms_*` null, `"count": N`,
     the number of repeats);
-  - at most 64 distinct keys per `(proto, via, verdict, reason)` get
+  - at most 64 distinct keys per `(proto, via, verdict, reason, identity)` get
     individual lines in a window; the rest become one overflow summary line
     with `host`/`ip` null, `port` 0, `"count"` (flows), `"distinct"`
     (distinct destinations among them) and `"distinct_capped"`. To bound
