@@ -710,17 +710,46 @@ impl Upstream for DohClient {
     }
 }
 
-/// The tunnel probe (readiness and watchdog): a fresh connection through the
-/// tunnel to a DoH upstream, TLS, HTTP/2, and one A query for
-/// [`PROBE_NAME`]. Success = a DNS response to it with rcode NOERROR, so data
-/// crossed both ways. An upstream that fails or answers anything else is
-/// followed by the next one, starting from the one that last succeeded, all
-/// within the probe's own time limit (`ExitOptions::probe_timeout`).
+/// The tunnel probe (readiness and watchdog): one A query for [`PROBE_NAME`]
+/// over DNS over HTTPS through the tunnel. Success = a DNS response to it with
+/// rcode NOERROR, so data crossed both ways.
+///
+/// - The readiness probe connects cold (tunnel connect, TLS, HTTP/2). The
+///   connection is kept for that tunnel's later probes, which reuse it; if a
+///   query on it fails or takes over 4 s, the probe reconnects once (cold,
+///   with the rest of its limit) before it fails.
+/// - A cold connect tries the upstreams in turn, starting with the one that
+///   last answered: an upstream that refuses this exit (REFUSED, SERVFAIL, an
+///   HTTP error) is followed by the next, so a live tunnel is not discarded
+///   because one resolver will not serve its exit.
+/// - Errors name the stage: `tcp`, `tls`, `h2` or `dns`, then the upstream
+///   and what happened; [`Prober::stage`] says where a probe that ran out of
+///   time was. The time limit is the exit's (`ExitOptions::probe_timeout`,
+///   `ready_probe_timeout`).
 pub struct DohProbe {
     servers: Vec<DohServer>,
     wrap: Arc<dyn Wrap>,
     next: AtomicUsize,
     query: Vec<u8>,
+    warm: Mutex<Option<ProbeConn>>,
+    stage: Mutex<Option<String>>,
+    /// How long a query on the reused connection may take before the probe
+    /// gives up on it and reconnects (the rest of the probe's limit is for
+    /// the reconnect).
+    reuse_limit: Duration,
+}
+
+struct ProbeConn {
+    generation: u64,
+    upstream: usize,
+    send: SendRequest<Bytes>,
+    driver: AbortHandle,
+}
+
+impl Drop for ProbeConn {
+    fn drop(&mut self) {
+        self.driver.abort();
+    }
 }
 
 impl DohProbe {
@@ -731,52 +760,150 @@ impl DohProbe {
             wrap,
             next: AtomicUsize::new(0),
             query: dnsmsg::build_query_with_id(0x5052, PROBE_NAME, QTYPE_A),
+            warm: Mutex::new(None),
+            stage: Mutex::new(None),
+            reuse_limit: Duration::from_secs(4),
         }
     }
 
-    async fn once(&self, tunnel: &dyn Tunnel, server: &DohServer) -> Result<(), String> {
-        let (send, connection, _) = match open(tunnel, server, self.wrap.as_ref()).await {
-            Ok(x) => x,
-            Err(OpenError::TunnelDown(r)) => return Err(format!("tunnel down: {r}")),
-            Err(OpenError::Other(e)) => return Err(e),
+    /// See [`DohProbe`]'s `reuse_limit` (default 4 s of the 12 s probe).
+    pub fn with_reuse_limit(mut self, limit: Duration) -> Self {
+        self.reuse_limit = limit;
+        self
+    }
+
+    fn at(&self, stage: &str, i: usize) {
+        *lock(&self.stage) = Some(format!("{stage} {}", self.servers[i].name));
+    }
+
+    /// The query on an open connection; the error is the `dns` stage's.
+    async fn ask(&self, i: usize, send: SendRequest<Bytes>) -> Result<(), String> {
+        self.at("dns", i);
+        let server = &self.servers[i];
+        // HTTP/2 opens lazily: a connection-level error shows up on the
+        // first request and belongs to the h2 stage.
+        let resp = post(server, send, &self.query).await.map_err(|e| {
+            let stage = if e.starts_with("http/2") { "h2" } else { "dns" };
+            format!("{stage} {}: {e}", server.name)
+        })?;
+        let a = dnsmsg::parse_answer(&resp, PROBE_NAME)
+            .map_err(|e| format!("dns {}: {e}", server.name))?;
+        if a.rcode != dnsmsg::RCODE_NOERROR {
+            let what = match a.rcode {
+                dnsmsg::RCODE_REFUSED => "answered REFUSED".to_string(),
+                dnsmsg::RCODE_SERVFAIL => "answered SERVFAIL".to_string(),
+                r => format!("answered rcode {r}"),
+            };
+            return Err(format!("dns {}: {what}", server.name));
+        }
+        Ok(())
+    }
+
+    /// A cold connection to upstream `i` and one query on it.
+    async fn cold(&self, tunnel: &dyn Tunnel, generation: u64, i: usize) -> Result<(), String> {
+        let server = &self.servers[i];
+        self.at("tcp", i);
+        let stream = match tunnel.tcp_connect(server.addr).await {
+            Ok(s) => s,
+            Err(DialError::Unreachable(e)) => return Err(format!("tcp {}: {e}", server.name)),
+            Err(DialError::TunnelDown(r)) => {
+                return Err(format!("tcp {}: tunnel down: {r}", server.name));
+            }
         };
+        self.at("tls", i);
+        let tls = self
+            .wrap
+            .wrap(stream, &server.name)
+            .await
+            .map_err(|e| format!("tls {}: {e}", server.name))?;
+        self.at("h2", i);
+        let (send, connection) = h2::client::handshake(tls)
+            .await
+            .map_err(|e| format!("h2 {}: {e}", server.name))?;
         let driver = tokio::spawn(async move {
             let _ = connection.await;
-        });
-        let r = post(server, send, &self.query).await;
-        driver.abort();
-        let resp = r?;
-        let a = dnsmsg::parse_answer(&resp, PROBE_NAME).map_err(|e| e.to_string())?;
-        if a.rcode != dnsmsg::RCODE_NOERROR {
-            return Err(format!("rcode {}", a.rcode));
-        }
+        })
+        .abort_handle();
+        let conn = ProbeConn {
+            generation,
+            upstream: i,
+            send: send.clone(),
+            driver,
+        };
+        self.ask(i, send).await?;
+        *lock(&self.warm) = Some(conn);
         Ok(())
     }
 }
 
 impl Prober for DohProbe {
-    fn probe<'a>(&'a self, tunnel: &'a dyn Tunnel) -> BoxFuture<'a, Result<(), String>> {
+    fn probe<'a>(
+        &'a self,
+        tunnel: &'a dyn Tunnel,
+        generation: u64,
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
+            // The tunnel's open probe connection, if any.
+            let open = {
+                let mut w = lock(&self.warm);
+                match w.as_ref() {
+                    Some(c) if c.generation == generation => Some((c.upstream, c.send.clone())),
+                    _ => {
+                        *w = None;
+                        None
+                    }
+                }
+            };
+            let mut errors = Vec::new();
+            if let Some((i, send)) = open {
+                let asked = tokio::time::timeout(self.reuse_limit, self.ask(i, send))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(format!(
+                            "timeout at dns {} after {} ms",
+                            self.servers[i].name,
+                            self.reuse_limit.as_millis()
+                        ))
+                    });
+                match asked {
+                    Ok(()) => return Ok(()),
+                    Err(e) => {
+                        // Reconnect once (cold) before calling it a failure.
+                        *lock(&self.warm) = None;
+                        errors.push(format!("{e} (open connection; reconnecting)"));
+                    }
+                }
+            }
             let n = self.servers.len();
             let start = self.next.load(Ordering::Relaxed);
-            let mut last = String::new();
             for k in 0..n {
                 let i = (start + k) % n;
-                match self.once(tunnel, &self.servers[i]).await {
+                match self.cold(tunnel, generation, i).await {
                     Ok(()) => {
                         self.next.store(i, Ordering::Relaxed);
                         return Ok(());
                     }
-                    Err(e) => {
-                        tracing::debug!(upstream = %self.servers[i].name, error = %e, "probe attempt failed");
-                        last = e;
-                    }
+                    Err(e) => errors.push(e),
                 }
             }
             self.next.store((start + 1) % n, Ordering::Relaxed);
-            Err(last)
+            // The cold attempts' errors come first: they say where the tunnel
+            // stands now.
+            let first = usize::from(open_failed(&errors));
+            errors.rotate_left(first);
+            Err(errors.join("; "))
         })
     }
+
+    fn stage(&self) -> Option<String> {
+        lock(&self.stage).clone()
+    }
+}
+
+fn open_failed(errors: &[String]) -> bool {
+    errors
+        .first()
+        .is_some_and(|e| e.ends_with("(open connection; reconnecting)"))
 }
 
 #[cfg(test)]

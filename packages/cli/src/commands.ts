@@ -30,6 +30,8 @@ export interface Deps {
   env: Record<string, string | undefined>;
   /** Runs a command on the host (`--proxy-env`). */
   hostRun: (inv: Invocation) => Promise<number>;
+  /** An IPv4 address for a name, looked up on the host (survey only). */
+  lookup: (name: string) => Promise<string | null>;
 }
 
 /** Exit code when the box is asked for while the tunnel is not ready. */

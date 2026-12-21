@@ -36,7 +36,7 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock run --proxy-env -- <cmd…>` | runs on the host with `HTTP(S)_PROXY`/`ALL_PROXY` set to `AIRLOCK_PROXY` (default `http://127.0.0.1:15002`). Cooperative only: a program that ignores the variables is not stopped. Needs an `airlock-exit` listening there; the Docker exit listens on the inner network only |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
-| `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>]` | builds tunnels one after another and records, per exit, the setup time and whether a probe every 10 s keeps passing for 180 s; writes `runs/survey-<timestamp>/survey.json` and `survey.md` |
+| `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` |
 | `airlock down` | stops and removes the containers and the stale socket |
 
 Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`,
@@ -71,8 +71,10 @@ variables (`goclient <url>`), and `@bnb-chain/mcp` 1.6.0, `@bnbagent/sdk`
 Nym tunnels often stop carrying data soon after they are built. The exit
 probes every new tunnel with a real DNS-over-HTTPS query before calling it
 ready, its watchdog replaces a tunnel that stops answering, and `airlock
-survey` measures how long tunnels from each exit last. The latest survey and
-the exit it recommends pinning are in `runs/survey-*/survey.md`.
+survey` measures how long tunnels last. In `runs/survey-20261221-063138`, 8
+of 10 new tunnels went ready and 3 of those 8 kept answering for 180 s. Pinning
+the best exit (`runs/survey-20261221-070611`) did not repeat its result, so
+no exit is pinned by default (details in `docs/box-networking.md`).
 
 ## Documentation
 

@@ -1229,3 +1229,98 @@ with values in all four parts, taken from the committed `flows.jsonl`,
 `capture-summary.txt` and `observations.txt` (`thin-slice.sh` produced them).
 The first attempt (04:17–04:25) was lost to a tunnel that died as the box steps
 began; the committed run is the second (04:39–04:42).
+
+# The `airlock` command and the box image (Task 4, 2026-12-21)
+
+Docker Desktop on macOS, images built at `a71f649`. The host's own public
+address was held in a shell variable and only compared; it is not written
+here. Commands ran from the repository root as
+`node packages/cli/dist/index.js …` (`airlock …` below).
+
+## What changed in `box/`
+
+- `Dockerfile.box`: based on `node:24.22.1-trixie-slim`. Adds Python 3, a
+  static Go client that ignores proxy variables (`goclient <url>`,
+  `box/clients/goclient`), and the BNB Chain tools from
+  `box/tools/package-lock.json` (`@bnb-chain/mcp` 1.6.0, `@bnbagent/sdk`
+  0.6.2, `@bnb-chain/greenfield-js-sdk` 2.2.2, `viem` 2.58.14) in
+  `/opt/airlock`, the working directory, so `npx @bnb-chain/mcp` resolves
+  locally. npm runs with `NPM_CONFIG_OFFLINE=true`. The image's uid 1000 user
+  (`node`) is renamed `agent`; `box-entry.sh` is unchanged (uid 1000, every
+  capability dropped, `no_new_privs`).
+- `exit-entry.sh`: its own chains are replaced with one
+  `iptables-restore --noflush` commit per table (nat, filter), so running the
+  script again never leaves a chain empty for a moment. Checked live: after two
+  more runs inside a running exit, `iptables -S`, `iptables -t nat -S` and
+  `ip6tables -S` were identical, and each jump (`PREROUTING`, `INPUT`,
+  `OUTPUT`) existed once.
+
+## Live checks
+
+| check | result |
+| --- | --- |
+| `airlock up` | stale socket handling, `compose up -d exit`, wait: `ready in 15 s; tunnel setup 14514 ms (build 9103 ms + first probe 5411 ms)`, exit `DkKGnp…@C78QdD…` (chosen by the Nym client) |
+| `airlock run -- curl -s https://api.ipify.org` | failed on the first two tunnels (curl exit 6, then 35: the tunnel stopped carrying within seconds of `ready`; see below). On the third tunnel (generation 8): `129.232.192.170`, which **differs** from the direct address, exit code 0, 6 s including container start |
+| `airlock flows` | the run's lines: `dns` `api.ipify.org` → `104.26.13.205` `tunnelled` (`cache`), and `tcp` `transparent` `api.ipify.org` `104.26.13.205:443` `tunnelled`, 1881 B up, 4661 B down, `ms_connect` 838 |
+| `airlock run --control -- curl -s https://api.ipify.org` | exit code 0; the address equals the direct address (compared in the shell, not recorded) |
+| `airlock run -- npx @bnb-chain/mcp --help` | the unmodified MCP server started (`BNBChain MCP Server running on stdio mode`, which it prints at its `ERROR` log level) and exited when stdin closed; exit code 0; **no** flow line between the cursor before and after, so nothing was fetched |
+| box image, `--network none` | uid 1000, `CapEff`/`CapBnd` 0, Node v24.22.1, Python 3.13.5, `goclient` present |
+| `airlock down` | containers, networks and the control socket removed |
+
+## Tunnels that stop carrying
+
+The readiness probe now exchanges data (TLS plus one DNS-over-HTTPS query
+through the tunnel). On this day, about three of four new tunnels failed it
+and were discarded before `ready`. Several that passed it stopped carrying
+within seconds: one passed its probe, warmed a DoH connection 8 s later, and
+the next query on that connection got no answer; fresh-connection probes
+(`POST /probe`) failed from then on. Another carried a lookup and half of a
+TLS exchange (1.9 KB up, 4.5 KB down), then nothing. The DoH keep-alive PING
+noticed 34 s before the watchdog.
+
+Each tunnel's Nym client starts with 0 B of bandwidth at its entry gateway and
+claims free bandwidth (`The client is running in disabled credentials mode -
+attempting to claim bandwidth without a credential` … `managed to claim
+testnet bandwidth`). This is not what runs out: during survey 3 (12 claims,
+`nym_gateway_client` at debug level) the client never logged `remaining
+bandwidth` below 1 MB or `OUT OF BANDWIDTH`, which it does at info/warn level.
+
+### Measuring it: `airlock survey` (runs/survey-20261221-063138)
+
+Two first attempts were stopped and their output discarded: their probe was
+the flaw, not only the mixnet. The first used a cold connect and 10 s for
+both upstreams. The second reused a connection but let a hung query on it use
+the whole 12 s, so the reconnect never ran (every failure read `timeout at
+dns`). The probe was then fixed: 20 s for readiness, 12 s periodic, 4 s on the
+reused connection, then one cold reconnect across both upstreams. Failures
+now name their stage.
+
+Survey 3: 10 unpinned builds. 8 went ready; 2 failed the readiness probe
+(`timeout at tcp`, `timeout at tls`: the tunnel did not carry a connection to
+either upstream). Of the 8, over 180 s with a probe every 10 s:
+
+- three kept answering (17/18, 16/18, 17/18 probes; no two failures in a row);
+- two mostly answered (16/18 with two failures in a row at the end, 11/18);
+- three stopped carrying within about 25–70 s (2/18, 6/18, 1/18; the failures
+  are `timeout at tcp`: no new connection through the tunnel completes).
+
+The neutral request (`eth_chainId` to `bsc-testnet-rpc.publicnode.com`) opens
+a new tunnel connection and TLS session every time. On the three good tunnels
+it succeeded about half the time (by name 8, 12, 10 of 18; by a fixed address,
+no DoH, 9, 6, 6 of 18), and on the dead ones not at all. Only 2 intervals
+had the DoH probe fail while the by-address request worked. So "DoH refused
+but tunnel alive" is rare; the failures are the tunnel.
+
+**Pinning does not help (runs/survey-20261221-070611).** The best exit of
+survey 3 (gateway `8QsVHWnK…`, 17/18) was pinned with `--ipr` for 3 more
+builds. The pin held: same gateway, same exit address `103.73.65.241`. The
+results were readiness failed, 11/18 (two failures in a row at 141 s), and
+0/18 (dead from 10 s). Survival belongs to the session (the entry gateway and
+mix route a new client picks), not to the exit. No exit is recommended for
+pinning; `AIRLOCK_IPR` stays unset, and the watchdog and retries carry the
+load.
+
+Two things follow for later tasks. Fresh connections through even a good
+tunnel fail roughly half the time within 15 s, so harnesses must retry. And
+about a third of ready tunnels die within a minute or two, which the watchdog
+catches (two failed probes).

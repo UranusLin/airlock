@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `airlock`: see USAGE in args.ts and README.md.
 
+import { lookup } from 'node:dns/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,13 @@ async function main(argv: string[]): Promise<number> {
     tty: Boolean(process.stdin.isTTY),
     env: process.env,
     hostRun: async (inv) => (await realRunner.run(inv, 'inherit')).code,
+    lookup: async (name) => {
+      try {
+        return (await lookup(name, { family: 4 })).address;
+      } catch {
+        return null;
+      }
+    },
   };
   if (cmd.kind === 'survey') {
     const out = resolve(root, cmd.out);

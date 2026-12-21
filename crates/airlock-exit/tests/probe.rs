@@ -22,6 +22,7 @@ fn probing(interval: u64) -> Opts {
         exit_opts: ExitOptions {
             probe_interval: Some(ms(interval)),
             probe_timeout: ms(200),
+            ready_probe_timeout: ms(200),
             probe_target: PROBE.parse().unwrap(),
             probe_failures: 2,
             backoff: vec![ms(50), ms(100)],
@@ -194,6 +195,7 @@ async fn probes_run_on_a_fixed_schedule_not_after_each_timeout() {
     // each timeout would put the second failure at 1100 ms.
     let mut opts = probing(300);
     opts.exit_opts.probe_timeout = ms(250);
+    opts.exit_opts.ready_probe_timeout = ms(250);
     opts.exit_opts.backoff = vec![ms(5000)];
     let st = start(opts).await;
     let t0 = Instant::now();

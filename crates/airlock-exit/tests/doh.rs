@@ -394,6 +394,7 @@ mod probe {
     fn opts() -> ExitOptions {
         ExitOptions {
             probe_timeout: Duration::from_millis(500),
+            ready_probe_timeout: Duration::from_millis(500),
             ..ExitOptions::manual()
         }
     }
@@ -445,8 +446,123 @@ mod probe {
         exit.start();
         assert!(exit.wait_ready(Duration::from_secs(2)).await);
         // On demand (POST /probe): it starts where the last one succeeded.
-        let (ok, _, _) = exit.probe_now().await.unwrap();
-        assert!(ok);
+        let p = exit.probe_now().await.unwrap();
+        assert!(p.ok);
         assert_eq!(f.doh_requests(), 3, "A, B, then B again");
+    }
+
+    #[tokio::test]
+    async fn periodic_probes_reuse_the_readiness_connection() {
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(A.parse().unwrap(), Behavior::DohH2(example));
+        let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A]));
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        for _ in 0..2 {
+            assert!(exit.probe_now().await.unwrap().ok);
+        }
+        let a: SocketAddrV4 = A.parse().unwrap();
+        assert_eq!(
+            f.dialed().iter().filter(|d| **d == a).count(),
+            1,
+            "one connection"
+        );
+        assert_eq!(f.doh_requests(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_probe_fails_only_after_one_reconnect() {
+        // The server closes every connection after one answer: the reused
+        // connection fails, the probe reconnects and passes.
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(A.parse().unwrap(), Behavior::DohH2Limit(1, example));
+        let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A]));
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let p = exit.probe_now().await.unwrap();
+        assert!(p.ok, "{:?}", p.error);
+        let a: SocketAddrV4 = A.parse().unwrap();
+        assert_eq!(f.dialed().iter().filter(|d| **d == a).count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_hung_open_connection_leaves_time_for_the_reconnect() {
+        // The server answers the readiness query, then stops reading: the
+        // reused connection hangs, and the probe must still reconnect within
+        // its own limit.
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(A.parse().unwrap(), Behavior::DohH2Mute(example));
+        let o = ExitOptions {
+            probe_timeout: Duration::from_millis(600),
+            ready_probe_timeout: Duration::from_millis(600),
+            ..ExitOptions::manual()
+        };
+        let probe = Arc::new(
+            DohProbe::new(
+                vec![DohServer {
+                    addr: A.parse().unwrap(),
+                    name: "doh.test".into(),
+                    path: "/dns-query".into(),
+                }],
+                Arc::new(PlainWrap),
+            )
+            .with_reuse_limit(Duration::from_millis(200)),
+        );
+        let exit = Exit::with_prober(f.clone(), o, probe);
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        let p = exit.probe_now().await.unwrap();
+        assert!(p.ok, "{:?}", p.error);
+        let a: SocketAddrV4 = A.parse().unwrap();
+        assert_eq!(f.dialed().iter().filter(|d| **d == a).count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failed_probe_says_at_which_stage() {
+        fn refused(query: &[u8]) -> Vec<u8> {
+            let q = dnsmsg::parse_query(query).unwrap();
+            dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_REFUSED, &[], 0)
+        }
+        for (behavior, stage) in [
+            (Behavior::Refuse, "tcp"),
+            (Behavior::Echo, "h2"),
+            (Behavior::DohH2(refused), "dns"),
+            (Behavior::Hang, "timeout at tcp"),
+        ] {
+            let f = Arc::new(FakeFactory::new(true));
+            f.set_behavior(A.parse().unwrap(), behavior);
+            let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A]));
+            exit.start();
+            assert!(!exit.wait_ready(Duration::from_millis(900)).await);
+            let e = exit.snapshot().last_probe_error.unwrap_or_default();
+            assert!(e.starts_with(stage), "{behavior:?}: {e}");
+            assert!(
+                e.contains("doh.test"),
+                "{behavior:?}: names the upstream: {e}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn readiness_has_its_own_longer_limit() {
+        // A cold connect of 400 ms passes the 1 s readiness limit although
+        // the periodic limit is 200 ms; later probes reuse the connection.
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(
+            A.parse().unwrap(),
+            Behavior::DohH2After(Duration::from_millis(400), example),
+        );
+        let o = ExitOptions {
+            probe_timeout: Duration::from_millis(200),
+            ready_probe_timeout: Duration::from_secs(1),
+            ..ExitOptions::manual()
+        };
+        let exit = Exit::with_prober(f.clone(), o, probe_for(&[A]));
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        let p = exit.probe_now().await.unwrap();
+        assert!(p.ok, "{:?}", p.error);
+        assert!(exit.snapshot().last_probe_error.is_none());
     }
 }

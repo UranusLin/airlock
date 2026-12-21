@@ -21,8 +21,32 @@ use crate::tunnel::{BoxFuture, Tunnel, TunnelFactory};
 /// How a tunnel is probed: before it goes `ready`, and by the watchdog.
 /// Works on a bare tunnel (the readiness probe runs before the tunnel is
 /// installed, so no lease exists yet). `Ok` only if data crossed both ways.
+/// The error names the stage that failed (`tcp`, `tls`, `h2`, `dns`) and
+/// the target.
 pub trait Prober: Send + Sync {
-    fn probe<'a>(&'a self, tunnel: &'a dyn Tunnel) -> BoxFuture<'a, Result<(), String>>;
+    /// `generation` is the tunnel's: a prober may keep a connection for the
+    /// tunnel's later probes.
+    fn probe<'a>(
+        &'a self,
+        tunnel: &'a dyn Tunnel,
+        generation: u64,
+    ) -> BoxFuture<'a, Result<(), String>>;
+
+    /// The stage the running probe has reached (`tcp <target>` …), to say
+    /// where a probe that ran out of time was.
+    fn stage(&self) -> Option<String> {
+        None
+    }
+}
+
+/// One probe's result (`POST /probe`).
+#[derive(Clone, Debug, Serialize)]
+pub struct ProbeOutcome {
+    pub ok: bool,
+    pub ms: u64,
+    pub generation: u64,
+    /// `null` on success; else the stage and what happened.
+    pub error: Option<String>,
 }
 
 /// A TCP handshake to `target` through the tunnel, closed at once. Tests use
@@ -31,12 +55,16 @@ pub trait Prober: Send + Sync {
 pub struct TcpProbe(pub SocketAddrV4);
 
 impl Prober for TcpProbe {
-    fn probe<'a>(&'a self, tunnel: &'a dyn Tunnel) -> BoxFuture<'a, Result<(), String>> {
+    fn probe<'a>(
+        &'a self,
+        tunnel: &'a dyn Tunnel,
+        _generation: u64,
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let mut stream = tunnel
                 .tcp_connect(self.0)
                 .await
-                .map_err(|e| format!("{e:?}"))?;
+                .map_err(|e| format!("tcp {}: {e:?}", self.0))?;
             use tokio::io::AsyncWriteExt;
             let _ = tokio::time::timeout(Duration::from_secs(1), stream.shutdown()).await;
             Ok(())
@@ -76,6 +104,7 @@ impl Phase {
 /// | `probes_ok` | number | successful health probes since start (readiness probes included) |
 /// | `probes_failed` | number | failed health probes since start |
 /// | `last_probe_ms` | number \| null | duration of the most recent probe (success or failure); null before the first |
+/// | `last_probe_error` | string \| null | why the most recent probe failed: the stage (`tcp`, `tls`, `h2`, `dns`, or `timeout at <stage>`), the upstream and the error; null after a success |
 /// | `flowlog_errors` | number | flow-log lines that could not be written to the file (filled in by the control endpoint) |
 /// | `generation` | number | bumped by every lifecycle change (build, stop, failure); a new value means a different tunnel |
 /// | `flowlog_full` | bool | the flow-log file reached its cap; new box connections and DNS queries are refused `flowlog_full` |
@@ -94,6 +123,7 @@ pub struct StateView {
     pub probes_ok: u64,
     pub probes_failed: u64,
     pub last_probe_ms: Option<u64>,
+    pub last_probe_error: Option<String>,
     pub flowlog_errors: u64,
     pub generation: u64,
     pub flowlog_full: bool,
@@ -108,8 +138,11 @@ pub struct StateView {
 pub struct ExitOptions {
     /// Time between probes while ready; `None` disables probing.
     pub probe_interval: Option<Duration>,
-    /// Limit for one probe (readiness or watchdog).
+    /// Limit for one watchdog (or on-demand) probe.
     pub probe_timeout: Duration,
+    /// Limit for the probe that lets a new tunnel go ready (a cold connect,
+    /// TLS and HTTP/2 through a fresh tunnel take several seconds).
+    pub ready_probe_timeout: Duration,
     /// Where the default probe ([`TcpProbe`]) connects through the tunnel;
     /// unused when a [`Prober`] is given.
     pub probe_target: SocketAddrV4,
@@ -129,7 +162,8 @@ impl ExitOptions {
     pub fn manual() -> Self {
         ExitOptions {
             probe_interval: None,
-            probe_timeout: Duration::from_secs(10),
+            probe_timeout: Duration::from_secs(12),
+            ready_probe_timeout: Duration::from_secs(20),
             probe_target: SocketAddrV4::new([9, 9, 9, 9].into(), 443),
             probe_failures: 2,
             backoff: Vec::new(),
@@ -209,6 +243,7 @@ struct Inner {
     probes_ok: u64,
     probes_failed: u64,
     last_probe_ms: Option<u64>,
+    last_probe_error: Option<String>,
     /// The build running now (first build or a rebuild loop), aborted by a
     /// new `start` or a `stop`.
     build_task: Option<AbortHandle>,
@@ -259,6 +294,7 @@ impl Exit {
                 probes_ok: 0,
                 probes_failed: 0,
                 last_probe_ms: None,
+                last_probe_error: None,
                 build_task: None,
                 last_ipr: None,
             }),
@@ -371,7 +407,7 @@ impl Exit {
             current
         };
         let (ok, took) = if current {
-            self.probe(tunnel.as_ref()).await
+            self.probe(tunnel.as_ref(), generation, true).await
         } else {
             (false, 0)
         };
@@ -420,30 +456,38 @@ impl Exit {
     }
 
     /// One probe through `tunnel` with the [`Prober`], limited to
+    /// `ready_probe_timeout` (`ready`: the probe before ready) or
     /// `probe_timeout`. Counted in the state; never written to the flow log.
-    async fn probe(&self, tunnel: &dyn Tunnel) -> (bool, u64) {
-        let t0 = Instant::now();
-        let attempt =
-            tokio::time::timeout(self.opts.probe_timeout, self.prober.probe(tunnel)).await;
-        let ok = match attempt {
-            Ok(Ok(())) => true,
-            Ok(Err(e)) => {
-                tracing::debug!(error = %e, "probe failed");
-                false
-            }
-            Err(_) => {
-                tracing::debug!("probe timed out");
-                false
-            }
+    async fn probe(&self, tunnel: &dyn Tunnel, generation: u64, ready: bool) -> (bool, u64) {
+        let limit = if ready {
+            self.opts.ready_probe_timeout
+        } else {
+            self.opts.probe_timeout
         };
+        let t0 = Instant::now();
+        let attempt = tokio::time::timeout(limit, self.prober.probe(tunnel, generation)).await;
+        let error = match attempt {
+            Ok(Ok(())) => None,
+            Ok(Err(e)) => Some(e),
+            Err(_) => Some(format!(
+                "timeout at {} after {} ms",
+                self.prober.stage().unwrap_or_else(|| "probe".into()),
+                limit.as_millis()
+            )),
+        };
+        if let Some(e) = &error {
+            tracing::warn!(generation, ready, error = %e, "probe failed");
+        }
         let took = t0.elapsed().as_millis() as u64;
         let mut inner = self.lock();
-        if ok {
+        if error.is_none() {
             inner.probes_ok += 1;
         } else {
             inner.probes_failed += 1;
         }
         inner.last_probe_ms = Some(took);
+        let ok = error.is_none();
+        inner.last_probe_error = error;
         (ok, took)
     }
 
@@ -464,7 +508,7 @@ impl Exit {
             if !self.is_ready_at(generation) {
                 return;
             }
-            if self.probe(tunnel.as_ref()).await.0 {
+            if self.probe(tunnel.as_ref(), generation, false).await.0 {
                 failures = 0;
                 continue;
             }
@@ -480,10 +524,22 @@ impl Exit {
     /// One probe on demand through the ready tunnel (`POST /probe`):
     /// `(ok, ms, generation)`, or `None` when no tunnel is ready. Counted like
     /// any probe; it does not feed the watchdog's count of failures.
-    pub async fn probe_now(&self) -> Option<(bool, u64, u64)> {
+    pub async fn probe_now(&self) -> Option<ProbeOutcome> {
         let lease = self.acquire().ok()?;
-        let (ok, ms) = self.probe(lease.tunnel.as_ref()).await;
-        Some((ok, ms, lease.generation))
+        let (ok, ms) = self
+            .probe(lease.tunnel.as_ref(), lease.generation, false)
+            .await;
+        let error = if ok {
+            None
+        } else {
+            self.lock().last_probe_error.clone()
+        };
+        Some(ProbeOutcome {
+            ok,
+            ms,
+            generation: lease.generation,
+            error,
+        })
     }
 
     /// Starts the rebuild loop. Called with the lock held (`inner`), so the
@@ -649,6 +705,7 @@ impl Exit {
             probes_ok: inner.probes_ok,
             probes_failed: inner.probes_failed,
             last_probe_ms: inner.last_probe_ms,
+            last_probe_error: inner.last_probe_error.clone(),
             flowlog_errors: 0,
             generation: inner.generation,
             flowlog_full: false,

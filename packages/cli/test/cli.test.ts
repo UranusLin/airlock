@@ -17,7 +17,7 @@ import type { Invocation } from '../src/compose.js';
 import { HelperControl, SocketControl } from '../src/control.js';
 import type { Control, StateView } from '../src/control.js';
 import type { Runner } from '../src/proc.js';
-import { finishRow, markdown, runId, survey } from '../src/survey.js';
+import { finishRow, markdown, neutralResult, runId, survey } from '../src/survey.js';
 import type { SurveyRow } from '../src/survey.js';
 
 function state(over: Partial<StateView> = {}): StateView {
@@ -38,6 +38,7 @@ function state(over: Partial<StateView> = {}): StateView {
     suppressed: {},
     aaaa_empty: 0,
     ipr_connected: 'Cli.Key@GatewayOne',
+    last_probe_error: null,
     ...over,
   };
 }
@@ -54,9 +55,13 @@ class FakeRunner implements Runner {
       this.running = true;
       return { code: 0, stdout: '', stderr: '' };
     }
+    if (a.includes('run') && a.join(' ').includes('eth_chainId')) {
+      return this.neutral();
+    }
     if (a.includes('run') && a.includes('curl')) return { code: 0, stdout: this.boxOutput, stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
   }
+  neutral = () => ({ code: 0, stdout: '{"jsonrpc":"2.0","id":1,"result":"0x61"}\n200 0.002 0.800 2.100 3.400', stderr: '' });
   find(word: string): Invocation[] {
     return this.calls.filter((c) => c.args.includes(word));
   }
@@ -90,6 +95,7 @@ function deps(over: Partial<Deps> & { control: Control; runner: Runner }): Deps 
     tty: false,
     env: {},
     hostRun: async () => 0,
+    lookup: async () => null,
     outLines,
     errLines,
     ...over,
@@ -323,7 +329,8 @@ describe('airlock survey', () => {
       }
       if (m === 'POST' && path === '/probe') {
         probe++;
-        return json({ ok: !cur!.probeFails.includes(probe), ms: 900, generation: gen });
+        const ok = !cur!.probeFails.includes(probe);
+        return json({ ok, ms: 900, generation: gen, error: ok ? null : 'dns dns10.quad9.net: answered REFUSED' });
       }
       if (b < 0) return json(state());
       return json(
@@ -333,13 +340,18 @@ describe('airlock survey', () => {
           generation: gen,
           ipr_connected: cur!.ipr,
           first_probe_ms: phase === 'failed' ? 10_001 : 2500,
+          last_probe_error: phase === 'failed' ? 'timeout at tls cloudflare-dns.com after 20000 ms' : null,
         }),
       );
     });
     const r = new FakeRunner(false, '185.9.9.9');
     const out = mkdtempSync(join(tmpdir(), 'airlock-runs-'));
-    const d = deps({ control: c, runner: r });
+    const d = deps({ control: c, runner: r, lookup: async () => '104.20.9.9' });
     const { dir, result } = await survey(d, { builds: 3, watchS: 60, everyS: 10, out, keep: false });
+    const byIp = r.calls.filter((x) => x.args.includes('--resolve'));
+    expect(byIp.length).toBe(12);
+    expect(byIp[0]!.args).toContain('bsc-testnet-rpc.publicnode.com:443:104.20.9.9');
+    expect(result.neutral_ip).toBe('104.20.9.9');
     expect(r.find('up')[0]!.env).toMatchObject({ AIRLOCK_PROBE_INTERVAL_MS: '0' });
     expect(r.find('up')[0]!.args).toContain('--force-recreate');
     expect(result.mode).toBe('box');
@@ -351,15 +363,35 @@ describe('airlock survey', () => {
     expect(a.exit_ip).toBe('185.9.9.9');
     expect(bb.gateway).toBe('GatewayBBBB');
     expect(bb.probes).toHaveLength(0);
+    expect(bb.error).toBe('probe_failed: timeout at tls cloudflare-dns.com after 20000 ms');
+    expect(a.neutral).toHaveLength(6);
+    expect(a.neutral_by_ip).toHaveLength(6);
+    expect(a.neutral_by_ip_ok).toBe(6);
+    expect(a.neutral[0]).toMatchObject({ ok: true, stage: 'ok', http: 200, total_ms: 3400 });
+    expect(cc.probes[2]!.error).toBe('dns dns10.quad9.net: answered REFUSED');
+    expect(cc.probe_failures_by_stage).toEqual({ dns: 2 });
+    expect(cc.doh_failed_neutral_ok).toBe(2);
     expect(cc.first_failure_s).toBe(30);
     expect(cc.first_double_failure_s).toBe(40);
     expect(cc.survived).toBe(false);
     const saved = JSON.parse(readFileSync(join(dir, 'survey.json'), 'utf8'));
     expect(saved.rows).toHaveLength(3);
     const md = readFileSync(join(dir, 'survey.md'), 'utf8');
-    expect(md).toMatch(/\| 1 \| GatewayA… \| ready \| 8000 \| 2500 \| 185\.9\.9\.9 \| 6\/6 \| none \| none \|/);
+    expect(md).toMatch(/\| 1 \| GatewayA… \| ready \| 8000 \| 2500 \| 185\.9\.9\.9 \| 6\/6 \| 6\/6 \| 6\/6 \| none \| none \| - \|/);
+    expect(md).toMatch(/\| 3 \| GatewayC… .* \| 4\/6 \| 6\/6 \| 6\/6 \| 30 \| 40 \| dns 2 \|/);
     expect(md).toMatch(/Ready: 2\/3/);
     expect(r.calls.filter((x) => x.args.includes('down')), 'cleaned up').toHaveLength(2);
+  });
+
+  it('reads the neutral request\'s stage from curl', () => {
+    const ok = '{"jsonrpc":"2.0","id":1,"result":"0x61"}\n200 0.002 0.8 2.1 3.4';
+    expect(neutralResult(10, 0, ok)).toEqual({ t_s: 10, ok: true, stage: 'ok', curl_exit: 0, http: 200, total_ms: 3400 });
+    expect(neutralResult(10, 6, '\n000 0.000 0.000 0.000 8.0').stage).toBe('dns');
+    expect(neutralResult(10, 28, '\n000 0.01 0.000 0.000 15.0').stage).toBe('tcp');
+    expect(neutralResult(10, 28, '\n000 0.01 0.9 0.000 15.0').stage).toBe('tls');
+    expect(neutralResult(10, 35, '\n000 0.01 0.9 0.000 4.0').stage).toBe('tls');
+    expect(neutralResult(10, 28, '\n000 0.01 0.9 2.0 15.0').stage).toBe('http');
+    expect(neutralResult(10, 0, '{"error":"x"}\n200 0.01 0.9 2.0 3.0')).toMatchObject({ ok: false, stage: 'http' });
   });
 
   it('derives failure times from the probe series', () => {
@@ -367,18 +399,21 @@ describe('airlock survey', () => {
       build: 1, started: '', outcome: 'ready', ipr: null, gateway: null, generation: 1, error: null,
       setup_ms: 1, first_probe_ms: 1, exit_ip: null, watch_s: 40, replaced: false, survived: false,
       probes: [
-        { t_s: 10, ok: true, ms: 1 }, { t_s: 20, ok: false, ms: 1 },
-        { t_s: 30, ok: true, ms: 1 }, { t_s: 40, ok: false, ms: 1 }, { t_s: 50, ok: false, ms: 1 },
+        { t_s: 10, ok: true, ms: 1, error: null }, { t_s: 20, ok: false, ms: 1, error: 'tcp x: refused' },
+        { t_s: 30, ok: true, ms: 1, error: null }, { t_s: 40, ok: false, ms: 1, error: 'timeout at tls x after 12000 ms' },
+        { t_s: 50, ok: false, ms: 1, error: 'tcp x: refused' },
       ],
+      neutral: [], neutral_ok: 0, neutral_by_ip: [], neutral_by_ip_ok: 0, probe_failures_by_stage: {}, doh_failed_neutral_ok: 0,
       probes_ok: 0, probes_failed: 0, first_failure_s: null, first_double_failure_s: null,
     });
     expect(row.first_failure_s).toBe(20);
     expect(row.first_double_failure_s).toBe(50);
     expect(row.probes_ok).toBe(2);
+    expect(row.probe_failures_by_stage).toEqual({ tcp: 2, 'timeout at tls': 1 });
     expect(markdown({
       mode: 'box', kind: 'tunnel-survival-survey', started: 's', finished: 'f', builds: 1, watch_s: 50, every_s: 10,
-      ipr_pinned: null, probe: 'p', note: 'n', rows: [row],
-    })).toMatch(/2\/5 \| 20 \| 50 \|/);
+      ipr_pinned: null, neutral_ip: null, probe: 'p', note: 'n', rows: [row],
+    })).toMatch(/2\/5 \| - \| - \| 20 \| 50 \|/);
     expect(runId(Date.UTC(2026, 11, 21, 4, 41, 12))).toBe('20261221-044112');
   });
 });

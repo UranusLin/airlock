@@ -38,6 +38,7 @@ async fn state_reports_ready_with_schema() {
         "suppressed",
         "aaaa_empty",
         "ipr_connected",
+        "last_probe_error",
     ];
     want.sort();
     let mut keys = keys;

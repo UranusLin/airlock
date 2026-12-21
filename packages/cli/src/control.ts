@@ -37,6 +37,7 @@ export interface StateView {
   suppressed: Record<string, number>;
   aaaa_empty: number;
   ipr_connected: string | null;
+  last_probe_error: string | null;
 }
 
 /** Direct HTTP over the Unix socket. */

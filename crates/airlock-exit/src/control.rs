@@ -9,7 +9,8 @@
 //! - `POST /tunnel/start` → starts a build unless one is ready (a build in
 //!   progress is replaced), 202
 //! - `POST /probe` → one probe through the ready tunnel now:
-//!   `{"ok":bool,"ms":n,"generation":n}`, or 409 when no tunnel is ready
+//!   `{"ok":bool,"ms":n,"generation":n,"error":string|null}` (the error
+//!   names the failed stage), or 409 when no tunnel is ready
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -121,9 +122,9 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
             respond(&mut s, "200 OK", "application/x-ndjson", &body).await
         }
         ("POST", "/probe") => match exit.probe_now().await {
-            Some((ok, ms, generation)) => {
-                let body = serde_json::json!({"ok": ok, "ms": ms, "generation": generation});
-                respond(&mut s, "200 OK", JSON, &body.to_string()).await
+            Some(p) => {
+                let body = serde_json::to_string(&p).unwrap_or_default();
+                respond(&mut s, "200 OK", JSON, &body).await
             }
             None => respond(&mut s, "409 Conflict", JSON, &state_json(&exit)).await,
         },

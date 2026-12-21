@@ -206,18 +206,28 @@ valid address (`999.1`) is `bad_request`.
 
 The tunnel exposes no health signal, so `airlock-exit` probes it. Every
 `AIRLOCK_PROBE_INTERVAL_MS` (30 s; `0` disables), on a fixed schedule, it
-exchanges data through the tunnel: a fresh connection to a DoH upstream, a
-TLS handshake, HTTP/2, and one A query for `example.com`. Success = a DNS
-response to that query with rcode NOERROR. (A TCP handshake alone is not
-enough: live runs showed tunnels that passed a handshake while carrying no
-data.) An upstream that fails or answers anything else is followed by the
-next one, starting with the one that last succeeded, all within one 10 s
-limit per probe. Probes do not use the resolver's connections and write no
-flow line.
+exchanges data through the tunnel: one A query for `example.com` over DNS
+over HTTPS. Success = a DNS response to that query with rcode NOERROR. (A TCP
+handshake alone is not enough: live runs showed tunnels that passed a
+handshake while carrying no data.)
+
+- The probe before `ready` connects cold (tunnel connect, TLS, HTTP/2) and
+  has 20 s. The connection is kept for that tunnel's later probes, which
+  reuse it and have 12 s each. If a query on it fails, the probe reconnects
+  once (cold) before it counts as failed.
+- A cold connect tries the upstreams in turn, starting with the one that last
+  answered, so an upstream that refuses this Nym exit (REFUSED, SERVFAIL, an
+  HTTP error) is followed by the other and a live tunnel is not discarded
+  for it.
+- A failure names its stage: `tcp`, `tls`, `h2` (HTTP/2, including a
+  connection that breaks on its first request), `dns` (an HTTP answer that
+  is not a NOERROR DNS response), or `timeout at <stage>`, with the upstream
+  and the error. The latest is `/state` `last_probe_error`.
+- Probes do not use the resolver's connections and write no flow line.
 
 - Two consecutive failures fail the tunnel: open relays are cut and new
   connections are refused with `tunnel_failed`. A tunnel that dies is
-  detected within two intervals plus one probe timeout (70 s with the
+  detected within two intervals plus one probe timeout (72 s with the
   defaults).
 - It then rebuilds after 5 s, 15 s, 60 s, then every 60 s.
 - **Every new tunnel is probed before it is `ready`**: the first build, a
@@ -251,7 +261,7 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `GET /flows[?since=<seq>][&limit=<n>]` | up to `n` (default 10000) flow-log lines with `seq > since`, in write order, as NDJSON; a page, not a stream: ask again with the last `seq`. From the in-memory ring (`AIRLOCK_FLOW_RING`, default 100000) when it reaches back to the cursor, else from the file. The cursor is `seq`, not `id`: lines are written when a flow ends, so a long flow has a low `id` and a high `seq` |
 | `POST /tunnel/stop` | stops the tunnel (open relays end, new connections refused `tunnel_stopped`); 200 + state |
 | `POST /tunnel/start` | starts a build unless one is ready (a build in progress is cancelled and replaced); 202 + state |
-| `POST /probe` | one probe through the ready tunnel now: `{"ok":bool,"ms":n,"generation":n}`; 409 + state if no tunnel is ready. Counted in `probes_ok`/`probes_failed`, not in the watchdog's run of failures |
+| `POST /probe` | one probe through the ready tunnel now: `{"ok":bool,"ms":n,"generation":n,"error":string\|null}` (the error names the failed stage); 409 + state if no tunnel is ready. Counted in `probes_ok`/`probes_failed`, not in the watchdog's run of failures |
 
 `GET /state` fields, in order:
 
@@ -266,6 +276,7 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `probes_ok` | number | successful probes since start |
 | `probes_failed` | number | failed probes since start |
 | `last_probe_ms` | number \| null | duration of the most recent probe, successful or not; null before the first |
+| `last_probe_error` | string \| null | why the most recent probe failed (stage, upstream, error); null after a success |
 | `flowlog_errors` | number | flow-log lines that could not be written to the file (write error, writer queue full); the ring still has them |
 | `generation` | number | bumped by every lifecycle change (build, start, stop, failure); a new value means a different tunnel |
 | `flowlog_full` | bool | the flow-log file reached its cap: nothing more is written, new box connections and DNS queries are refused `flowlog_full` |
