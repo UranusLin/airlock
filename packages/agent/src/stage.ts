@@ -24,7 +24,9 @@ import {
 } from '@airlock/escape';
 import type { CaptureStatus, Ctx, EscapeDeps, FlowLine, Io, Known, Live, OuterDestinations } from '@airlock/escape';
 
-export type StageDeps = Pick<EscapeDeps, 'root' | 'stateDir' | 'control' | 'ensureReady' | 'err' | 'now' | 'sleep' | 'onInterrupt' | 'nymNodes' | 'resolve'> & { io?: Io };
+export type StageDeps = Pick<EscapeDeps, 'root' | 'stateDir' | 'control' | 'ensureReady' | 'err' | 'now' | 'sleep' | 'onInterrupt' | 'nymNodes' | 'resolve'> & {
+  io?: Io;
+};
 
 export interface InBoxOpts {
   /** Container name (removed before and after). */
@@ -62,7 +64,13 @@ export interface BoxRun {
 }
 
 /** Waits until no new flow line has appeared for `quietMs` (at most `maxMs`), then returns the lines after `since`. */
-export async function settledFlows(d: StageDeps, since: number, quietMs = 12_000, maxMs = 90_000, everyMs = 2_000): Promise<{ flows: FlowLine[]; settled: boolean }> {
+export async function settledFlows(
+  d: StageDeps,
+  since: number,
+  quietMs = 12_000,
+  maxMs = 90_000,
+  everyMs = 2_000,
+): Promise<{ flows: FlowLine[]; settled: boolean }> {
   const start = d.now();
   let flows = (await flowsSince(d as EscapeDeps, since)).filter((l) => l.seq > since);
   let changed = d.now();
@@ -198,7 +206,20 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
     addApi(known, await resolveAll(d as EscapeDeps, NYM_API_HOSTS));
     const outer = classifyOuter(aggregateOuter(read.packets, exit.outerAddress), known);
     const { flows, settled } = await settledFlows(d, since);
-    return { ...r, since, flows, settled, outer: { ...outer, capture: read.status, result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
+    return {
+      ...r,
+      since,
+      flows,
+      settled,
+      outer: {
+        ...outer,
+        capture: read.status,
+        result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL',
+        interface: "exit's outer interface, for the whole run",
+      },
+      exitImage,
+      boxImage,
+    };
   } finally {
     await c.undoAll();
     off?.();
@@ -232,7 +253,15 @@ export async function withOuterCapture<T>(d: StageDeps, name: string, fn: () => 
     }
     addApi(known, await resolveAll(d as EscapeDeps, NYM_API_HOSTS));
     const outer = classifyOuter(aggregateOuter(read.packets, exit.outerAddress), known);
-    return { value, outer: { ...outer, capture: read.status, result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL', interface: `exit's outer interface, while ${name} ran` } };
+    return {
+      value,
+      outer: {
+        ...outer,
+        capture: read.status,
+        result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL',
+        interface: `exit's outer interface, while ${name} ran`,
+      },
+    };
   } finally {
     await c.undoAll();
     off?.();

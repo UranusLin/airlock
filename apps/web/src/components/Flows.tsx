@@ -13,8 +13,8 @@ export function Flows({ flows, known }: { flows: FlowsView | null; known: Readon
     <div className="flows">
       <table className="stack-table flow-table">
         <caption>
-          {flows.lines !== null ? `${n(flows.lines)} flow-log lines from the box` : 'Flow-log lines from the box'}, grouped by destination, then
-          everything exit's outer interface carried
+          {flows.lines !== null ? `${n(flows.lines)} flow-log lines from the box` : 'Flow-log lines from the box'}, grouped by destination, then everything
+          exit's outer interface carried
         </caption>
         <thead>
           <tr>
@@ -38,9 +38,7 @@ export function Flows({ flows, known }: { flows: FlowsView | null; known: Readon
                 </th>
                 <td data-label="Proto">{r.proto}</td>
                 <td data-label="Route">{r.route}</td>
-                <td data-label="Lines">
-                  {r.refused ? `${n(r.tunnelled)} carried, ${n(r.refused)} refused` : n(r.tunnelled)}
-                </td>
+                <td data-label="Lines">{r.refused ? `${n(r.tunnelled)} carried, ${n(r.refused)} refused` : n(r.tunnelled)}</td>
                 <td data-label="Seen in">{r.stages.join(', ')}</td>
                 <td data-label="Reason" className={reasons ? undefined : 'reason-none'}>
                   {reasons || <span className="dim">none</span>}
@@ -83,9 +81,7 @@ export function SourceIp({ sip }: { sip: SourceIpView | null }) {
   if (!sip) return <Missing file="sourceip.json" />;
   return (
     <table className="stack-table sip-table">
-      <caption>
-        Source address seen by {sip.service ? <code>{sip.service}</code> : 'the echo service'}, recorded in this run
-      </caption>
+      <caption>Source address seen by {sip.service ? <code>{sip.service}</code> : 'the echo service'}, recorded in this run</caption>
       <thead>
         <tr>
           <th scope="col">Path</th>
@@ -141,8 +137,8 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
                     Matched on the day
                   </th>
                   <td data-label="Result">
-                    recorded <span className="verdict">{agent.firstDecision.recordedResult ?? 'not recorded'}</span>; under the
-                    current rule <span className="verdict">{agent.firstDecision.result ?? 'not recorded'}</span>
+                    recorded <span className="verdict">{agent.firstDecision.recordedResult ?? 'not recorded'}</span>; under the current rule{' '}
+                    <span className="verdict">{agent.firstDecision.result ?? 'not recorded'}</span>
                     {agent.firstDecision.reasons.length ? (
                       <span className="dim">
                         {' '}
@@ -185,8 +181,8 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
             </div>
             {s.status !== 'skipped' ? (
               <p className="step-facts">
-                {n(s.attempts)} {s.attempts === 1 ? 'try' : 'tries'}, {n(s.failures)} failed, {n(s.timeouts)} timed out; {n(s.ms !== null ? s.ms / 1000 : null, ' s')};{' '}
-                {s.flowLines} flow-log lines through the mixnet{s.refused ? `, ${s.refused} refused` : ''}
+                {n(s.attempts)} {s.attempts === 1 ? 'try' : 'tries'}, {n(s.failures)} failed, {n(s.timeouts)} timed out;{' '}
+                {n(s.ms !== null ? s.ms / 1000 : null, ' s')}; {s.flowLines} flow-log lines through the mixnet{s.refused ? `, ${s.refused} refused` : ''}
               </p>
             ) : null}
             {s.txs.length ? (

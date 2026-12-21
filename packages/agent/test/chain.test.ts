@@ -39,7 +39,11 @@ async function anvil(chainId: number, port: number): Promise<ChildProcess> {
   const p = spawn('anvil', ['--chain-id', String(chainId), '--port', String(port), '--silent'], { stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     try {
-      const r = await fetch(`http://127.0.0.1:${port}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' });
+      const r = await fetch(`http://127.0.0.1:${port}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}',
+      });
       if (r.ok) return p;
     } catch {
       // not up yet
@@ -59,7 +63,13 @@ async function fakeRpc(id: number): Promise<{ url: string; methods: string[]; cl
       const m = JSON.parse(b) as { id: number; method: string };
       methods.push(m.method);
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify(m.method === 'eth_chainId' ? { jsonrpc: '2.0', id: m.id, result: `0x${id.toString(16)}` } : { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'not here' } }));
+      res.end(
+        JSON.stringify(
+          m.method === 'eth_chainId'
+            ? { jsonrpc: '2.0', id: m.id, result: `0x${id.toString(16)}` }
+            : { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'not here' } },
+        ),
+      );
     });
   });
   await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
@@ -93,8 +103,12 @@ afterAll(() => {
   for (const p of procs) p.kill();
 });
 
-const erc20 = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'a', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }] as const;
-const anchoredAt = [{ type: 'function', name: 'anchoredAt', stateMutability: 'view', inputs: [{ name: 'h', type: 'bytes32' }], outputs: [{ name: '', type: 'uint256' }] }] as const;
+const erc20 = [
+  { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'a', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] },
+] as const;
+const anchoredAt = [
+  { type: 'function', name: 'anchoredAt', stateMutability: 'view', inputs: [{ name: 'h', type: 'bytes32' }], outputs: [{ name: '', type: 'uint256' }] },
+] as const;
 
 describe('signing on local chains', () => {
   it('pay: deploys the token when it has no address, transfers 1 ALT, waits for the receipt', async () => {
@@ -127,7 +141,10 @@ describe('signing on local chains', () => {
         expect(o.status, String(id)).toBe('failed');
         expect(o.calls, 'nothing after the chain check').toHaveLength(1);
         expect(o.calls[0]?.attempts[0]?.error).toMatch(new RegExp(`chain id ${id}, which is not one of the testnets`));
-        expect(rpc.methods.filter((m) => m !== 'eth_chainId'), 'no other request, nothing signed or sent').toEqual([]);
+        expect(
+          rpc.methods.filter((m) => m !== 'eth_chainId'),
+          'no other request, nothing signed or sent',
+        ).toEqual([]);
       } finally {
         rpc.close();
       }
@@ -158,7 +175,10 @@ describe('signing on local chains', () => {
     const o = await evidence(ctx({ reportPath: report }), { greenfield: false });
     expect(o.status).toBe('ok');
     const h = sha256Hex(readFileSync(report));
-    for (const [id, rpc] of [['97', chains.bsc.rpc], ['5611', chains.opbnb.rpc]] as const) {
+    for (const [id, rpc] of [
+      ['97', chains.bsc.rpc],
+      ['5611', chains.opbnb.rpc],
+    ] as const) {
       const a = (o.detail['anchors'] as Record<string, { contract: Hex; tx: Hex }>)[id];
       expect(a?.tx).toMatch(/^0x/);
       const c = createPublicClient({ transport: http(rpc) });
@@ -188,7 +208,17 @@ describe('signing on local chains', () => {
     await new Promise<void>((r) => pm.listen(0, '127.0.0.1', () => r()));
     const port = (pm.address() as { port: number }).port;
     try {
-      const network = { name: 'bsc-testnet', chainId: 97, rpcUrl: chains.bsc.rpc, paymasterUrl: `http://127.0.0.1:${port}`, usePaymaster: true, registryContract: registry, commerceContract: registry, routerContract: registry, policyContract: registry };
+      const network = {
+        name: 'bsc-testnet',
+        chainId: 97,
+        rpcUrl: chains.bsc.rpc,
+        paymasterUrl: `http://127.0.0.1:${port}`,
+        usePaymaster: true,
+        registryContract: registry,
+        commerceContract: registry,
+        routerContract: registry,
+        policyContract: registry,
+      };
       const o = await identity(ctx({ env: { AIRLOCK_AGENT_URL: 'https://example.org/airlock' } }), network);
       expect(o.status).toBe('ok');
       expect(o.tx).toMatch(/^0x[0-9a-f]{64}$/);
@@ -211,7 +241,14 @@ describe('signing on local chains', () => {
     const dir = mkdtempSync(join(tmpdir(), 'airlock-ev-'));
     const report = join(dir, 'routing-report.md');
     writeFileSync(report, 'x');
-    const c = ctx({ reportPath: report, impl: { 'mcp-reads': async () => ({ status: 'ok', reason: null, calls: [], detail: {} }), subscribe: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }), evidence: (x) => evidence(x, { greenfield: false }) } });
+    const c = ctx({
+      reportPath: report,
+      impl: {
+        'mcp-reads': async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+        subscribe: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+        evidence: (x) => evidence(x, { greenfield: false }),
+      },
+    });
     const recs = await runSteps(c, ['pay', 'evidence', 'mcp-reads'], (r) => lines.push(`STEP ${JSON.stringify(r)}`));
     expect(recs.find((r) => r.step === 'pay')?.status).toBe('ok');
     const all = [...lines, ...said].join('\n').toLowerCase();

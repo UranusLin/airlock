@@ -65,7 +65,9 @@ async function escape(deps: Deps, out: string, modes: Parameters<typeof runEscap
 /** One line about the identities check, for progress output. */
 function identitiesLine(f: IdentitiesFile): string {
   const c = f.comparison;
-  const addr = Object.entries(f.addresses).map(([k, v]) => `${k} ${v.join(', ') || 'none'}`).join('; ');
+  const addr = Object.entries(f.addresses)
+    .map(([k, v]) => `${k} ${v.join(', ') || 'none'}`)
+    .join('; ');
   return `${c.identities_differ === null ? 'addresses not compared' : c.identities_differ ? 'identity addresses differ' : 'identity addresses the SAME'} (${addr})`;
 }
 
@@ -152,7 +154,9 @@ async function main(argv: string[]): Promise<number> {
     const id = cmd.id ?? runIdOf(deps.now());
     if (cmd.only !== 'identities') {
       const { latency, sourceip } = await runMeasure(stageDeps(deps), { out, id, want: cmd.want, cap: cmd.cap });
-      deps.err(`measure: source IP: ${sourceip.differ ? 'the IPs differ' : 'NOT different or not measured'}; ${latency.flows.map((f) => `${f.id} ${f.skipped ? `skipped (${f.skipped})` : `${f.mixnet?.successes}/${f.mixnet?.attempts} vs ${f.direct?.successes}/${f.direct?.attempts}`}`).join('; ')}`);
+      deps.err(
+        `measure: source IP: ${sourceip.differ ? 'the IPs differ' : 'NOT different or not measured'}; ${latency.flows.map((f) => `${f.id} ${f.skipped ? `skipped (${f.skipped})` : `${f.mixnet?.successes}/${f.mixnet?.attempts} vs ${f.direct?.successes}/${f.direct?.attempts}`}`).join('; ')}`,
+      );
       deps.out(join(out, id, 'latency.json'));
     }
     const ids = await runIdentities(stageDeps(deps), { out, id });
@@ -191,7 +195,13 @@ async function main(argv: string[]): Promise<number> {
         runners: {
           up: async (): Promise<TunnelSetup> => {
             const s = await up(deps, { build: false, recreate: true }, deps.err);
-            return { setup_ms: s.setup_ms, first_probe_ms: s.first_probe_ms ?? null, total_ms: s.setup_ms + (s.first_probe_ms ?? 0), generation: s.generation, at: new Date(deps.now()).toISOString() };
+            return {
+              setup_ms: s.setup_ms,
+              first_probe_ms: s.first_probe_ms ?? null,
+              total_ms: s.setup_ms + (s.first_probe_ms ?? 0),
+              generation: s.generation,
+              at: new Date(deps.now()).toISOString(),
+            };
           },
           escape: async (rid) => {
             const { decided } = await escape(deps, out, ['control', 'guard-doc', 'guard-strict', 'box'], cmd.samples, rid);
@@ -240,8 +250,14 @@ async function main(argv: string[]): Promise<number> {
     return after.result === 'PASS' ? 0 : 1;
   }
   if (cmd.kind === 'agent') {
-    const { file, agent } = await runAgent(stageDeps(deps), { out: resolve(root, cmd.out), id: cmd.id ?? runIdOf(deps.now()), ...(cmd.steps ? { steps: cmd.steps } : {}) });
-    deps.err(`agent: ${agent.result}; steps ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}; ${agent.summary.attempts} attempts (${agent.summary.failures} failed, ${agent.summary.timeouts} timed out)`);
+    const { file, agent } = await runAgent(stageDeps(deps), {
+      out: resolve(root, cmd.out),
+      id: cmd.id ?? runIdOf(deps.now()),
+      ...(cmd.steps ? { steps: cmd.steps } : {}),
+    });
+    deps.err(
+      `agent: ${agent.result}; steps ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}; ${agent.summary.attempts} attempts (${agent.summary.failures} failed, ${agent.summary.timeouts} timed out)`,
+    );
     for (const r of agent.reasons) deps.err(`agent: FAIL: ${r}`);
     deps.out(file);
     return agent.result === 'PASS' ? 0 : 1;

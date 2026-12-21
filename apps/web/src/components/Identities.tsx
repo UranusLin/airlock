@@ -20,15 +20,15 @@ export function Identities({ ids, known }: { ids: IdentitiesView; known: Readonl
         Two identities, each on its own tunnel to a Nym exit no other tunnel holds, each asking {ids.echo ? <code>{ids.echo}</code> : 'an echo service'}
         {ids.rpc ? (
           <>
-            {' '}and <code>{ids.rpc}</code>
+            {' '}
+            and <code>{ids.rpc}</code>
           </>
         ) : null}{' '}
         {ids.tries ?? ''} times, every attempt a fresh connection; the default tunnel asked the echo service for comparison.
       </p>
       <p className="aside">
-        An identity is a label the program in the box chooses, not access control: identities separate the flows of a cooperating
-        agent onto different tunnels; they do not isolate mutually distrusting programs in one box. A request from an identity's
-        box that names no identity is refused by exit.
+        An identity is a label the program in the box chooses, not access control: identities separate the flows of a cooperating agent onto different tunnels;
+        they do not isolate mutually distrusting programs in one box. A request from an identity's box that names no identity is refused by exit.
       </p>
       <table className="stack-table">
         <caption>Each tunnel and what was seen through it, in this run</caption>
@@ -46,7 +46,12 @@ export function Identities({ ids, known }: { ids: IdentitiesView; known: Readonl
         <tbody>
           {ids.tunnels.map((t) => {
             const r = ids.runs.find((x) => x.label === t.label);
-            const setup = t.totalMs !== null ? `${secs(t.totalMs)} (build ${secs(t.buildMs)}, probe ${secs(t.probeMs) ?? '0.0 s'})` : t.ready ? 'ready before the check' : `not ready: ${t.waitError ?? 'unknown'}`;
+            const setup =
+              t.totalMs !== null
+                ? `${secs(t.totalMs)} (build ${secs(t.buildMs)}, probe ${secs(t.probeMs) ?? '0.0 s'})`
+                : t.ready
+                  ? 'ready before the check'
+                  : `not ready: ${t.waitError ?? 'unknown'}`;
             const builds = t.builds !== null ? `; ${t.builds} build${t.builds === 1 ? '' : 's'}, ${t.buildFailures ?? 0} failed` : '';
             return (
               <tr key={t.label}>
@@ -85,8 +90,8 @@ export function Identities({ ids, known }: { ids: IdentitiesView; known: Readonl
           : ids.differ
             ? `Separate tunnels, and in this run the echo saw ${la} and ${lb} at different addresses${ids.notInDirectory.length ? '' : ", each in the Nym API's node directory"}.`
             : 'Separate tunnels, but in this run the echo saw the same address for both identities.'}{' '}
-        The flow-line column restates exit's own record of which tunnel it used; the independent evidence is the addresses and the
-        exit gateways{ids.gatewaysDiffer === null ? '' : ids.gatewaysDiffer ? ', which differ' : ', which do not all differ'}.
+        The flow-line column restates exit's own record of which tunnel it used; the independent evidence is the addresses and the exit gateways
+        {ids.gatewaysDiffer === null ? '' : ids.gatewaysDiffer ? ', which differ' : ', which do not all differ'}.
       </p>
       {ids.runs.some((r) => r.nolabel !== null) ? (
         <p>

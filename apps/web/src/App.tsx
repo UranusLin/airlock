@@ -62,8 +62,8 @@ export function App({ data }: { data: RunData }) {
         <h1>Airlock</h1>
         <p className="deck">An agent runtime for BNB Chain whose only way to the network is the Nym mixnet.</p>
         <p className="problem">
-          Every time your agent reads the chain, its RPC provider sees the network address the request came from. Through Airlock
-          it sees a Nym exit's address, not yours; it still sees what is asked.
+          Every time your agent reads the chain, its RPC provider sees the network address the request came from. Through Airlock it sees a Nym exit's address,
+          not yours; it still sees what is asked.
         </p>
         <p className="counts-cap" id="counts-cap">
           Escape attempts that left outside the mixnet, by packet capture, out of those attempted:
@@ -124,13 +124,13 @@ export function App({ data }: { data: RunData }) {
         ) : null}
         <div className="intro">
           <p>
-            The agent and every tool it starts (the unmodified BNB Chain MCP server, a child <code>curl</code>, a Python or Go
-            program that ignores proxy settings) run in a container with no route out. The only exit is a second container that
-            carries TCP through one Nym mixnet tunnel, answers DNS inside that tunnel, refuses everything else and logs every flow.
+            The agent and every tool it starts (the unmodified BNB Chain MCP server, a child <code>curl</code>, a Python or Go program that ignores proxy
+            settings) run in a container with no route out. The only exit is a second container that carries TCP through one Nym mixnet tunnel, answers DNS
+            inside that tunnel, refuses everything else and logs every flow.
           </p>
           <p>
-            This page shows one recorded run, read from the run's files when the page was built. Apart from the live check near
-            the end, it is a viewer: the privacy belongs to the box, not to your browser.
+            This page shows one recorded run, read from the run's files when the page was built. Apart from the live check near the end, it is a viewer: the
+            privacy belongs to the box, not to your browser.
           </p>
         </div>
       </header>
@@ -138,14 +138,13 @@ export function App({ data }: { data: RunData }) {
       <main>
         <Section id="escape" n="1" title={esc ? `${esc.rows.length} ways out, ${esc.modes.length} containers` : 'Ways out'}>
           <p className="lede">
-            The same attempts to reach the internet ran in {esc ? esc.modes.length : 'four'} containers, counted at the top of the
-            page. A packet capture decided each one: an attempt escaped if a packet left towards its target outside the mixnet.
-            Counts are out of the attempts with evidence that they were made.
+            The same attempts to reach the internet ran in {esc ? esc.modes.length : 'four'} containers, counted at the top of the page. A packet capture
+            decided each one: an attempt escaped if a packet left towards its target outside the mixnet. Counts are out of the attempts with evidence that they
+            were made.
           </p>
           {s?.['guard-strict'] && s['guard-doc'] ? (
             <p className="aside">
-              The strict guard is the comparison least favourable to Airlock. Nym's documented check stops less: it detects and does
-              not stop.
+              The strict guard is the comparison least favourable to Airlock. Nym's documented check stops less: it detects and does not stop.
             </p>
           ) : null}
           <PartResult data={data} n={3} known={known} />
@@ -155,16 +154,16 @@ export function App({ data }: { data: RunData }) {
 
         <Section id="timeline" n="2" title="When the tunnel dies silently">
           <p className="lede">
-            exit's outer interface was blackholed from outside while a program in the box kept connecting. The watchdog has to
-            notice on its own. Each strip is one sample, on the same time scale.
+            exit's outer interface was blackholed from outside while a program in the box kept connecting. The watchdog has to notice on its own. Each strip is
+            one sample, on the same time scale.
           </p>
           <Timeline timeline={data.timeline} />
         </Section>
 
         <Section id="flows" n="3" title="Every flow, and how it travelled">
           <p className="lede">
-            A box flow is either carried through the mixnet or refused by exit, in which case it never left. The clearnet rows are
-            the tunnel's own traffic, taken from a capture of exit's outer interface.
+            A box flow is either carried through the mixnet or refused by exit, in which case it never left. The clearnet rows are the tunnel's own traffic,
+            taken from a capture of exit's outer interface.
           </p>
           <Flows flows={data.flows} known={known} />
           <h3 className="sub">Who the echo service saw</h3>
@@ -179,8 +178,8 @@ export function App({ data }: { data: RunData }) {
 
         <Section id="agent" n="5" title="The agent on BNB testnets">
           <p className="lede">
-            A deterministic agent ran inside the box: reads through the unmodified BNB Chain MCP server, a WebSocket subscription
-            on opBNB testnet, and the steps that need a key.
+            A deterministic agent ran inside the box: reads through the unmodified BNB Chain MCP server, a WebSocket subscription on opBNB testnet, and the
+            steps that need a key.
           </p>
           <Agent agent={data.agent} known={known} />
         </Section>
@@ -197,8 +196,8 @@ export function App({ data }: { data: RunData }) {
 
         <Section id="reproduce" n={data.identities ? '8' : '7'} title="Run it yourself">
           <p className="lede">
-            Docker, Node 22 or later and pnpm. No keys, no funds, no accounts. Every file this page reads is written again into a
-            new <code>runs/&lt;id&gt;/</code>, and <code>runs/latest</code> then points at it.
+            Docker, Node 22 or later and pnpm. No keys, no funds, no accounts. Every file this page reads is written again into a new{' '}
+            <code>runs/&lt;id&gt;/</code>, and <code>runs/latest</code> then points at it.
           </p>
           <pre className="command">
             <code>{REPRODUCE}</code>
@@ -207,8 +206,7 @@ export function App({ data }: { data: RunData }) {
             <table className="stack-table stages">
               <caption>
                 How this run was made: {utc(data.reproduce.started, true)} to {utc(data.reproduce.finished)}
-                {minutes(data.reproduce.started, data.reproduce.finished)},{' '}
-                {data.reproduce.key ? 'with a key' : 'no key'}
+                {minutes(data.reproduce.started, data.reproduce.finished)}, {data.reproduce.key ? 'with a key' : 'no key'}
               </caption>
               <thead>
                 <tr>
@@ -250,9 +248,8 @@ export function App({ data }: { data: RunData }) {
             <Missing file="routing-report.json" />
           )}
           <p className="aside">
-            The direct address of the machine that made the run never appears in the run files or on this page. Where the files
-            have it, they hold the documentation address <code>203.0.113.7</code> instead, shown here as the direct address
-            (placeholder).
+            The direct address of the machine that made the run never appears in the run files or on this page. Where the files have it, they hold the
+            documentation address <code>203.0.113.7</code> instead, shown here as the direct address (placeholder).
           </p>
           {rawFiles.length ? (
             <>
@@ -271,10 +268,7 @@ export function App({ data }: { data: RunData }) {
         </Section>
       </main>
       <footer className="colophon">
-        <p>
-          Airlock, an entry for the Nym track of the BNB Privacy Hackathon. Testnets only. Apache-2.0. Built with AI coding
-          assistants.
-        </p>
+        <p>Airlock, an entry for the Nym track of the BNB Privacy Hackathon. Testnets only. Apache-2.0. Built with AI coding assistants.</p>
         <p>
           Page built from <code>runs/{data.runId}/</code>. No analytics, no third-party scripts or fonts.
         </p>

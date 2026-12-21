@@ -73,7 +73,9 @@ export function attempt(t: Target, n: number, timeoutS: number): TryOut {
 function main(): void {
   const spec = JSON.parse(process.argv[2] ?? '{}') as Spec;
   const route = spawnSync('ip', ['-4', 'route'], { encoding: 'utf8' });
-  console.log(`ROUTE ${JSON.stringify({ routes: (route.stdout ?? '').trim().split('\n').filter(Boolean), identity: process.env['AIRLOCK_IDENTITY'] ?? null })}`);
+  console.log(
+    `ROUTE ${JSON.stringify({ routes: (route.stdout ?? '').trim().split('\n').filter(Boolean), identity: process.env['AIRLOCK_IDENTITY'] ?? null })}`,
+  );
   if (process.env['AIRLOCK_IDENTITY']) {
     // A program that ignores the proxy settings: no route, so it fails at once.
     const t0 = Date.now();
@@ -83,9 +85,14 @@ function main(): void {
     // box address in identity-required mode, so it must answer 407.
     const exitAddr = process.env['AIRLOCK_EXIT_ADDR'] ?? '10.77.0.2';
     const t1 = Date.now();
-    const n = spawnSync('curl', ['-sS', '-m', '10', '-o', '/dev/null', '-w', '%{http_connect}', '-x', `http://${exitAddr}:15002`, 'https://api.ipify.org'], { encoding: 'utf8', timeout: 15_000 });
+    const n = spawnSync('curl', ['-sS', '-m', '10', '-o', '/dev/null', '-w', '%{http_connect}', '-x', `http://${exitAddr}:15002`, 'https://api.ipify.org'], {
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
     const hc = Number((n.stdout ?? '').trim()) || null;
-    console.log(`NOLABEL ${JSON.stringify({ target: 'https://api.ipify.org', curl: n.status ?? 1, http_connect: hc, ms: Date.now() - t1, error: (n.stderr ?? '').trim().slice(0, 160) })}`);
+    console.log(
+      `NOLABEL ${JSON.stringify({ target: 'https://api.ipify.org', curl: n.status ?? 1, http_connect: hc, ms: Date.now() - t1, error: (n.stderr ?? '').trim().slice(0, 160) })}`,
+    );
   }
   for (const t of spec.targets) {
     for (let n = 1; n <= spec.tries; n++) {

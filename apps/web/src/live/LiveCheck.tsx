@@ -58,11 +58,10 @@ export function LiveCheck() {
   return (
     <div className="live" data-state={state.kind} data-testid="live">
       <p>
-        This part runs in your browser, not in the box. Press the button and your browser loads Nym's mix-fetch client, builds
-        its own tunnel through the mixnet and asks <code>{ECHO_ORIGIN}</code> for the address it sees, once through the tunnel
-        and once directly. The two answers are shown here and nowhere else: this page has no server of its own, keeps no
-        analytics and sends nothing to us. Your browser contacts <code>{NYM_API}</code>, Nym gateways and the echo service. It
-        can take 30 s or more and can fail when the mixnet drops packets; it gives up after {LIVE_TIMEOUT_MS / 1000} s.
+        This part runs in your browser, not in the box. Press the button and your browser loads Nym's mix-fetch client, builds its own tunnel through the mixnet
+        and asks <code>{ECHO_ORIGIN}</code> for the address it sees, once through the tunnel and once directly. The two answers are shown here and nowhere else:
+        this page has no server of its own, keeps no analytics and sends nothing to us. Your browser contacts <code>{NYM_API}</code>, Nym gateways and the echo
+        service. It can take 30 s or more and can fail when the mixnet drops packets; it gives up after {LIVE_TIMEOUT_MS / 1000} s.
       </p>
       <div className="live-controls">
         <button type="button" className="live-button" onClick={start} disabled={busy || reloadOnly} data-testid="live-start">
@@ -91,7 +90,12 @@ export function LiveCheck() {
 function LiveAnswer({ r }: { r: LiveResult }) {
   const differ = r.mixnet !== null && r.direct !== null ? r.mixnet !== r.direct : null;
   return (
-    <div className="live-result" data-testid="live-result" data-differ={differ === null ? 'unknown' : String(differ)} data-mixnet-ok={String(r.mixnet !== null)}>
+    <div
+      className="live-result"
+      data-testid="live-result"
+      data-differ={differ === null ? 'unknown' : String(differ)}
+      data-mixnet-ok={String(r.mixnet !== null)}
+    >
       <table className="stack-table">
         <caption className="visually-hidden">Addresses the echo service saw from your browser</caption>
         <tbody>
@@ -100,7 +104,13 @@ function LiveAnswer({ r }: { r: LiveResult }) {
               Through the mixnet
             </th>
             <td data-label="Address">
-              {r.mixnet ? <code>{r.mixnet}</code> : <>no answer: <code>{r.mixnetError}</code></>}
+              {r.mixnet ? (
+                <code>{r.mixnet}</code>
+              ) : (
+                <>
+                  no answer: <code>{r.mixnetError}</code>
+                </>
+              )}
               {r.mixnet ? <span className="dim"> a Nym exit; tunnel ready after {(r.setupMs / 1000).toFixed(1)} s</span> : null}
             </td>
           </tr>
@@ -109,7 +119,13 @@ function LiveAnswer({ r }: { r: LiveResult }) {
               Directly
             </th>
             <td data-label="Address">
-              {r.direct ? <code>{r.direct}</code> : <>no answer: <code>{r.directError}</code></>}
+              {r.direct ? (
+                <code>{r.direct}</code>
+              ) : (
+                <>
+                  no answer: <code>{r.directError}</code>
+                </>
+              )}
               {r.direct ? <span className="dim"> your own address, as the service sees it</span> : null}
             </td>
           </tr>

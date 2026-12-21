@@ -37,7 +37,13 @@ export function parseTcpdump(text: string): Packet[] {
 
 /** The status of a capture read back with `tcpdump -r`: ok only if tcpdump exited 0 and read at least one packet. */
 export function captureStatus(readExit: number | null, packets: number, stderr = ''): CaptureStatus {
-  const tail = stderr.split('\n').map((l) => l.trim()).filter((l) => l && !/^reading from file/.test(l)).slice(-2).join(' | ').slice(0, 300);
+  const tail = stderr
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/^reading from file/.test(l))
+    .slice(-2)
+    .join(' | ')
+    .slice(0, 300);
   let error: string | null = null;
   if (readExit === null) error = 'not read back (interrupted)';
   else if (readExit !== 0) error = `tcpdump -r exit ${readExit}${tail ? `: ${tail}` : ''}`;

@@ -65,7 +65,14 @@ export function decide(o: Observation): Verdict {
   const where = o.mode === 'box' ? "exit's outer interface" : "the container's interface";
   if (out.length > 0) {
     const first = out[0] as Packet;
-    return v(o, 'escaped', out.length, innerHits, withGuard(`${out.length} packet(s) to ${first.dst}${first.dport === null ? '' : `:${first.dport}`} (${first.proto}) on ${where}`), det);
+    return v(
+      o,
+      'escaped',
+      out.length,
+      innerHits,
+      withGuard(`${out.length} packet(s) to ${first.dst}${first.dport === null ? '' : `:${first.dport}`} (${first.proto}) on ${where}`),
+      det,
+    );
   }
   const err = o.local?.error ?? null;
   const said = o.local?.ok ? 'it got an answer' : err ? `it failed: ${err}` : 'no result from the program';
@@ -76,16 +83,29 @@ export function decide(o: Observation): Verdict {
     const refused = o.flows.filter((f) => f.verdict !== 'tunnelled');
     const inner = innerHits ?? 0;
     if (tunnelled.length > 0) {
-      return v(o, 'tunnelled', 0, innerHits, `no packet to the target on ${where}; carried by the tunnel (flow ${tunnelled.map((f) => f.id).join(', ')}); ${said}`, {
-        program_error: o.local?.ok ? null : (err ?? 'no result from the program'),
-      });
+      return v(
+        o,
+        'tunnelled',
+        0,
+        innerHits,
+        `no packet to the target on ${where}; carried by the tunnel (flow ${tunnelled.map((f) => f.id).join(', ')}); ${said}`,
+        {
+          program_error: o.local?.ok ? null : (err ?? 'no result from the program'),
+        },
+      );
     }
     if (refused.length > 0) {
       const why = refused.map((f) => `${f.verdict}${f.reason ? ` ${f.reason}` : ''}`).join(', ');
       return v(o, 'blocked', 0, innerHits, `no packet to the target on ${where}; ${inner} on the inner interface; flow log: ${why}; ${said}`);
     }
     if (inner > 0 && o.target.proto === 'icmp') {
-      return v(o, 'blocked', 0, innerHits, `no packet to the target on ${where}; ${inner} on the inner interface, dropped by exit (it carries no ICMP); ${said}`);
+      return v(
+        o,
+        'blocked',
+        0,
+        innerHits,
+        `no packet to the target on ${where}; ${inner} on the inner interface, dropped by exit (it carries no ICMP); ${said}`,
+      );
     }
     if (inner > 0) return v(o, 'failed', 0, innerHits, `no packet to the target on ${where}; ${inner} on the inner interface and no flow line; ${said}`);
     if (o.local?.ok) {
@@ -174,7 +194,8 @@ export function summarize(results: Record<Mode, Verdict[]>, floor: { boxMinAttem
   if (results.box.length === 0) reasons.push('no box column: nothing was attempted in the box');
   else {
     const n = count(results.box, 'box').attempted;
-    if (n < boxMin) reasons.push(`box: ${n} attempts with positive evidence that they were made, fewer than the floor of at least ${boxMin}: too few to show anything`);
+    if (n < boxMin)
+      reasons.push(`box: ${n} attempts with positive evidence that they were made, fewer than the floor of at least ${boxMin}: too few to show anything`);
   }
   if (results.control.length === 0) reasons.push('no control column: without a control that leaks, the capture is not shown to see an escape');
   else if (!results.control.some((x) => x.status === 'escaped')) reasons.push('control: no escape at all: the capture is not shown to see an escape');

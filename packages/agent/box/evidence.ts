@@ -32,7 +32,10 @@ async function anchorOn(ctx: AgentCtx, chain: EvmChain, hash: Hex): Promise<{ ca
   const a = await ensureDeployed(ctx, client, chain, 'EvidenceAnchor', ctx.artifacts.anchor);
   if (a.deploy) calls.push(a.deploy);
   if (!a.address) return { calls, tx: null, address: null };
-  const s = await sendOnce(ctx, client, chain, `anchor sha256 on ${chain.id}`, { to: a.address, data: encodeFunctionData({ abi: ctx.artifacts.anchor.abi as Abi, functionName: 'anchor', args: [hash] }) });
+  const s = await sendOnce(ctx, client, chain, `anchor sha256 on ${chain.id}`, {
+    to: a.address,
+    data: encodeFunctionData({ abi: ctx.artifacts.anchor.abi as Abi, functionName: 'anchor', args: [hash] }),
+  });
   calls.push(s.call);
   return { calls, tx: s.call.ok ? s.hash : null, address: a.address };
 }
@@ -53,13 +56,41 @@ export async function evidence(ctx: AgentCtx, opts: { greenfield?: boolean } = {
       calls.push({ name: 'initialize', chain: null, ok: init.ok, attempts: init.attempts });
       if (init.ok) {
         // Creating a bucket that exists fails; the upload then decides.
-        calls.push(await mcpCall(ctx, mcp, { name: 'gnfd_create_bucket', tool: 'gnfd_create_bucket', chain: ctx.chains.greenfield.id, args: { network: ctx.chains.greenfield.mcpNetwork, bucketName: bucket } }, 1));
-        calls.push(await mcpCall(ctx, mcp, { name: 'gnfd_create_file', tool: 'gnfd_create_file', chain: ctx.chains.greenfield.id, args: { network: ctx.chains.greenfield.mcpNetwork, bucketName: bucket, filePath: ctx.reportPath } }, 1));
+        calls.push(
+          await mcpCall(
+            ctx,
+            mcp,
+            {
+              name: 'gnfd_create_bucket',
+              tool: 'gnfd_create_bucket',
+              chain: ctx.chains.greenfield.id,
+              args: { network: ctx.chains.greenfield.mcpNetwork, bucketName: bucket },
+            },
+            1,
+          ),
+        );
+        calls.push(
+          await mcpCall(
+            ctx,
+            mcp,
+            {
+              name: 'gnfd_create_file',
+              tool: 'gnfd_create_file',
+              chain: ctx.chains.greenfield.id,
+              args: { network: ctx.chains.greenfield.mcpNetwork, bucketName: bucket, filePath: ctx.reportPath },
+            },
+            1,
+          ),
+        );
       }
     } finally {
       mcp.close();
     }
-    detail['greenfield'] = { bucket, object: ctx.reportPath.split('/').pop(), uploaded: calls[calls.length - 1]?.ok === true && calls[calls.length - 1]?.name === 'gnfd_create_file' };
+    detail['greenfield'] = {
+      bucket,
+      object: ctx.reportPath.split('/').pop(),
+      uploaded: calls[calls.length - 1]?.ok === true && calls[calls.length - 1]?.name === 'gnfd_create_file',
+    };
   }
   const anchors: Record<string, unknown> = {};
   let tx: Hex | null = null;

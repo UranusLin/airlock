@@ -60,9 +60,7 @@ interface Conn {
 const connections: Conn[] = [];
 const blocked: string[] = [];
 let phase: 'setup' | 'app' = isMainThread ? 'setup' : 'app';
-let tunnelHosts = new Set<string>(
-  isMainThread ? [] : (JSON.parse(process.env['AIRLOCK_GUARD_TUNNEL_HOSTS'] ?? '[]') as string[]),
-);
+let tunnelHosts = new Set<string>(isMainThread ? [] : (JSON.parse(process.env['AIRLOCK_GUARD_TUNNEL_HOSTS'] ?? '[]') as string[]));
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
 
 const isTunnelHost = (host: string): boolean => tunnelHosts.has(host) || LOCAL.has(host);

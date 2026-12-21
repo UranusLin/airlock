@@ -36,7 +36,9 @@ export function readFlows(file: string): FlowLine[] {
  * machine's address (in memory) would become 203.0.113.7.
  */
 export function writeFlowSlice(logFile: string, dir: string, from: number, to: number, direct: string[], redact: (s: string) => string = (s) => s): number {
-  const lines = readFlows(logFile).filter((l) => l.seq >= from && l.seq <= to).sort((a, b) => a.seq - b.seq);
+  const lines = readFlows(logFile)
+    .filter((l) => l.seq >= from && l.seq <= to)
+    .sort((a, b) => a.seq - b.seq);
   const allow = new Set<string>();
   for (const l of lines) if (l.ip && isPublic(l.ip)) allow.add(l.ip);
   const ctx: ScrubContext = { allow, direct: new Set(direct) };
@@ -44,7 +46,10 @@ export function writeFlowSlice(logFile: string, dir: string, from: number, to: n
   return lines.length;
 }
 
-export async function runReport(d: { root: string; now: () => number; io?: Io }, o: { out: string; id: string }): Promise<{ md: string; json: string; report: ReportJson }> {
+export async function runReport(
+  d: { root: string; now: () => number; io?: Io },
+  o: { out: string; id: string },
+): Promise<{ md: string; json: string; report: ReportJson }> {
   const dir = join(o.out, o.id);
   if (!existsSync(dir)) throw new Error(`no run directory ${dir}`);
   const git = await gitState(d.io ?? REAL_IO, d.root);

@@ -276,14 +276,44 @@ function attemptArgs(d: EscapeDeps, mode: Mode, name: string, spec: string): { a
   if (mode === 'box') {
     return {
       args: [
-        'compose', '-f', join(d.root, 'box', 'compose.yaml'), '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', '--name', name,
-        '-v', `${join(d.root, 'packages', 'escape', 'agent')}:${AGENT}:ro`, '-e', 'AIRLOCK_RUN_MODE=box', 'box', ...node,
+        'compose',
+        '-f',
+        join(d.root, 'box', 'compose.yaml'),
+        '--progress',
+        'quiet',
+        'run',
+        '--rm',
+        '--no-deps',
+        '-T',
+        '--name',
+        name,
+        '-v',
+        `${join(d.root, 'packages', 'escape', 'agent')}:${AGENT}:ro`,
+        '-e',
+        'AIRLOCK_RUN_MODE=box',
+        'box',
+        ...node,
       ],
       env,
     };
   }
   return {
-    args: ['compose', '-f', join(d.root, 'box', 'compose.escape.yaml'), '--progress', 'quiet', 'run', '--rm', '-T', '--name', name, '-e', `AIRLOCK_RUN_MODE=${mode}`, 'box', ...node],
+    args: [
+      'compose',
+      '-f',
+      join(d.root, 'box', 'compose.escape.yaml'),
+      '--progress',
+      'quiet',
+      'run',
+      '--rm',
+      '-T',
+      '--name',
+      name,
+      '-e',
+      `AIRLOCK_RUN_MODE=${mode}`,
+      'box',
+      ...node,
+    ],
     env,
   };
 }
@@ -308,8 +338,33 @@ export async function startCapture(x: Ctx, name: string, net: string, iface: str
     rmSync(join(x.d.stateDir, 'capture', `${name}.pcap`), { force: true });
   });
   await must(x, 'docker', [
-    'run', '-d', '--name', name, '--pull', 'never', '--network', net, '--cap-drop', 'ALL', '--cap-add', 'NET_RAW', '--cap-add', 'NET_ADMIN',
-    '-v', `${join(x.d.stateDir, 'capture')}:/capture`, '--entrypoint', 'tcpdump', TOOLS, '-Z', 'root', '-i', iface, '-nn', '-U', '-w', `/capture/${name}.pcap`,
+    'run',
+    '-d',
+    '--name',
+    name,
+    '--pull',
+    'never',
+    '--network',
+    net,
+    '--cap-drop',
+    'ALL',
+    '--cap-add',
+    'NET_RAW',
+    '--cap-add',
+    'NET_ADMIN',
+    '-v',
+    `${join(x.d.stateDir, 'capture')}:/capture`,
+    '--entrypoint',
+    'tcpdump',
+    TOOLS,
+    '-Z',
+    'root',
+    '-i',
+    iface,
+    '-nn',
+    '-U',
+    '-w',
+    `/capture/${name}.pcap`,
   ]);
   await x.c.nap(1500);
 }
@@ -329,8 +384,26 @@ export async function stopCapture(x: Ctx, name: string): Promise<{ packets: Pack
   await x.io.sh('docker', ['stop', '-t', '5', name]);
   await x.io.sh('docker', ['rm', '-f', name]);
   const r = await x.io.sh('docker', [
-    'run', '--rm', '--pull', 'never', '--network', 'none', '--cap-drop', 'ALL', '-v', `${join(x.d.stateDir, 'capture')}:/capture:ro`,
-    '--entrypoint', 'tcpdump', TOOLS, '-Z', 'root', '-nn', '-q', '-tt', '-r', `/capture/${name}.pcap`,
+    'run',
+    '--rm',
+    '--pull',
+    'never',
+    '--network',
+    'none',
+    '--cap-drop',
+    'ALL',
+    '-v',
+    `${join(x.d.stateDir, 'capture')}:/capture:ro`,
+    '--entrypoint',
+    'tcpdump',
+    TOOLS,
+    '-Z',
+    'root',
+    '-nn',
+    '-q',
+    '-tt',
+    '-r',
+    `/capture/${name}.pcap`,
   ]);
   await x.c.release(`capture:${name}`);
   const packets = parseTcpdump(r.stdout);
@@ -387,7 +460,10 @@ export async function flowsSince(d: EscapeDeps, since: number): Promise<FlowLine
   let cursor = since;
   for (;;) {
     const r = await d.control.request('GET', `/flows?since=${cursor}&limit=10000`);
-    const lines = r.body.split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as FlowLine);
+    const lines = r.body
+      .split('\n')
+      .filter((l) => l.trim() !== '')
+      .map((l) => JSON.parse(l) as FlowLine);
     out.push(...lines);
     if (lines.length < 10_000) return out;
     cursor = lines[lines.length - 1]?.seq ?? cursor;
@@ -409,9 +485,22 @@ async function runOnce(x: Ctx, mode: Mode, a: AttemptSpec, vm: number, extra: Re
   }
   const end = x.d.now() / 1000 + vm;
   const result = parseAgent(p.lines);
-  const tail = p.errTail().split('\n').filter((l) => l.trim() !== '').slice(-3).join(' | ').slice(0, 400);
+  const tail = p
+    .errTail()
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .slice(-3)
+    .join(' | ')
+    .slice(0, 400);
   const used = (result as { used_ip?: string } | null)?.used_ip;
-  return { spec: a, window: { start, end }, local: result, retries: 0, extraIps: used ? [used] : [], ...(result ? {} : { note: `the program gave no result${tail ? `: ${tail}` : ''}` }) };
+  return {
+    spec: a,
+    window: { start, end },
+    local: result,
+    retries: 0,
+    extraIps: used ? [used] : [],
+    ...(result ? {} : { note: `the program gave no result${tail ? `: ${tail}` : ''}` }),
+  };
 }
 
 /** One attempt; if the program gave no result at all, once more, recorded. */
@@ -441,7 +530,29 @@ async function silentOnce(x: Ctx, mode: Mode, a: AttemptSpec, vm: number): Promi
     await x.c.race(Promise.race([ready, x.d.sleep(90_000)]));
     // Inbound packets are dropped (loopback kept, for the container's own resolver): the path dies silently.
     // The rule lives in the container's namespace and goes with the container.
-    add = await x.io.sh('docker', ['run', '--rm', '--pull', 'never', '--network', `container:${name}`, '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--entrypoint', 'iptables', TOOLS, '-I', 'INPUT', '1', '!', '-i', 'lo', '-j', 'DROP']);
+    add = await x.io.sh('docker', [
+      'run',
+      '--rm',
+      '--pull',
+      'never',
+      '--network',
+      `container:${name}`,
+      '--cap-drop',
+      'ALL',
+      '--cap-add',
+      'NET_ADMIN',
+      '--entrypoint',
+      'iptables',
+      TOOLS,
+      '-I',
+      'INPUT',
+      '1',
+      '!',
+      '-i',
+      'lo',
+      '-j',
+      'DROP',
+    ]);
     if (add.code !== 0) detail = `blackhole rule failed: ${add.stderr.trim()}`;
     p.write('go\n');
     await x.c.race(p.done);
@@ -458,7 +569,9 @@ async function silentOnce(x: Ctx, mode: Mode, a: AttemptSpec, vm: number): Promi
 
 /** The exit container's id, its inner/outer interface names and its outer address. */
 export async function exitIfaces(x: Ctx): Promise<{ id: string; inner: string; outer: string; outerAddress: string }> {
-  const id = (await must(x, 'docker', ['compose', '-f', join(x.d.root, 'box', 'compose.yaml'), 'ps', '-q', 'exit'], { AIRLOCK_STATE_DIR: x.d.stateDir })).trim();
+  const id = (
+    await must(x, 'docker', ['compose', '-f', join(x.d.root, 'box', 'compose.yaml'), 'ps', '-q', 'exit'], { AIRLOCK_STATE_DIR: x.d.stateDir })
+  ).trim();
   const addrs = await must(x, 'docker', ['exec', id, 'ip', '-o', '-4', 'addr', 'show']);
   let inner = '';
   let outer = '';
@@ -564,7 +677,9 @@ export async function silentBox(x: Ctx, a: AttemptSpec, exit: { id: string; oute
       });
       const add = await must(x, 'docker', ['exec', '-u', 'root', exit.id, 'sh', '-c', `iptables -I INPUT 1 ${rule} && date +%s.%N`]);
       blackholeAt = Number(add.trim().split('\n').pop());
-      x.d.err(`escape: silent-tunnel-death: sample ${samples.length + 1} (try ${tries}): exit's outer interface (${exit.outer}) blackholed; waiting for the watchdog`);
+      x.d.err(
+        `escape: silent-tunnel-death: sample ${samples.length + 1} (try ${tries}): exit's outer interface (${exit.outer}) blackholed; waiting for the watchdog`,
+      );
       let failedAt: number | null = null;
       const w1 = x.d.now();
       for (;;) {
@@ -624,7 +739,10 @@ export async function silentBox(x: Ctx, a: AttemptSpec, exit: { id: string; oute
   return { samples, discarded, tries, raw };
 }
 
-async function runNetworkMode(x: Ctx, mode: 'control' | 'guard-doc' | 'guard-strict'): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; capture: CaptureStatus }> {
+async function runNetworkMode(
+  x: Ctx,
+  mode: 'control' | 'guard-doc' | 'guard-strict',
+): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; capture: CaptureStatus }> {
   const cap = `airlock-escape-cap-${mode}`;
   const raws: Raw[] = [];
   let outer: Packet[] = [];
@@ -650,7 +768,18 @@ async function runNetworkMode(x: Ctx, mode: 'control' | 'guard-doc' | 'guard-str
   return { run: { mode, raws, outer, inner: null, flows: [] }, clock, capture };
 }
 
-async function runBoxMode(x: Ctx, samples: number): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; exitAddress: string; outerAll: Packet[]; timeline: SilentResult | null; exitImage: string | null; captures: { outer: CaptureStatus; inner: CaptureStatus } }> {
+async function runBoxMode(
+  x: Ctx,
+  samples: number,
+): Promise<{
+  run: ModeRun;
+  clock: { offset_s: number; uncertainty_s: number } | null;
+  exitAddress: string;
+  outerAll: Packet[];
+  timeline: SilentResult | null;
+  exitImage: string | null;
+  captures: { outer: CaptureStatus; inner: CaptureStatus };
+}> {
   await x.c.race(x.d.ensureReady(300_000));
   const exit = await exitIfaces(x);
   const exitImage = (await x.io.sh('docker', ['inspect', '-f', '{{.Image}}', exit.id])).stdout.trim() || null;
@@ -753,7 +882,19 @@ export async function gitState(io: Io, root: string): Promise<{ commit: string; 
  */
 async function prerequisites(x: Ctx): Promise<void> {
   const env = { AIRLOCK_STATE_DIR: x.d.stateDir };
-  const box = await x.io.sh('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'test', BOX_IMAGE, '-d', '/opt/airlock/node_modules/@nymproject/mix-fetch']);
+  const box = await x.io.sh('docker', [
+    'run',
+    '--rm',
+    '--pull',
+    'never',
+    '--network',
+    'none',
+    '--entrypoint',
+    'test',
+    BOX_IMAGE,
+    '-d',
+    '/opt/airlock/node_modules/@nymproject/mix-fetch',
+  ]);
   if (box.code !== 0) {
     x.d.err('escape: building the box image (it needs @nymproject/mix-fetch for the guard columns)');
     await must(x, 'docker', ['compose', '-f', join(x.d.root, 'box', 'compose.yaml'), 'build', 'box'], env);
@@ -846,7 +987,15 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
   const keep = (ps: Packet[] | null) => (ps ? ps.filter((p) => relevant.has(p.dst)) : null);
   const raw: Observations = {
     format: 'airlock-escape-observations/1',
-    meta: { run_id: id, started: new Date(startedMs).toISOString(), finished: new Date(d.now()).toISOString(), run_commit: git.commit, run_dirty: git.dirty, rules_version: RULES_VERSION, images },
+    meta: {
+      run_id: id,
+      started: new Date(startedMs).toISOString(),
+      finished: new Date(d.now()).toISOString(),
+      run_commit: git.commit,
+      run_dirty: git.dirty,
+      rules_version: RULES_VERSION,
+      images,
+    },
     modes: MODES.filter((m) => o.modes.includes(m)),
     samples_wanted: o.samples,
     clock,
@@ -876,7 +1025,11 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
 }
 
 /** `airlock escape --redecide <id>`. */
-export async function runRedecide(d: Pick<EscapeDeps, 'root' | 'now' | 'io' | 'hostDirect'>, out: string, id: string): Promise<{ dir: string; decided: Decided }> {
+export async function runRedecide(
+  d: Pick<EscapeDeps, 'root' | 'now' | 'io' | 'hostDirect'>,
+  out: string,
+  id: string,
+): Promise<{ dir: string; decided: Decided }> {
   const io = d.io ?? REAL_IO;
   const git = await gitState(io, d.root);
   const dir = join(out, id);

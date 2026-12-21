@@ -177,9 +177,7 @@ export function finishRow(r: SurveyRow): SurveyRow {
     const st = p.ok ? null : (stageOf(p.error) ?? 'unknown');
     if (st) r.probe_failures_by_stage[st] = (r.probe_failures_by_stage[st] ?? 0) + 1;
   }
-  r.doh_failed_neutral_ok = r.probes.filter(
-    (p) => !p.ok && r.neutral_by_ip.some((n) => n.t_s === p.t_s && n.ok),
-  ).length;
+  r.doh_failed_neutral_ok = r.probes.filter((p) => !p.ok && r.neutral_by_ip.some((n) => n.t_s === p.t_s && n.ok)).length;
   r.probes_failed = r.probes.length - r.probes_ok;
   r.first_failure_s = r.probes.find((p) => !p.ok)?.t_s ?? null;
   r.first_double_failure_s = null;
@@ -265,10 +263,7 @@ async function attempt(d: Deps, build: number, timeoutMs: number, nap: (ms: numb
 
 /** The address an echo service sees from the box, or null. */
 async function exitIp(d: Deps): Promise<string | null> {
-  const r = await d.runner.run(
-    runBox(where(d), ['curl', '-s', '-m', '30', 'https://api.ipify.org'], false),
-    'pipe',
-  );
+  const r = await d.runner.run(runBox(where(d), ['curl', '-s', '-m', '30', 'https://api.ipify.org'], false), 'pipe');
   const ip = r.stdout.trim();
   return r.code === 0 && IPV4.test(ip) ? ip : null;
 }
@@ -280,10 +275,19 @@ async function neutral(d: Deps, t_s: number, ip: string | null = null): Promise<
     runBox(
       where(d),
       [
-        'curl', '-sS', '-m', '15', ...(ip ? ['--resolve', `${host}:443:${ip}`] : []),
-        '-X', 'POST', '-H', 'content-type: application/json',
-        '--data', NEUTRAL_BODY,
-        '-w', '\\n%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_total}',
+        'curl',
+        '-sS',
+        '-m',
+        '15',
+        ...(ip ? ['--resolve', `${host}:443:${ip}`] : []),
+        '-X',
+        'POST',
+        '-H',
+        'content-type: application/json',
+        '--data',
+        NEUTRAL_BODY,
+        '-w',
+        '\\n%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_total}',
         NEUTRAL_URL,
       ],
       false,
@@ -352,7 +356,9 @@ export function markdown(res: SurveyResult): string {
     const ff = !ready ? '-' : (r.first_failure_s ?? 'none');
     const df = !ready ? '-' : (r.first_double_failure_s ?? 'none');
     const stages = ready
-      ? Object.entries(r.probe_failures_by_stage).map(([k, v]) => `${k} ${v}`).join(', ') || '-'
+      ? Object.entries(r.probe_failures_by_stage)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(', ') || '-'
       : `readiness: ${stageOf(r.error?.replace(/^probe_failed: /, '') ?? null) ?? r.error ?? '-'}`;
     lines.push(
       `| ${r.build} | ${short(r.gateway)} | ${r.outcome}${r.replaced ? ' (lost)' : ''} | ${r.setup_ms ?? '-'} | ${r.first_probe_ms ?? '-'} | ${r.exit_ip ?? '-'} | ${probes} | ${neutralOk} | ${neutralIpOk} | ${ff} | ${df} | ${stages} |`,
@@ -427,17 +433,15 @@ export async function survey(d: Deps, o: SurveyOpts): Promise<{ dir: string; res
 
   const wasRunning = await isExitRunning(d);
   if (wasRunning) {
-    d.err('survey: exit is already running (not started by this survey); it is recreated with its watchdog probe off, and recreated with the normal probe interval at the end');
+    d.err(
+      'survey: exit is already running (not started by this survey); it is recreated with its watchdog probe off, and recreated with the normal probe interval at the end',
+    );
   }
   let stopped: string | null = null;
   try {
     // The watchdog's periodic probe is off: the survey probes, and no
     // tunnel is swapped during a watch.
-    await up(
-      d,
-      { build: false, recreate: true, extraEnv: { AIRLOCK_PROBE_INTERVAL_MS: '0' }, ...(o.ipr ? { ipr: o.ipr } : {}) },
-      d.err,
-    );
+    await up(d, { build: false, recreate: true, extraEnv: { AIRLOCK_PROBE_INTERVAL_MS: '0' }, ...(o.ipr ? { ipr: o.ipr } : {}) }, d.err);
     check();
     neutralIp = await d.lookup(new URL(NEUTRAL_URL).hostname);
     d.err(`survey: neutral request by address uses ${neutralIp ?? 'no address (lookup failed)'}`);

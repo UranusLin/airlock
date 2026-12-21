@@ -60,7 +60,12 @@ function valuesOf(v, keys, out = new Set()) {
 
 function stripKeys(v) {
   if (Array.isArray(v)) return v.map(stripKeys);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => !DROP_KEYS.includes(k)).map(([k, x]) => [k, stripKeys(x)]));
+  if (v && typeof v === 'object')
+    return Object.fromEntries(
+      Object.entries(v)
+        .filter(([k]) => !DROP_KEYS.includes(k))
+        .map(([k, x]) => [k, stripKeys(x)]),
+    );
   return v;
 }
 
@@ -87,7 +92,9 @@ function normalizeText(text, m) {
 }
 
 function filesOf(dir) {
-  return readdirSync(dir).filter((f) => statSync(join(dir, f)).isFile()).sort();
+  return readdirSync(dir)
+    .filter((f) => statSync(join(dir, f)).isFile())
+    .sort();
 }
 
 const readJ = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -111,7 +118,9 @@ function firstRedecision(committed, copy, id) {
   const ra = readJ(ap);
   const fd = ra.first_decision;
   if (!fd || fd.recorded_result !== ca.result || fd.result !== ca.result) {
-    console.log(`DIFFERENT: runs/${id}/agent.json: first_decision ${JSON.stringify(fd && { result: fd.result, recorded_result: fd.recorded_result })} does not say the committed result ${ca.result}`);
+    console.log(
+      `DIFFERENT: runs/${id}/agent.json: first_decision ${JSON.stringify(fd && { result: fd.result, recorded_result: fd.recorded_result })} does not say the committed result ${ca.result}`,
+    );
     return;
   }
   delete ra.first_decision;
@@ -138,7 +147,17 @@ function firstRedecision(committed, copy, id) {
   }
   if (has('routing-report.md')) {
     const mp = join(copy, 'routing-report.md');
-    const lines = readFileSync(mp, 'utf8').split('\n').map((l) => (l.startsWith('Limits: ') ? `Limits: ${l.slice(8).split('; ').filter((c) => !clause(c)).join('; ')}` : l));
+    const lines = readFileSync(mp, 'utf8')
+      .split('\n')
+      .map((l) =>
+        l.startsWith('Limits: ')
+          ? `Limits: ${l
+              .slice(8)
+              .split('; ')
+              .filter((c) => !clause(c))
+              .join('; ')}`
+          : l,
+      );
     writeFileSync(mp, lines.join('\n'));
   }
 }
@@ -173,7 +192,9 @@ function check(id, steps) {
       for (const r of f.runs) {
         const derived = report.outerVerdict(r.outer);
         if (derived !== r.outer.result) {
-          console.log(`DIFFERENT: runs/${id}/identities.json: run ${r.label}: outer result ${r.outer.result} recorded, ${derived} re-derived from its destinations and capture status`);
+          console.log(
+            `DIFFERENT: runs/${id}/identities.json: run ${r.label}: outer result ${r.outer.result} recorded, ${derived} re-derived from its destinations and capture status`,
+          );
           rmSync(scratch, { recursive: true, force: true });
           return 1;
         }
@@ -223,14 +244,21 @@ function check(id, steps) {
     const la = na.split('\n');
     const lb = nb.split('\n');
     const at = la.findIndex((l, i) => l !== lb[i]);
-    console.log(`DIFFERENT: runs/${id}/${f}, first at line ${at + 1}:\n  committed: ${(la[at] ?? '').slice(0, 400)}\n  re-made:   ${(lb[at] ?? '').slice(0, 400)}`);
+    console.log(
+      `DIFFERENT: runs/${id}/${f}, first at line ${at + 1}:\n  committed: ${(la[at] ?? '').slice(0, 400)}\n  re-made:   ${(lb[at] ?? '').slice(0, 400)}`,
+    );
   }
   rmSync(scratch, { recursive: true, force: true });
   return differences;
 }
 
 const runsDir = join(root, 'runs');
-const ids = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(runsDir).filter((d) => statSync(join(runsDir, d)).isDirectory()).sort();
+const ids =
+  process.argv.length > 2
+    ? process.argv.slice(2)
+    : readdirSync(runsDir)
+        .filter((d) => statSync(join(runsDir, d)).isDirectory())
+        .sort();
 let failed = 0;
 let broken = 0;
 for (const id of ids) {
@@ -241,7 +269,10 @@ for (const id of ids) {
   const { steps, idSkip } = plan(join(runsDir, id));
   if (idSkip) console.log(`check-rerender: runs/${id}: identities skipped: ${idSkip}`);
   if (steps.length === 0) {
-    if (!idSkip) console.log(`check-rerender: runs/${id}: skipped: no file this script knows how to re-make (${filesOf(join(runsDir, id)).join(', ') || 'only subdirectories'})`);
+    if (!idSkip)
+      console.log(
+        `check-rerender: runs/${id}: skipped: no file this script knows how to re-make (${filesOf(join(runsDir, id)).join(', ') || 'only subdirectories'})`,
+      );
     continue;
   }
   const d = check(id, steps);
@@ -249,7 +280,8 @@ for (const id of ids) {
   else if (d > 0) {
     failed++;
     console.log(`check-rerender: ${d} file(s) of runs/${id} differ after re-deciding from the committed files`);
-  } else console.log(`check-rerender: runs/${id}: ${steps.join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`);
+  } else
+    console.log(`check-rerender: runs/${id}: ${steps.join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`);
 }
 if (broken) process.exit(2);
 if (failed) process.exit(1);

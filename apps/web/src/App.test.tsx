@@ -112,10 +112,19 @@ describe('round 2: re-decided run', () => {
       editJson(d, 'agent.json', (j) => {
         j.result = 'PASS';
         j.redecided_at = '2026-12-21T13:47:36.779Z';
-        j.first_decision = { result: 'FAIL', recorded_result: 'PASS', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], decided_at: '2026-12-21T13:02:22.242Z', code_commit: '1adfa849f2156b5ee4379c2b139b99605b35718a' };
+        j.first_decision = {
+          result: 'FAIL',
+          recorded_result: 'PASS',
+          reasons: ['step subscribe says ok but no tunnelled TCP line matches it'],
+          decided_at: '2026-12-21T13:02:22.242Z',
+          code_commit: '1adfa849f2156b5ee4379c2b139b99605b35718a',
+        };
       });
       editJson(d, 'routing-report.json', (j) => {
-        j.limits = [...(j.limits ?? []).filter((l: string) => !/^agent\.json was re-matched/.test(l)), 'agent.json was re-matched from this run\'s flows.jsonl after the run (fixture sentence)'];
+        j.limits = [
+          ...(j.limits ?? []).filter((l: string) => !/^agent\.json was re-matched/.test(l)),
+          "agent.json was re-matched from this run's flows.jsonl after the run (fixture sentence)",
+        ];
       });
     });
     try {
@@ -249,7 +258,11 @@ describe('agent', () => {
       rmSync(dir, { recursive: true, force: true });
     }
     cleanup();
-    const empty = fixture((d) => editJson(d, 'agent.json', (j) => { for (const s of j.steps) s.tx = null; }));
+    const empty = fixture((d) =>
+      editJson(d, 'agent.json', (j) => {
+        for (const s of j.steps) s.tx = null;
+      }),
+    );
     try {
       render(<App data={loadRunDir('fixture', empty)} />);
       expect(screen.getByTestId('agent')).toBeTruthy();
@@ -287,7 +300,7 @@ describe('missing files', () => {
     const dir = fixture((d) => {
       editJson(d, 'failure-timeline.json', (j) => {
         const [a, b] = j.samples ?? [];
-        if (a) delete a.recovered_at, delete a.recover_s;
+        if (a) (delete a.recovered_at, delete a.recover_s);
         if (b) delete b.relays_dropped;
       });
       editJson(d, 'escape.json', (j) => {
@@ -334,7 +347,18 @@ function identitiesFile(): any {
     result: 'PASS',
   });
   const tries = (kind: string, oks: boolean[], answer: string) =>
-    oks.map((ok, i) => ({ kind, url: 'u', n: i + 1, t: 't', ms: 900, ok, curl: ok ? 0 : 56, http: ok ? 200 : null, answer: ok ? answer : null, error: ok ? null : 'curl 56' }));
+    oks.map((ok, i) => ({
+      kind,
+      url: 'u',
+      n: i + 1,
+      t: 't',
+      ms: 900,
+      ok,
+      curl: ok ? 0 : 56,
+      http: ok ? 200 : null,
+      answer: ok ? answer : null,
+      error: ok ? null : 'curl 56',
+    }));
   const run = (label: string, identity: string | null, echo: string, oks: boolean[]) => ({
     label,
     identity,
@@ -343,19 +367,54 @@ function identitiesFile(): any {
     noproxy: identity ? { target: 'https://1.1.1.1', curl: 7, ms: 4, error: 'no route' } : null,
     nolabel: identity ? { target: 'https://api.ipify.org', curl: 56, http_connect: 407, ms: 5, error: 'x' } : null,
     tries: [...tries('echo', oks, echo), ...(identity ? tries('rpc', [true, true, true], '0x61') : [])],
-    flows: { lines: 7, tunnelled: 6, refused: 1, on_own_tunnel: 6, elsewhere: 0, identity_required: identity ? 1 : 0, refused_lines: identity ? [{ seq: 9, via: 'connect', reason: 'identity_required', host: 'api.ipify.org', ip: null, port: 443 }] : [], flow_seqs: [9] },
+    flows: {
+      lines: 7,
+      tunnelled: 6,
+      refused: 1,
+      on_own_tunnel: 6,
+      elsewhere: 0,
+      identity_required: identity ? 1 : 0,
+      refused_lines: identity ? [{ seq: 9, via: 'connect', reason: 'identity_required', host: 'api.ipify.org', ip: null, port: 443 }] : [],
+      flow_seqs: [9],
+    },
     outer: outer(300),
   });
-  const tunnel = (label: string, ms: number | null) => ({ label, identity: label === 'default' ? null : label, ready: true, wait_error: null, setup_ms: ms, first_probe_ms: ms === null ? null : 3000, total_ms: ms === null ? null : ms + 3000, builds: 1, build_failures: 0, ipr_connected: 'k.e@G', gateway: `G${label}`, at_end: null });
+  const tunnel = (label: string, ms: number | null) => ({
+    label,
+    identity: label === 'default' ? null : label,
+    ready: true,
+    wait_error: null,
+    setup_ms: ms,
+    first_probe_ms: ms === null ? null : 3000,
+    total_ms: ms === null ? null : ms + 3000,
+    builds: 1,
+    build_failures: 0,
+    ipr_connected: 'k.e@G',
+    gateway: `G${label}`,
+    at_end: null,
+  });
   return {
     format: 'airlock-identities/2',
     run_id: 'r',
     started: 's',
     finished: 'f',
-    settings: { labels: ['measure-a', 'measure-b'], tries: 3, timeout_s: 40, pause_ms: 1000, echo: 'https://api.ipify.org', rpc: 'https://bsc-testnet-rpc.publicnode.com', ready_wait_ms: 1, client: 'curl' },
+    settings: {
+      labels: ['measure-a', 'measure-b'],
+      tries: 3,
+      timeout_s: 40,
+      pause_ms: 1000,
+      echo: 'https://api.ipify.org',
+      rpc: 'https://bsc-testnet-rpc.publicnode.com',
+      ready_wait_ms: 1,
+      client: 'curl',
+    },
     tunnels: [tunnel('default', null), tunnel('measure-a', 18000), tunnel('measure-b', 16000)],
     builds_outer: outer(120),
-    runs: [run('measure-a', 'measure-a', '87.106.222.6', [true, false, true]), run('measure-b', 'measure-b', '185.47.253.118', [true, true, true]), run('default', null, '152.53.50.74', [true, true, true])],
+    runs: [
+      run('measure-a', 'measure-a', '87.106.222.6', [true, false, true]),
+      run('measure-b', 'measure-b', '185.47.253.118', [true, true, true]),
+      run('default', null, '152.53.50.74', [true, true, true]),
+    ],
     addresses: { 'measure-a': ['87.106.222.6'], 'measure-b': ['185.47.253.118'], default: ['152.53.50.74'] },
     in_directory: { '87.106.222.6': true, '185.47.253.118': true, '152.53.50.74': true },
     comparison: { identities_differ: true, shared_between_identities: [], shared_with_default: [], gateways_differ: true },

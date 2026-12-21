@@ -33,7 +33,12 @@ describe('sampler', () => {
   });
 
   it('stops at the cap with fewer successes', async () => {
-    const got = await sample('f', async () => Promise.reject(new Error('down')), spec(20, 5), () => {});
+    const got = await sample(
+      'f',
+      async () => Promise.reject(new Error('down')),
+      spec(20, 5),
+      () => {},
+    );
     expect(got).toHaveLength(5);
     expect(got.every((s) => !s.ok)).toBe(true);
   });
@@ -43,7 +48,20 @@ describe('flows.jsonl', () => {
   it('takes the seq range, in seq order, and never writes the direct address', () => {
     const dir = mkdtempSync(join(tmpdir(), 'airlock-fl-'));
     const log = join(dir, 'flows.jsonl.src');
-    const l = (seq: number, ip: string) => JSON.stringify({ t: '2026-12-21T00:00:00Z', id: seq, seq, proto: 'tcp', via: 'transparent', host: 'x', ip, port: 443, verdict: 'tunnelled', reason: null, note: ip });
+    const l = (seq: number, ip: string) =>
+      JSON.stringify({
+        t: '2026-12-21T00:00:00Z',
+        id: seq,
+        seq,
+        proto: 'tcp',
+        via: 'transparent',
+        host: 'x',
+        ip,
+        port: 443,
+        verdict: 'tunnelled',
+        reason: null,
+        note: ip,
+      });
     writeFileSync(log, [l(1, '1.1.1.1'), l(3, '81.2.69.160'), l(2, '15.197.198.189'), l(9, '8.8.8.8')].join('\n'));
     expect(writeFlowSlice(log, dir, 2, 5, ['81.2.69.160'])).toBe(2);
     const out = readFileSync(join(dir, 'flows.jsonl'), 'utf8').trim().split('\n');
@@ -56,7 +74,22 @@ describe('flows.jsonl', () => {
     const KEY = 'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
     const dir = mkdtempSync(join(tmpdir(), 'airlock-fl-'));
     const log = join(dir, 'src.jsonl');
-    writeFileSync(log, JSON.stringify({ t: 'x', id: 1, seq: 1, proto: 'dns', via: 'dns', host: `${KEY.slice(0, 40)}.${KEY.slice(40)}`, ip: null, port: 53, verdict: 'refused', reason: 'x', note: `0x${KEY}` }));
+    writeFileSync(
+      log,
+      JSON.stringify({
+        t: 'x',
+        id: 1,
+        seq: 1,
+        proto: 'dns',
+        via: 'dns',
+        host: `${KEY.slice(0, 40)}.${KEY.slice(40)}`,
+        ip: null,
+        port: 53,
+        verdict: 'refused',
+        reason: 'x',
+        note: `0x${KEY}`,
+      }),
+    );
     writeFlowSlice(log, dir, 1, 1, [], redactor(`0x${KEY}`));
     expect(readFileSync(join(dir, 'flows.jsonl'), 'utf8')).not.toContain(KEY);
   });

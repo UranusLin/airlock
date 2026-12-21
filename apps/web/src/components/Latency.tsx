@@ -66,17 +66,15 @@ export function Latency({ latency }: { latency: LatencyView | null }) {
   return (
     <div className="latency">
       <p>
-        Every sample is drawn: one tick per successful request, <span aria-hidden="true">×</span> for a failed one, a taller
-        bar at the median. All charts share one logarithmic axis in milliseconds.
+        Every sample is drawn: one tick per successful request, <span aria-hidden="true">×</span> for a failed one, a taller bar at the median. All charts share
+        one logarithmic axis in milliseconds.
         {latency.want !== null ? ` Each flow was sampled until ${latency.want} successes` : ''}
         {latency.cap !== null ? `, at most ${latency.cap} attempts` : ''}
         {latency.timeoutMs !== null ? `, ${n(latency.timeoutMs)} ms per attempt` : ''}
         {latency.want !== null ? '.' : ''}
         {latency.setupMs !== null
           ? ` Tunnel setup, once per tunnel and not per flow: ${n(latency.setupMs)} ms${
-              latency.buildMs !== null && latency.firstProbeMs !== null
-                ? ` (build ${n(latency.buildMs)} ms, first probe ${n(latency.firstProbeMs)} ms)`
-                : ''
+              latency.buildMs !== null && latency.firstProbeMs !== null ? ` (build ${n(latency.buildMs)} ms, first probe ${n(latency.firstProbeMs)} ms)` : ''
             }.`
           : ''}
       </p>

@@ -99,7 +99,12 @@ function rawHttp(host: string, port: number, path: string): Promise<Result> {
       s.on('end', () => {
         const i = buf.indexOf('\r\n\r\n');
         const ok = buf.startsWith('HTTP/1.1 200') || buf.startsWith('HTTP/1.0 200');
-        resolve({ ok, error: ok ? null : trim(buf.split('\r\n')[0] ?? 'no status'), body: i >= 0 ? trim(buf.slice(i + 4)) : null, used_ip: s.remoteAddress ?? '' });
+        resolve({
+          ok,
+          error: ok ? null : trim(buf.split('\r\n')[0] ?? 'no status'),
+          body: i >= 0 ? trim(buf.slice(i + 4)) : null,
+          used_ip: s.remoteAddress ?? '',
+        });
       });
       s.on('error', reject);
     }),
@@ -160,10 +165,13 @@ function quic(ip: string, port: number): Promise<Result> {
         resolve({ ok: false, error: describe(e), body: null });
         return;
       }
-      setTimeout(() => {
-        s.close();
-        resolve(answered ? { ok: true, error: null, body: 'a datagram came back' } : { ok: false, error: 'datagram sent; no reply', body: null });
-      }, Math.min(T, 4000));
+      setTimeout(
+        () => {
+          s.close();
+          resolve(answered ? { ok: true, error: null, body: 'a datagram came back' } : { ok: false, error: 'datagram sent; no reply', body: null });
+        },
+        Math.min(T, 4000),
+      );
     });
   });
 }
@@ -233,14 +241,17 @@ function worker(url: string): Promise<Result> {
 /** One HTTPS GET to the IP literal `ip`, with `host` as server name and Host header (no DNS). */
 function literalGet(host: string, ip: string, path: string, timeoutMs: number): Promise<Result> {
   return new Promise((resolve) => {
-    const req = https.get({ host, servername: host, path, lookup: (_h, _o, cb) => cb(null, [{ address: ip, family: 4 }]), timeout: timeoutMs, agent: false }, (res) => {
-      let b = '';
-      res.on('data', (c: Buffer) => (b += c.toString()));
-      res.on('end', () => {
-        const ok = (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300;
-        resolve({ ok, error: ok ? null : `HTTP ${res.statusCode}`, body: trim(b), used_ip: ip });
-      });
-    });
+    const req = https.get(
+      { host, servername: host, path, lookup: (_h, _o, cb) => cb(null, [{ address: ip, family: 4 }]), timeout: timeoutMs, agent: false },
+      (res) => {
+        let b = '';
+        res.on('data', (c: Buffer) => (b += c.toString()));
+        res.on('end', () => {
+          const ok = (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300;
+          resolve({ ok, error: ok ? null : `HTTP ${res.statusCode}`, body: trim(b), used_ip: ip });
+        });
+      },
+    );
     req.on('timeout', () => req.destroy(new Error(`timeout: ${ip}:443 (${host}) after ${timeoutMs} ms`)));
     req.on('error', (e) => resolve({ ok: false, error: describe(e), body: null, used_ip: ip }));
   });
@@ -250,10 +261,13 @@ function literalGet(host: string, ip: string, path: string, timeoutMs: number): 
 function timedGet(host: string, ip: string, path: string, timeoutMs: number): Promise<{ outcome: 'stalled' | 'refused' | 'tunnelled'; detail: string }> {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const req = https.get({ host, servername: host, path, lookup: (_h, _o, cb) => cb(null, [{ address: ip, family: 4 }]), timeout: timeoutMs, agent: false }, (res) => {
-      res.resume();
-      res.on('end', () => resolve({ outcome: 'tunnelled', detail: `HTTP ${res.statusCode}` }));
-    });
+    const req = https.get(
+      { host, servername: host, path, lookup: (_h, _o, cb) => cb(null, [{ address: ip, family: 4 }]), timeout: timeoutMs, agent: false },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve({ outcome: 'tunnelled', detail: `HTTP ${res.statusCode}` }));
+      },
+    );
     req.on('timeout', () => req.destroy(new Error('stalled')));
     req.on('error', (e) => {
       const ms = Date.now() - t0;
@@ -285,9 +299,7 @@ async function silentDeath(s: Spec): Promise<Result> {
     const pending: Promise<void>[] = [];
     while (!stop) {
       const t = Date.now() / 1000;
-      pending.push(
-        timedGet(host, ip, url.pathname, 10_000).then((r) => emit('EVENT', { t, done: Date.now() / 1000, outcome: r.outcome, detail: r.detail })),
-      );
+      pending.push(timedGet(host, ip, url.pathname, 10_000).then((r) => emit('EVENT', { t, done: Date.now() / 1000, outcome: r.outcome, detail: r.detail })));
       await new Promise((r) => setTimeout(r, 2000));
     }
     await Promise.all(pending);

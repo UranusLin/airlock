@@ -83,7 +83,12 @@ function call(id, method, params, ms) {
 }
 
 try {
-  const init = await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'airlock-mcp-check', version: '1' } }, 240_000);
+  const init = await call(
+    1,
+    'initialize',
+    { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'airlock-mcp-check', version: '1' } },
+    240_000,
+  );
   if (init.error) throw new Error(`initialize: ${JSON.stringify(init.error)}`);
   result.initialize = { protocolVersion: init.result.protocolVersion, serverInfo: init.result.serverInfo };
   send({ jsonrpc: '2.0', method: 'notifications/initialized' });

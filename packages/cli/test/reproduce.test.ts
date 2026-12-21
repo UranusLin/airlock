@@ -18,11 +18,13 @@ function setup(over: Partial<StageRunners> = {}, key = false) {
   const out = mkdtempSync(join(tmpdir(), 'airlock-rep-'));
   const ran: string[] = [];
   let seq = 0;
-  const step = (name: string, ret = 'ok') => async () => {
-    ran.push(name);
-    seq += 5;
-    return ret;
-  };
+  const step =
+    (name: string, ret = 'ok') =>
+    async () => {
+      ran.push(name);
+      seq += 5;
+      return ret;
+    };
   const runners: StageRunners = {
     up: async () => {
       ran.push('up');
@@ -51,7 +53,15 @@ describe('reproduce', () => {
     const { d, ran, out } = setup();
     const m = await reproduce(d, { id: 'r1' });
     expect(ran).toEqual(['up', 'escape', 'agent', 'measure', 'report 1-15', 'down']);
-    expect(Object.fromEntries(Object.entries(m.stages).map(([k, v]) => [k, v.status]))).toEqual({ up: 'done', escape: 'done', agent: 'done', measure: 'done', report: 'done', evidence: 'skipped', down: 'done' });
+    expect(Object.fromEntries(Object.entries(m.stages).map(([k, v]) => [k, v.status]))).toEqual({
+      up: 'done',
+      escape: 'done',
+      agent: 'done',
+      measure: 'done',
+      report: 'done',
+      evidence: 'skipped',
+      down: 'done',
+    });
     expect(m.stages.evidence.note).toMatch(/no key/);
     expect(m.tunnel_setup?.total_ms).toBe(12000);
     expect(m.stages.agent).toMatchObject({ seq_from: 6, seq_to: 10 });
@@ -74,7 +84,9 @@ describe('reproduce', () => {
       },
     });
     await expect(reproduce(d, { id: 'r3' })).rejects.toThrow(StageFailed);
-    await expect(reproduce(setup({ measure: async () => Promise.reject(new Error('x')) }).d, { id: 'r3b' })).rejects.toThrow(/resume with: pnpm reproduce --from measure --run r3b/);
+    await expect(reproduce(setup({ measure: async () => Promise.reject(new Error('x')) }).d, { id: 'r3b' })).rejects.toThrow(
+      /resume with: pnpm reproduce --from measure --run r3b/,
+    );
     expect(ran).toEqual(['up', 'escape', 'agent', 'down']);
     const m = manifest(out, 'r3');
     expect(m.stages.measure).toMatchObject({ status: 'failed', note: 'mixnet down' });
@@ -144,7 +156,13 @@ describe('reproduce', () => {
 
   it('parses its arguments; --from needs --run', () => {
     expect(parseArgs(['reproduce'])).toEqual({ kind: 'reproduce', out: 'runs', samples: 3 });
-    expect(parseArgs(['reproduce', '--from', 'measure', '--run', '20261221-120000'])).toEqual({ kind: 'reproduce', out: 'runs', samples: 3, id: '20261221-120000', from: 'measure' });
+    expect(parseArgs(['reproduce', '--from', 'measure', '--run', '20261221-120000'])).toEqual({
+      kind: 'reproduce',
+      out: 'runs',
+      samples: 3,
+      id: '20261221-120000',
+      from: 'measure',
+    });
     expect(() => parseArgs(['reproduce', '--from', 'measure'])).toThrow(/needs --run/);
     expect(() => parseArgs(['reproduce', '--from', 'swap', '--run', 'x'])).toThrow(/unknown stage swap/);
     expect(parseArgs(['measure', '--want', '5', '--cap', '15'])).toEqual({ kind: 'measure', out: 'runs', want: 5, cap: 15 });

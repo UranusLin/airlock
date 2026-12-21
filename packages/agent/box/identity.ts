@@ -35,7 +35,19 @@ export function gasPaidBy(tx: { gasPrice?: bigint | null | undefined; maxFeePerG
 }
 
 /** The SDK network: its preset by name, or (tests) a concrete config. */
-export type SdkNetwork = string | { name: string; chainId: number; rpcUrl: string; paymasterUrl?: string; usePaymaster: boolean; registryContract: string; commerceContract: string; routerContract: string; policyContract: string };
+export type SdkNetwork =
+  | string
+  | {
+      name: string;
+      chainId: number;
+      rpcUrl: string;
+      paymasterUrl?: string;
+      usePaymaster: boolean;
+      registryContract: string;
+      commerceContract: string;
+      routerContract: string;
+      policyContract: string;
+    };
 
 /**
  * The SDK requires one endpoint (an http(s) URL) in the registration file.
@@ -61,26 +73,52 @@ export async function identity(ctx: AgentCtx, network: SdkNetwork = 'bsc-testnet
   // In memory only; the password protects nothing that is written (persist: false).
   const wallet = new EVMWalletProvider({ password: randomBytes(24).toString('hex'), privateKey: signer.secret(), persist: false });
   const opts = { clock: ctx.clock, redact: signer.redact, timeoutMs: RPC_TIMEOUT_MS };
-  const made = await tryAttempts(() => ERC8004Agent.create({ walletProvider: wallet, network: network as NonNullable<Parameters<typeof ERC8004Agent.create>[0]['network']> }), { ...opts, max: RPC_ATTEMPTS });
+  const made = await tryAttempts(
+    () => ERC8004Agent.create({ walletProvider: wallet, network: network as NonNullable<Parameters<typeof ERC8004Agent.create>[0]['network']> }),
+    { ...opts, max: RPC_ATTEMPTS },
+  );
   calls.push({ name: 'ERC8004Agent.create', chain: chain.id, ok: made.ok, attempts: made.attempts });
   if (!made.ok) return { status: 'failed', reason: 'the SDK could not connect', calls, detail: {} };
   const agent = made.value;
-  const uri = agent.generateAgentUri({ name: 'airlock-agent', description: 'A BNB Chain testnet agent that runs inside Airlock: its only network path is the Nym mixnet.', endpoints: [new AgentEndpoint({ name: 'web', endpoint: url })] });
+  const uri = agent.generateAgentUri({
+    name: 'airlock-agent',
+    description: 'A BNB Chain testnet agent that runs inside Airlock: its only network path is the Nym mixnet.',
+    endpoints: [new AgentEndpoint({ name: 'web', endpoint: url })],
+  });
   const reg = await tryAttempts(() => agent.registerAgent(uri), { ...opts, timeoutMs: 180_000, max: 1 });
   if (!reg.ok) {
     calls.push({ name: 'registerAgent', chain: chain.id, ok: false, attempts: reg.attempts, tx: null });
-    return { status: 'failed', reason: 'registration failed (sent once; not retried, to avoid a second identity)', calls, detail: { registry: agent.contractAddress } };
+    return {
+      status: 'failed',
+      reason: 'registration failed (sent once; not retried, to avoid a second identity)',
+      calls,
+      detail: { registry: agent.contractAddress },
+    };
   }
   const hash = reg.value.transactionHash;
   const got = await tryAttempts(() => client.getTransaction({ hash }), { ...opts, max: RPC_ATTEMPTS });
   const paid: GasPayer = got.ok ? gasPaidBy(got.value) : 'unknown';
-  calls.push({ name: 'registerAgent', chain: chain.id, ok: true, attempts: [...reg.attempts, ...got.attempts.map((a) => ({ ...a, n: a.n + reg.attempts.length }))], tx: hash, result: { agent_id: reg.value.agentId, gas: paid } });
+  calls.push({
+    name: 'registerAgent',
+    chain: chain.id,
+    ok: true,
+    attempts: [...reg.attempts, ...got.attempts.map((a) => ({ ...a, n: a.n + reg.attempts.length }))],
+    tx: hash,
+    result: { agent_id: reg.value.agentId, gas: paid },
+  });
   return {
     status: 'ok',
     reason: null,
     tx: hash,
     chain: chain.id,
     calls,
-    detail: { registry: agent.contractAddress, agent_url: url, agent_id: reg.value.agentId, gas: paid, sponsorship_tried: typeof network === 'string' ? 'MegaFuel (the SDK preset)' : network.usePaymaster, sdk: '@bnbagent/sdk 0.6.2' },
+    detail: {
+      registry: agent.contractAddress,
+      agent_url: url,
+      agent_id: reg.value.agentId,
+      gas: paid,
+      sponsorship_tried: typeof network === 'string' ? 'MegaFuel (the SDK preset)' : network.usePaymaster,
+      sdk: '@bnbagent/sdk 0.6.2',
+    },
   };
 }

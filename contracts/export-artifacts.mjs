@@ -19,7 +19,9 @@ for (const name of ['EvidenceAnchor', 'AirlockTestToken']) {
   const artifact = {
     contract: name,
     source: `contracts/src/${name}.sol`,
-    source_sha256: createHash('sha256').update(readFileSync(join(here, 'src', `${name}.sol`))).digest('hex'),
+    source_sha256: createHash('sha256')
+      .update(readFileSync(join(here, 'src', `${name}.sol`)))
+      .digest('hex'),
     compiler: `solc ${setting('solc_version')}`,
     evm_version: setting('evm_version'),
     optimizer_runs: Number(setting('optimizer_runs')),

@@ -44,7 +44,12 @@ export interface SampleOut {
 type Probe = (signal: AbortSignal) => Promise<void>;
 
 async function rpc(url: string, method: string, params: unknown[], signal: AbortSignal): Promise<unknown> {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal });
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal,
+  });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = (await r.json()) as { result?: unknown; error?: { message?: string } };
   if (j.error || j.result === undefined) throw new Error(`RPC error: ${j.error?.message ?? 'no result'}`);
@@ -54,7 +59,10 @@ async function rpc(url: string, method: string, params: unknown[], signal: Abort
 const IP = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f]*:[0-9a-f:.]+$/i;
 
 /** Asks each echo service up to 3 times; the first IP address answered wins. */
-export async function echo(services: string[], timeoutMs: number): Promise<{ service: string | null; ip: string | null; tries: Array<{ service: string; ok: boolean; ms: number; error: string | null }> }> {
+export async function echo(
+  services: string[],
+  timeoutMs: number,
+): Promise<{ service: string | null; ip: string | null; tries: Array<{ service: string; ok: boolean; ms: number; error: string | null }> }> {
   const tries: Array<{ service: string; ok: boolean; ms: number; error: string | null }> = [];
   for (const service of services) {
     for (let i = 0; i < 3; i++) {

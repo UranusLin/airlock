@@ -141,7 +141,12 @@ export interface IdentitiesFile {
 
 /** Reads the box program's ROUTE / NOPROXY / NOLABEL / TRY lines. */
 export function parseIdLines(lines: string[]): { routes: string[]; noproxy: IdRun['noproxy']; nolabel: NonNullable<IdRun['nolabel']> | null; tries: IdTry[] } {
-  const out: { routes: string[]; noproxy: IdRun['noproxy']; nolabel: NonNullable<IdRun['nolabel']> | null; tries: IdTry[] } = { routes: [], noproxy: null, nolabel: null, tries: [] };
+  const out: { routes: string[]; noproxy: IdRun['noproxy']; nolabel: NonNullable<IdRun['nolabel']> | null; tries: IdTry[] } = {
+    routes: [],
+    noproxy: null,
+    nolabel: null,
+    tries: [],
+  };
   for (const l of lines) {
     const sp = l.indexOf(' ');
     if (sp < 0) continue;
@@ -225,7 +230,12 @@ export function renderIdentities(f: IdentitiesFile): string {
   );
   const rows = f.tunnels.map((t) => {
     const r = f.runs.find((x) => x.label === t.label);
-    const setup = t.total_ms !== null ? `${t.total_ms} ms (build ${t.setup_ms} + probe ${t.first_probe_ms ?? 0})` : t.ready ? 'ready before this check' : `not ready: ${t.wait_error ?? 'unknown'}`;
+    const setup =
+      t.total_ms !== null
+        ? `${t.total_ms} ms (build ${t.setup_ms} + probe ${t.first_probe_ms ?? 0})`
+        : t.ready
+          ? 'ready before this check'
+          : `not ready: ${t.wait_error ?? 'unknown'}`;
     const builds = t.builds !== null ? `${t.builds} (${t.build_failures} failed)` : '';
     const end = t.at_end ? `${t.at_end.state}, ${t.at_end.builds} build${t.at_end.builds === 1 ? '' : 's'} (${t.at_end.build_failures} failed)` : '';
     return [
@@ -237,17 +247,35 @@ export function renderIdentities(f: IdentitiesFile): string {
       r ? rate(r.tries, 'echo') : 'not run',
       r && r.tries.some((x) => x.kind === 'rpc') ? rate(r.tries, 'rpc') : '',
       (f.addresses[t.label] ?? []).join(', ') || 'none',
-      r ? `${r.flows.on_own_tunnel} on its own, ${r.flows.elsewhere} elsewhere${r.flows.identity_required ? `, ${r.flows.identity_required} refused identity_required` : ''}` : '',
+      r
+        ? `${r.flows.on_own_tunnel} on its own, ${r.flows.elsewhere} elsewhere${r.flows.identity_required ? `, ${r.flows.identity_required} refused identity_required` : ''}`
+        : '',
     ];
   });
   out.push(
-    table(['Tunnel', 'Setup', 'Builds until ready', 'After the checks', 'Exit gateway', 'Echo answered', 'RPC answered', 'Address(es) the echo saw', "TCP flow lines (by exit's own log)"], rows),
+    table(
+      [
+        'Tunnel',
+        'Setup',
+        'Builds until ready',
+        'After the checks',
+        'Exit gateway',
+        'Echo answered',
+        'RPC answered',
+        'Address(es) the echo saw',
+        "TCP flow lines (by exit's own log)",
+      ],
+      rows,
+    ),
     '',
     "The last column restates exit's own record: the `identity` field exit wrote on each flow line. The independent evidence that the tunnels differ is the addresses the echo service saw and the exit gateways.",
     '',
   );
-  const refusals = f.runs.flatMap((r) => (r.flows.refused_lines ?? []).map((x) => `${r.label} seq ${x.seq}: ${x.reason ?? 'no reason'} (${x.via}, ${x.host ?? x.ip ?? '?'}:${x.port})`));
-  if (f.format !== 'airlock-identities/1') out.push(refusals.length ? `Refused flow lines, with the reason exit logged: ${refusals.join('; ')}.` : 'No flow line was refused.', '');
+  const refusals = f.runs.flatMap((r) =>
+    (r.flows.refused_lines ?? []).map((x) => `${r.label} seq ${x.seq}: ${x.reason ?? 'no reason'} (${x.via}, ${x.host ?? x.ip ?? '?'}:${x.port})`),
+  );
+  if (f.format !== 'airlock-identities/1')
+    out.push(refusals.length ? `Refused flow lines, with the reason exit logged: ${refusals.join('; ')}.` : 'No flow line was refused.', '');
   const c = f.comparison;
   const [la, lb] = f.settings.labels;
   const addr = (l: string | undefined) => (l ? (f.addresses[l] ?? []).join(', ') || 'none' : 'none');
@@ -260,29 +288,52 @@ export function renderIdentities(f: IdentitiesFile): string {
     '',
   );
   if (c.shared_with_default.length) out.push(`An identity was seen at the default tunnel's address too: ${c.shared_with_default.join(', ')}.`, '');
-  const nodir = Object.entries(f.in_directory).filter(([, v]) => !v).map(([k]) => k);
-  out.push(nodir.length ? `Not in the Nym API's node directory: ${nodir.join(', ')}.` : 'Every address seen is in the Nym API\'s node directory.', '');
+  const nodir = Object.entries(f.in_directory)
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  out.push(nodir.length ? `Not in the Nym API's node directory: ${nodir.join(', ')}.` : "Every address seen is in the Nym API's node directory.", '');
   const np = f.runs.filter((r) => r.noproxy);
-  if (np.length) out.push(`A connection that ignores the proxy settings, from each identity's box: ${np.map((r) => `${r.label} curl exit ${r.noproxy?.curl} after ${r.noproxy?.ms} ms`).join('; ')} (no default route: nothing to fall back on).`, '');
+  if (np.length)
+    out.push(
+      `A connection that ignores the proxy settings, from each identity's box: ${np.map((r) => `${r.label} curl exit ${r.noproxy?.curl} after ${r.noproxy?.ms} ms`).join('; ')} (no default route: nothing to fall back on).`,
+      '',
+    );
   const nl = f.runs.filter((r) => r.nolabel);
   if (nl.length) {
     const said = (r: IdRun) => {
       const x = r.nolabel!;
-      return x.http_connect === 407 ? `${r.label}: refused (CONNECT answered 407)` : `${r.label}: CONNECT answered ${x.http_connect ?? 'nothing'}, curl exit ${x.curl}`;
+      return x.http_connect === 407
+        ? `${r.label}: refused (CONNECT answered 407)`
+        : `${r.label}: CONNECT answered ${x.http_connect ?? 'nothing'}, curl exit ${x.curl}`;
     };
     out.push(`A request through exit's proxy that names no identity, from each identity's box (identity-required mode): ${nl.map(said).join('; ')}.`, '');
   }
   const outerLine = (label: string, o: Partial<OuterSummary>) => {
     if (!o.destinations || !o.by_class) return `${label}: verdict ${o.result ?? '?'} recorded, destinations not kept`;
     const bc = o.by_class;
-    const cap = o.capture ? (o.capture.ok ? `capture read (${o.capture.packets} packets)` : `capture not readable (${o.capture.error ?? 'unknown'})`) : 'capture status not recorded';
+    const cap = o.capture
+      ? o.capture.ok
+        ? `capture read (${o.capture.packets} packets)`
+        : `capture not readable (${o.capture.error ?? 'unknown'})`
+      : 'capture status not recorded';
     return `${label}: ${o.destinations.length} destinations (nym-gateway ${bc['nym-gateway']}, nym-api ${bc['nym-api']}, nym-client-resolver ${bc['nym-client-resolver']}, other ${bc.other}), ${cap}: ${outerVerdict(o)}`;
   };
   if (f.format === 'airlock-identities/1') {
-    out.push(`Exit's outer interface during each box run: ${f.runs.map((r) => `${r.label} ${r.outer.result}`).join(', ')} (a recorded verdict only: the destination list was not kept in this format).`, '');
+    out.push(
+      `Exit's outer interface during each box run: ${f.runs.map((r) => `${r.label} ${r.outer.result}`).join(', ')} (a recorded verdict only: the destination list was not kept in this format).`,
+      '',
+    );
   } else {
-    out.push(`Exit's outer interface during each box run (destinations and capture status in \`identities.json\`; PASS only if the capture read back and nothing is \`other\`): ${f.runs.map((r) => outerLine(r.label, r.outer)).join('; ')}.`, '');
-    out.push(f.builds_outer ? `While exit built the identity tunnels (each build reads the Nym API's directory over the clearnet to pin an exit): ${outerLine('builds', f.builds_outer)}.` : "While exit built the identity tunnels: not captured.", '');
+    out.push(
+      `Exit's outer interface during each box run (destinations and capture status in \`identities.json\`; PASS only if the capture read back and nothing is \`other\`): ${f.runs.map((r) => outerLine(r.label, r.outer)).join('; ')}.`,
+      '',
+    );
+    out.push(
+      f.builds_outer
+        ? `While exit built the identity tunnels (each build reads the Nym API's directory over the clearnet to pin an exit): ${outerLine('builds', f.builds_outer)}.`
+        : 'While exit built the identity tunnels: not captured.',
+      '',
+    );
   }
   out.push(`Limits: ${f.notes.join('; ')}.`, '');
   return `${out.join('\n')}`;
@@ -306,7 +357,7 @@ export const NOTES = [
   'separate tunnels are not unlinkability: the entry gateways see this machine for every tunnel, timing can correlate them, and the RPC provider sees what is asked',
   "names the box's own resolver looks up (port 53) always go through the default tunnel's DNS over HTTPS, whatever the identity; with an identity, proxied requests carry the name to exit, which resolves it through that identity's tunnel",
   'with an identity the box has no default route, and exit holds the box address in identity-required mode while the box runs: a request that names no identity, and a program that ignores the proxy settings, are refused (identity_required), never carried by the default tunnel; plain-HTTP requests through the HTTP proxy are refused (CONNECT only)',
-  'an identity is a label the program in the box chooses, not access control: a program can name another identity\'s label; identities separate the flows of a cooperating agent onto different tunnels, they do not isolate mutually distrusting programs in one box',
+  "an identity is a label the program in the box chooses, not access control: a program can name another identity's label; identities separate the flows of a cooperating agent onto different tunnels, they do not isolate mutually distrusting programs in one box",
   "each identity build reads the Nym API's exit directory over the clearnet from this machine, to pin an exit (captured: builds_outer)",
 ];
 
@@ -323,11 +374,32 @@ async function state(c: ControlLike): Promise<Record<string, unknown> | null> {
   }
 }
 
-type View = { state: string; setup_ms: number; first_probe_ms: number | null; error: string | null; builds: number; build_failures: number; ipr_connected: string | null };
+type View = {
+  state: string;
+  setup_ms: number;
+  first_probe_ms: number | null;
+  error: string | null;
+  builds: number;
+  build_failures: number;
+  ipr_connected: string | null;
+};
 
 /** Asks exit for `label`'s tunnel and waits until it is ready (or `limitMs`). */
 export async function readyIdentity(d: Pick<StageDeps, 'control' | 'now' | 'sleep' | 'err'>, label: string, limitMs: number): Promise<IdTunnel> {
-  const base: IdTunnel = { label, identity: label, ready: false, wait_error: null, setup_ms: null, first_probe_ms: null, total_ms: null, builds: null, build_failures: null, ipr_connected: null, gateway: null, at_end: null };
+  const base: IdTunnel = {
+    label,
+    identity: label,
+    ready: false,
+    wait_error: null,
+    setup_ms: null,
+    first_probe_ms: null,
+    total_ms: null,
+    builds: null,
+    build_failures: null,
+    ipr_connected: null,
+    gateway: null,
+    at_end: null,
+  };
   const ask = async (): Promise<string | null> => {
     const r = await d.control.request('POST', `/identity/${label}`);
     return r.status === 202 ? null : `exit refused it: HTTP ${r.status} ${r.body.trim().slice(0, 120)}`;
@@ -350,12 +422,27 @@ export async function readyIdentity(d: Pick<StageDeps, 'control' | 'now' | 'slee
       if (line !== last) d.err(line);
       last = line;
       if (v.state === 'ready') {
-        return { ...base, ready: true, setup_ms: v.setup_ms, first_probe_ms: v.first_probe_ms, total_ms: v.setup_ms + (v.first_probe_ms ?? 0), builds: v.builds, build_failures: v.build_failures, ipr_connected: v.ipr_connected, gateway: gatewayOf(v.ipr_connected) };
+        return {
+          ...base,
+          ready: true,
+          setup_ms: v.setup_ms,
+          first_probe_ms: v.first_probe_ms,
+          total_ms: v.setup_ms + (v.first_probe_ms ?? 0),
+          builds: v.builds,
+          build_failures: v.build_failures,
+          ipr_connected: v.ipr_connected,
+          gateway: gatewayOf(v.ipr_connected),
+        };
       }
     }
     await d.sleep(2000);
   }
-  return { ...base, wait_error: `not ready after ${Math.round(limitMs / 1000)} s (${v ? `${v.state}${v.error ? `, ${v.error}` : ''}` : 'not in /state'})`, builds: v?.builds ?? null, build_failures: v?.build_failures ?? null };
+  return {
+    ...base,
+    wait_error: `not ready after ${Math.round(limitMs / 1000)} s (${v ? `${v.state}${v.error ? `, ${v.error}` : ''}` : 'not in /state'})`,
+    builds: v?.builds ?? null,
+    build_failures: v?.build_failures ?? null,
+  };
 }
 
 export interface IdentitiesOpts {
@@ -374,11 +461,30 @@ export async function runIdentities(d: StageDeps & { hostEcho?: (service: string
   const started = new Date(d.now()).toISOString();
   await d.ensureReady(300_000);
   const mounts: Array<[string, string]> = [[join(d.root, 'packages', 'report', 'box'), `${PK}/report/box`]];
-  const spec = (withRpc: boolean) => JSON.stringify({ targets: [{ kind: 'echo', url: ID_ECHO }, ...(withRpc ? [{ kind: 'rpc', url: ID_RPC }] : [])], tries, timeoutS: ID_TIMEOUT_S, pauseMs: ID_PAUSE_MS });
+  const spec = (withRpc: boolean) =>
+    JSON.stringify({
+      targets: [{ kind: 'echo', url: ID_ECHO }, ...(withRpc ? [{ kind: 'rpc', url: ID_RPC }] : [])],
+      tries,
+      timeoutS: ID_TIMEOUT_S,
+      pauseMs: ID_PAUSE_MS,
+    });
 
   const tunnels: IdTunnel[] = [];
   const s0 = await state(d.control);
-  tunnels.push({ label: 'default', identity: null, ready: s0?.['state'] === 'ready', wait_error: null, setup_ms: null, first_probe_ms: null, total_ms: null, builds: null, build_failures: null, ipr_connected: (s0?.['ipr_connected'] as string | null) ?? null, gateway: gatewayOf((s0?.['ipr_connected'] as string | null) ?? null), at_end: null });
+  tunnels.push({
+    label: 'default',
+    identity: null,
+    ready: s0?.['state'] === 'ready',
+    wait_error: null,
+    setup_ms: null,
+    first_probe_ms: null,
+    total_ms: null,
+    builds: null,
+    build_failures: null,
+    ipr_connected: (s0?.['ipr_connected'] as string | null) ?? null,
+    gateway: gatewayOf((s0?.['ipr_connected'] as string | null) ?? null),
+    at_end: null,
+  });
   // Exit's outer interface is captured while it builds the identity tunnels
   // (each build reads the Nym API's directory over the clearnet).
   const built = await withOuterCapture(d, 'airlock-identity-builds', async () => {
@@ -420,7 +526,17 @@ export async function runIdentities(d: StageDeps & { hostEcho?: (service: string
     seqFrom = Math.min(seqFrom, r.since + 1);
     allFlows.push(...r.flows);
     outers.push(r.outer);
-    runs.push({ label: t.label, identity: t.identity, exit_code: r.code, routes: p.routes, noproxy: p.noproxy, nolabel: p.nolabel, tries: p.tries, flows: flowSummary(r.flows, t.identity), outer: r.outer });
+    runs.push({
+      label: t.label,
+      identity: t.identity,
+      exit_code: r.code,
+      routes: p.routes,
+      noproxy: p.noproxy,
+      nolabel: p.nolabel,
+      tries: p.tries,
+      flows: flowSummary(r.flows, t.identity),
+      outer: r.outer,
+    });
   }
 
   const s1 = await state(d.control);
@@ -446,7 +562,17 @@ export async function runIdentities(d: StageDeps & { hostEcho?: (service: string
     run_id: o.id,
     started,
     finished: new Date(d.now()).toISOString(),
-    settings: { labels: [...labels], tries, timeout_s: ID_TIMEOUT_S, pause_ms: ID_PAUSE_MS, echo: ID_ECHO, rpc: ID_RPC, ready_wait_ms: ID_READY_MS, client: 'curl in the box, through the proxy settings box-entry.sh sets for AIRLOCK_IDENTITY (HTTPS_PROXY: exit\'s CONNECT listener, the identity in Proxy-Authorization)' },
+    settings: {
+      labels: [...labels],
+      tries,
+      timeout_s: ID_TIMEOUT_S,
+      pause_ms: ID_PAUSE_MS,
+      echo: ID_ECHO,
+      rpc: ID_RPC,
+      ready_wait_ms: ID_READY_MS,
+      client:
+        "curl in the box, through the proxy settings box-entry.sh sets for AIRLOCK_IDENTITY (HTTPS_PROXY: exit's CONNECT listener, the identity in Proxy-Authorization)",
+    },
     tunnels,
     builds_outer: buildsOuter,
     runs,

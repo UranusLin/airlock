@@ -36,10 +36,7 @@ function env(w: Where, extra: Record<string, string> = {}): Record<string, strin
 }
 
 /** Starts `exit` alone (detached). */
-export function upExit(
-  w: Where,
-  opts: { build: boolean; recreate?: boolean; env: Record<string, string> },
-): Invocation {
+export function upExit(w: Where, opts: { build: boolean; recreate?: boolean; env: Record<string, string> }): Invocation {
   const args = [...compose(w, 'compose.yaml'), 'up', '-d'];
   if (opts.build) args.push('--build');
   if (opts.recreate) args.push('--force-recreate');
@@ -109,12 +106,32 @@ export function helperRequest(stateDir: string, method: string, path: string, ui
   return {
     cmd: 'docker',
     args: [
-      'run', '--rm', '--pull', 'never', '--network', 'none',
-      '--cap-drop', 'ALL', '--read-only', '--user', `${uid}:${uid}`,
-      '-v', `${join(stateDir, 'run')}:/run/airlock`,
-      '--entrypoint', 'curl', image,
-      '-sS', '-m', '60', '-X', method, '-w', '\\n%{http_code}',
-      '--unix-socket', '/run/airlock/control.sock', `http://exit${path}`,
+      'run',
+      '--rm',
+      '--pull',
+      'never',
+      '--network',
+      'none',
+      '--cap-drop',
+      'ALL',
+      '--read-only',
+      '--user',
+      `${uid}:${uid}`,
+      '-v',
+      `${join(stateDir, 'run')}:/run/airlock`,
+      '--entrypoint',
+      'curl',
+      image,
+      '-sS',
+      '-m',
+      '60',
+      '-X',
+      method,
+      '-w',
+      '\\n%{http_code}',
+      '--unix-socket',
+      '/run/airlock/control.sock',
+      `http://exit${path}`,
     ],
   };
 }

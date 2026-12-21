@@ -98,6 +98,13 @@ export async function subscribe(ctx: AgentCtx, Ws: typeof WebSocket = WebSocket)
     reason: held ? null : `the subscription was not held to the end of the ${SUBSCRIBE_S} s window`,
     chain: ctx.chains.opbnb.id,
     calls: [{ name: 'eth_subscribe newHeads', chain: ctx.chains.opbnb.id, ok: held, attempts, result: { blocks: uniq.length } }],
-    detail: { url, window_s: SUBSCRIBE_S, blocks: uniq.length, first_block: uniq[0] ?? null, last_block: uniq[uniq.length - 1] ?? null, provider: 'PublicNode (the BNB Chain opBNB testnet endpoint has no WebSocket)' },
+    detail: {
+      url,
+      window_s: SUBSCRIBE_S,
+      blocks: uniq.length,
+      first_block: uniq[0] ?? null,
+      last_block: uniq[uniq.length - 1] ?? null,
+      provider: 'PublicNode (the BNB Chain opBNB testnet endpoint has no WebSocket)',
+    },
   };
 }

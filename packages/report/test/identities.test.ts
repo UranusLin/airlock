@@ -6,12 +6,32 @@ import { NOTES } from '../src/identities.js';
 import type { OuterSummary } from '@airlock/agent';
 
 function tryOf(kind: 'echo' | 'rpc', ok: boolean, answer: string | null, n = 1): IdTry {
-  return { kind, url: 'u', n, t: '2026-12-21T00:00:00.000Z', ms: 900, ok, curl: ok ? 0 : 28, http: ok ? 200 : null, answer, error: ok ? null : 'curl 28: timeout' };
+  return {
+    kind,
+    url: 'u',
+    n,
+    t: '2026-12-21T00:00:00.000Z',
+    ms: 900,
+    ok,
+    curl: ok ? 0 : 28,
+    http: ok ? 200 : null,
+    answer,
+    error: ok ? null : 'curl 28: timeout',
+  };
 }
 
 const OUTER = {
   interface: "exit's outer interface, for the whole run",
-  destinations: [{ address: '5.6.7.8', class: 'nym-gateway', packets: 40, ports: ['tcp/9000'], identified_by: "an address in the Nym API's node directory; port 9000", shared_hosting: false }],
+  destinations: [
+    {
+      address: '5.6.7.8',
+      class: 'nym-gateway',
+      packets: 40,
+      ports: ['tcp/9000'],
+      identified_by: "an address in the Nym API's node directory; port 9000",
+      shared_hosting: false,
+    },
+  ],
   by_class: { 'nym-gateway': 1, 'nym-api': 0, 'nym-client-resolver': 0, other: 0 },
   other: [],
   shared_hosting: [],
@@ -34,7 +54,20 @@ function run(label: string, identity: string | null, tries: IdTry[]): IdRun {
 }
 
 function tunnel(label: string, gateway: string | null): IdTunnel {
-  return { label, identity: label === 'default' ? null : label, ready: true, wait_error: null, setup_ms: 20000, first_probe_ms: 5000, total_ms: 25000, builds: 1, build_failures: 0, ipr_connected: gateway ? `c.k@${gateway}` : null, gateway, at_end: { state: 'ready', builds: 1, build_failures: 0, error: null, ipr_connected: null } };
+  return {
+    label,
+    identity: label === 'default' ? null : label,
+    ready: true,
+    wait_error: null,
+    setup_ms: 20000,
+    first_probe_ms: 5000,
+    total_ms: 25000,
+    builds: 1,
+    build_failures: 0,
+    ipr_connected: gateway ? `c.k@${gateway}` : null,
+    gateway,
+    at_end: { state: 'ready', builds: 1, build_failures: 0, error: null, ipr_connected: null },
+  };
 }
 
 function file(runs: IdRun[], tunnels: IdTunnel[]): IdentitiesFile {
@@ -45,11 +78,24 @@ function file(runs: IdRun[], tunnels: IdTunnel[]): IdentitiesFile {
     run_id: 'r',
     started: 's',
     finished: 'f',
-    settings: { labels: ['a', 'b'], tries: 3, timeout_s: 40, pause_ms: 1000, echo: 'https://api.ipify.org', rpc: 'https://rpc', ready_wait_ms: 1, client: 'curl' },
+    settings: {
+      labels: ['a', 'b'],
+      tries: 3,
+      timeout_s: 40,
+      pause_ms: 1000,
+      echo: 'https://api.ipify.org',
+      rpc: 'https://rpc',
+      ready_wait_ms: 1,
+      client: 'curl',
+    },
     tunnels,
     runs,
     addresses,
-    in_directory: Object.fromEntries(Object.values(addresses).flat().map((a) => [a, true])),
+    in_directory: Object.fromEntries(
+      Object.values(addresses)
+        .flat()
+        .map((a) => [a, true]),
+    ),
     comparison: compare(addresses, tunnels, ['a', 'b']),
     notes: NOTES,
     seq_from: 1,
@@ -79,9 +125,29 @@ describe('identities check', () => {
   });
 
   it('counts identity_required refusals apart (refused, not carried anywhere) and lists every refusal with its logged reason', () => {
-    const l = (seq: number, over: Record<string, unknown>) => ({ t: 't', id: seq, seq, proto: 'tcp', via: 'connect', host: 'api.ipify.org', ip: null, port: 443, verdict: 'tunnelled', reason: null, bytes_up: 1, bytes_down: 1, ms_connect: 1, ms_total: 1, ...over });
+    const l = (seq: number, over: Record<string, unknown>) => ({
+      t: 't',
+      id: seq,
+      seq,
+      proto: 'tcp',
+      via: 'connect',
+      host: 'api.ipify.org',
+      ip: null,
+      port: 443,
+      verdict: 'tunnelled',
+      reason: null,
+      bytes_up: 1,
+      bytes_down: 1,
+      ms_connect: 1,
+      ms_total: 1,
+      ...over,
+    });
     const s = flowSummary(
-      [l(1, { identity: 'a' }), l(2, { verdict: 'refused', reason: 'identity_required' }), l(3, { identity: 'a', verdict: 'refused', reason: 'resolve_failed' })] as never,
+      [
+        l(1, { identity: 'a' }),
+        l(2, { verdict: 'refused', reason: 'identity_required' }),
+        l(3, { identity: 'a', verdict: 'refused', reason: 'resolve_failed' }),
+      ] as never,
       'a',
     );
     expect(s).toMatchObject({ lines: 3, tunnelled: 1, refused: 2, on_own_tunnel: 2, elsewhere: 0, identity_required: 1 });
@@ -111,7 +177,23 @@ describe('identities check', () => {
   });
 
   it('counts a carried line on another tunnel as elsewhere', () => {
-    const l = (seq: number, identity?: string) => ({ t: 't', id: seq, seq, proto: 'tcp', via: 'connect', host: 'h', ip: '1.1.1.1', port: 443, verdict: 'tunnelled', reason: null, bytes_up: 1, bytes_down: 1, ms_connect: 1, ms_total: 1, ...(identity ? { identity } : {}) });
+    const l = (seq: number, identity?: string) => ({
+      t: 't',
+      id: seq,
+      seq,
+      proto: 'tcp',
+      via: 'connect',
+      host: 'h',
+      ip: '1.1.1.1',
+      port: 443,
+      verdict: 'tunnelled',
+      reason: null,
+      bytes_up: 1,
+      bytes_down: 1,
+      ms_connect: 1,
+      ms_total: 1,
+      ...(identity ? { identity } : {}),
+    });
     const dns = { ...l(9), proto: 'dns' };
     const s = flowSummary([l(1, 'a'), l(2, 'a'), l(3), l(4, 'b'), dns] as never, 'a');
     expect(s).toMatchObject({ lines: 5, tunnelled: 4, on_own_tunnel: 2, elsewhere: 2 });
@@ -120,14 +202,28 @@ describe('identities check', () => {
 
   it('reports different addresses only when measured, and the same address when it is the same', () => {
     const t = [tunnel('default', 'GD'), tunnel('a', 'GA'), tunnel('b', 'GB')];
-    const differ = file([run('a', 'a', [tryOf('echo', true, '5.5.5.5'), tryOf('echo', false, null, 2)]), run('b', 'b', [tryOf('echo', true, '6.6.6.6')]), run('default', null, [tryOf('echo', true, '7.7.7.7')])], t);
+    const differ = file(
+      [
+        run('a', 'a', [tryOf('echo', true, '5.5.5.5'), tryOf('echo', false, null, 2)]),
+        run('b', 'b', [tryOf('echo', true, '6.6.6.6')]),
+        run('default', null, [tryOf('echo', true, '7.7.7.7')]),
+      ],
+      t,
+    );
     expect(differ.comparison).toEqual({ identities_differ: true, shared_between_identities: [], shared_with_default: [], gateways_differ: true });
     const md = renderIdentities(differ);
     expect(md).toContain('in this run the echo saw a at 5.5.5.5 and b at 6.6.6.6: different');
     expect(md).not.toMatch(/unlinkable(?! is)/i);
     expect(md).toContain('1 of 2'); // the failed echo attempt is counted
 
-    const same = file([run('a', 'a', [tryOf('echo', true, '5.5.5.5')]), run('b', 'b', [tryOf('echo', true, '5.5.5.5')]), run('default', null, [tryOf('echo', true, '5.5.5.5')])], t);
+    const same = file(
+      [
+        run('a', 'a', [tryOf('echo', true, '5.5.5.5')]),
+        run('b', 'b', [tryOf('echo', true, '5.5.5.5')]),
+        run('default', null, [tryOf('echo', true, '5.5.5.5')]),
+      ],
+      t,
+    );
     expect(same.comparison.identities_differ).toBe(false);
     expect(same.comparison.shared_with_default).toEqual(['5.5.5.5']);
     expect(renderIdentities(same)).toContain('the same address for both identities (5.5.5.5)');
@@ -138,7 +234,14 @@ describe('identities check', () => {
   });
 
   it('a tunnel that never went ready is shown as such, not as a measurement', () => {
-    const bad: IdTunnel = { ...tunnel('b', null), ready: false, wait_error: 'not ready after 300 s (failed, probe_failed)', total_ms: null, setup_ms: null, first_probe_ms: null };
+    const bad: IdTunnel = {
+      ...tunnel('b', null),
+      ready: false,
+      wait_error: 'not ready after 300 s (failed, probe_failed)',
+      total_ms: null,
+      setup_ms: null,
+      first_probe_ms: null,
+    };
     const f = file([run('a', 'a', [tryOf('echo', true, '5.5.5.5')])], [tunnel('a', 'GA'), bad]);
     const md = renderIdentities(f);
     expect(md).toContain('not ready: not ready after 300 s (failed, probe_failed)');

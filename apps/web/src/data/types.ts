@@ -19,14 +19,7 @@ export const RUN_FILES = [
 ] as const;
 export type RunFile = (typeof RUN_FILES)[number];
 
-export type Status =
-  | 'escaped'
-  | 'tunnelled'
-  | 'blocked'
-  | 'failed'
-  | 'not_attempted'
-  | 'skipped'
-  | 'unknown';
+export type Status = 'escaped' | 'tunnelled' | 'blocked' | 'failed' | 'not_attempted' | 'skipped' | 'unknown';
 
 export interface ModeSummary {
   escaped: number;

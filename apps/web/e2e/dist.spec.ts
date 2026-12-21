@@ -44,7 +44,10 @@ test('the built page shows no IPv4 address that is not in the run files', () => 
   }
   // the scan is not vacuous: the page's own data carries addresses from the run
   expect(seen).toBeGreaterThan(0);
-  const main = text.filter((p) => /assets\/index-.*\.js$/.test(p)).map((p) => readFileSync(p, 'utf8')).join('');
+  const main = text
+    .filter((p) => /assets\/index-.*\.js$/.test(p))
+    .map((p) => readFileSync(p, 'utf8'))
+    .join('');
   expect(main).toContain('203.0.113.7');
   expect(strays).toEqual([]);
 });

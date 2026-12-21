@@ -30,7 +30,12 @@ export const CHAINS: Chains = {
     // The BNB Chain endpoint has no WebSocket (checked 2026-12-21, docs/bnb-stack.md); PublicNode's does.
     ws: 'wss://opbnb-testnet.publicnode.com',
   },
-  greenfield: { id: 'greenfield_5600-1', name: 'Greenfield testnet', mcpNetwork: 'testnet', tendermint: 'https://gnfd-testnet-fullnode-tendermint-us.bnbchain.org' },
+  greenfield: {
+    id: 'greenfield_5600-1',
+    name: 'Greenfield testnet',
+    mcpNetwork: 'testnet',
+    tendermint: 'https://gnfd-testnet-fullnode-tendermint-us.bnbchain.org',
+  },
 };
 
 export const TESTNET_IDS: ReadonlySet<number | string> = new Set([97, 5611, 'greenfield_5600-1']);
@@ -41,7 +46,9 @@ export class MainnetRefused extends Error {}
 export function assertTestnets(ids: ReadonlyArray<number | string>): void {
   const bad = ids.filter((i) => !TESTNET_IDS.has(i));
   if (bad.length > 0) {
-    throw new MainnetRefused(`refusing to start: chain id ${bad.join(', ')} is not one of the testnets 97, 5611, greenfield_5600-1 (Airlock's agent runs on testnets only)`);
+    throw new MainnetRefused(
+      `refusing to start: chain id ${bad.join(', ')} is not one of the testnets 97, 5611, greenfield_5600-1 (Airlock's agent runs on testnets only)`,
+    );
   }
 }
 

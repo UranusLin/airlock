@@ -34,18 +34,51 @@ function fakeIo(calls: string[][], boxLines: string[]): Io {
       calls.push([cmd, ...args]);
       const hooks: Array<(l: string) => void> = [];
       setTimeout(() => boxLines.forEach((l) => hooks.forEach((h) => h(l))), 5);
-      return { lines: boxLines, errTail: () => `oops ${KEY}`, onLine: (f) => hooks.push(f), write: () => {}, done: new Promise((r) => setTimeout(() => r(0), 20)), kill: () => {} };
+      return {
+        lines: boxLines,
+        errTail: () => `oops ${KEY}`,
+        onLine: (f) => hooks.push(f),
+        write: () => {},
+        done: new Promise((r) => setTimeout(() => r(0), 20)),
+        kill: () => {},
+      };
     },
   };
 }
 
 describe('runAgent', () => {
-  it('passes the key by name, and writes it nowhere (nor this machine\'s address)', async () => {
+  it("passes the key by name, and writes it nowhere (nor this machine's address)", async () => {
     const out = mkdtempSync(join(tmpdir(), 'airlock-agent-'));
     const calls: string[][] = [];
-    const step = { step: 'mcp-reads', status: 'failed', reason: `server said ${KEY} from ${DIRECT}`, tx: null, chain: 97, ms: 1000, t: T, done: T + 5, attempts: 1, failures: 1, timeouts: 0, destinations: ['data-seed-prebsc-1-s1.binance.org:8545'], calls: [], detail: { k: KEY.slice(2).toUpperCase() } };
+    const step = {
+      step: 'mcp-reads',
+      status: 'failed',
+      reason: `server said ${KEY} from ${DIRECT}`,
+      tx: null,
+      chain: 97,
+      ms: 1000,
+      t: T,
+      done: T + 5,
+      attempts: 1,
+      failures: 1,
+      timeouts: 0,
+      destinations: ['data-seed-prebsc-1-s1.binance.org:8545'],
+      calls: [],
+      detail: { k: KEY.slice(2).toUpperCase() },
+    };
     const lines = [`STEP ${JSON.stringify(step)}`, 'AGENT {"node":"v24.22.1","chains":[97,5611,"greenfield_5600-1"]}'];
-    const flow = { t: new Date((T + 1) * 1000).toISOString(), id: 7, seq: 2, proto: 'tcp', via: 'transparent', host: 'data-seed-prebsc-1-s1.binance.org', ip: '15.197.198.189', port: 8545, verdict: 'tunnelled', reason: null };
+    const flow = {
+      t: new Date((T + 1) * 1000).toISOString(),
+      id: 7,
+      seq: 2,
+      proto: 'tcp',
+      via: 'transparent',
+      host: 'data-seed-prebsc-1-s1.binance.org',
+      ip: '15.197.198.189',
+      port: 8545,
+      verdict: 'tunnelled',
+      reason: null,
+    };
     const errs: string[] = [];
     const clock = { t: Date.now() };
     const r = await runAgent(
@@ -53,7 +86,12 @@ describe('runAgent', () => {
         root: '/repo',
         stateDir: join(out, '.state'),
         control: {
-          request: async (_m, path) => ({ status: 200, body: path.includes('since=0') ? '{"seq":1,"id":1,"t":"x","proto":"dns","via":"dns","host":null,"ip":null,"port":53,"verdict":"tunnelled","reason":null}\n' : `${JSON.stringify(flow)}\n` }),
+          request: async (_m, path) => ({
+            status: 200,
+            body: path.includes('since=0')
+              ? '{"seq":1,"id":1,"t":"x","proto":"dns","via":"dns","host":null,"ip":null,"port":53,"verdict":"tunnelled","reason":null}\n'
+              : `${JSON.stringify(flow)}\n`,
+          }),
         },
         ensureReady: async () => {},
         err: (l) => errs.push(l),
@@ -70,7 +108,9 @@ describe('runAgent', () => {
     );
     const box = calls.find((c) => c.includes('run') && c.includes('box'))!;
     expect(box).toContain('AIRLOCK_AGENT_PK');
-    const everything = [...calls.flat(), ...errs, ...readdirSync(join(out, 'r1')).map((f) => readFileSync(join(out, 'r1', f), 'utf8'))].join('\n').toLowerCase();
+    const everything = [...calls.flat(), ...errs, ...readdirSync(join(out, 'r1')).map((f) => readFileSync(join(out, 'r1', f), 'utf8'))]
+      .join('\n')
+      .toLowerCase();
     expect(everything).not.toContain(KEY.slice(2).toLowerCase());
     expect(everything).not.toContain(DIRECT);
     expect(r.agent.key).toBe(true);
@@ -111,7 +151,9 @@ describe('inBox with an identity', () => {
     // The identities measurement: an identity box, then the default box.
     await inBox(d, o({ AIRLOCK_IDENTITY: 'measure-a' }));
     await inBox(d, o({}));
-    const seq = calls.filter((c) => c[0] === 'control' || (c[0] === 'docker' && c.includes('compose') && c.includes('run'))).map((c) => (c[0] === 'control' ? `${c[1]} ${c[2]}` : c.some((x) => x.startsWith('AIRLOCK_IDENTITY=')) ? 'identity box' : 'default box'));
+    const seq = calls
+      .filter((c) => c[0] === 'control' || (c[0] === 'docker' && c.includes('compose') && c.includes('run')))
+      .map((c) => (c[0] === 'control' ? `${c[1]} ${c[2]}` : c.some((x) => x.startsWith('AIRLOCK_IDENTITY=')) ? 'identity box' : 'default box'));
     expect(seq).toEqual(['POST /identity-required/10.77.0.10', 'identity box', 'DELETE /identity-required/10.77.0.10', 'default box']);
   });
 });

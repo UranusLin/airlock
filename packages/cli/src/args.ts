@@ -122,7 +122,9 @@ export const IDENTITY_LABEL = /^[a-z0-9_-]{1,32}$/;
 
 export function label(v: string): string {
   if (!IDENTITY_LABEL.test(v) || v === 'default') {
-    throw new UsageError(`--identity needs a label of 1 to 32 characters from a-z, 0-9, _ and - (not "default", which is the default tunnel), not ${JSON.stringify(v)}`);
+    throw new UsageError(
+      `--identity needs a label of 1 to 32 characters from a-z, 0-9, _ and - (not "default", which is the default tunnel), not ${JSON.stringify(v)}`,
+    );
   }
   return v;
 }
@@ -201,7 +203,9 @@ export function parseArgs(argv: string[]): Command {
         const a = rest[i];
         if (a === '--modes') {
           other = true;
-          const want = value(a, rest[++i]).split(',').map((m) => m.trim());
+          const want = value(a, rest[++i])
+            .split(',')
+            .map((m) => m.trim());
           for (const m of want) if (!(all as readonly string[]).includes(m)) throw new UsageError(`escape: unknown mode ${m} (${all.join(', ')})`);
           modes = all.filter((m) => want.includes(m));
         } else if (a === '--samples') {
@@ -209,7 +213,8 @@ export function parseArgs(argv: string[]): Command {
           samples = int(a, rest[++i], 1);
         } else if (a === '--redecide') {
           redecide = value(a, rest[++i]);
-          if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(redecide)) throw new UsageError(`escape: --redecide needs a run id (a directory name under the output directory), not ${redecide}`);
+          if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(redecide))
+            throw new UsageError(`escape: --redecide needs a run id (a directory name under the output directory), not ${redecide}`);
         } else if (a === '--out') out = value(a, rest[++i]);
         else throw new UsageError(`escape: unknown argument ${a}`);
       }
@@ -232,8 +237,11 @@ export function parseArgs(argv: string[]): Command {
           redecide = true;
         } else if (a === '--out') out = value(a, rest[++i]);
         else if (a === '--steps') {
-          const want = value(a, rest[++i]).split(',').map((x) => x.trim());
-          for (const w of want) if (!(AGENT_STEPS as readonly string[]).includes(w)) throw new UsageError(`agent: unknown step ${w} (${AGENT_STEPS.join(', ')})`);
+          const want = value(a, rest[++i])
+            .split(',')
+            .map((x) => x.trim());
+          for (const w of want)
+            if (!(AGENT_STEPS as readonly string[]).includes(w)) throw new UsageError(`agent: unknown step ${w} (${AGENT_STEPS.join(', ')})`);
           steps = AGENT_STEPS.filter((x) => want.includes(x));
         } else throw new UsageError(`agent: unknown argument ${a}`);
       }

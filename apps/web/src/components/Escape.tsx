@@ -29,7 +29,9 @@ export function Headline({ escape }: { escape: EscapeView | null }) {
                   <StatusMark status={s.escaped > 0 ? 'escaped' : 'tunnelled'} label={s.escaped > 0 ? 'escaped' : 'none escaped'} />
                 </div>
                 {m === 'guard-doc' && s.detected !== null ? (
-                  <p className="count-sub">The check reported {s.detected} of these {s.escaped}.</p>
+                  <p className="count-sub">
+                    The check reported {s.detected} of these {s.escaped}.
+                  </p>
                 ) : null}
                 {extra.length ? <p className="count-sub">Not counted: {extra.join(', ')}.</p> : null}
               </>
@@ -48,13 +50,9 @@ function CellView({ cell, mode, known }: { cell: Cell; mode: ModeId; known: Read
   const why = cell.status === 'not_attempted' || cell.status === 'skipped' ? cell.detail : null;
   return (
     <>
-      <span className="cell-mode">
-        {MODE_LABEL[mode]}
-      </span>
+      <span className="cell-mode">{MODE_LABEL[mode]}</span>
       <StatusMark status={cell.status} />
-      {mode === 'guard-doc' && cell.detected !== null ? (
-        <span className="cell-extra">check {cell.detected ? 'reported it' : 'did not report it'}</span>
-      ) : null}
+      {mode === 'guard-doc' && cell.detected !== null ? <span className="cell-extra">check {cell.detected ? 'reported it' : 'did not report it'}</span> : null}
       {cell.seenIp ? (
         <span className="cell-extra">
           echo saw <Ip ip={cell.seenIp} />
@@ -159,7 +157,11 @@ function Evidence({ row, modes, known }: { row: AttemptRow; modes: ModeId[]; kno
                 Program error: <Text text={c.programError} known={known} />
               </p>
             ) : null}
-            {c.retries ? <p className="evidence-meta">Retried {c.retries} time{c.retries === 1 ? '' : 's'}.</p> : null}
+            {c.retries ? (
+              <p className="evidence-meta">
+                Retried {c.retries} time{c.retries === 1 ? '' : 's'}.
+              </p>
+            ) : null}
           </section>
         );
       })}
@@ -177,15 +179,14 @@ export function Replay({ escape, runId, known }: { escape: EscapeView | null; ru
   return (
     <div ref={ref} className={`replay ${playing ? 'is-playing' : ''}`} data-testid="replay" key={round}>
       <p className="replay-label">
-        <strong>Replay of recorded observations.</strong> Run <code>{runId}</code>, recorded {day(escape.startedAt)} from{' '}
-        {utc(escape.startedAt)} to {utc(escape.finishedAt)}, code <code>{shortCommit(escape.codeCommit)}</code>
+        <strong>Replay of recorded observations.</strong> Run <code>{runId}</code>, recorded {day(escape.startedAt)} from {utc(escape.startedAt)} to{' '}
+        {utc(escape.finishedAt)}, code <code>{shortCommit(escape.codeCommit)}</code>
         {escape.rulesVersion ? (
           <>
             , rules <code>{escape.rulesVersion}</code>
           </>
         ) : null}
-        {escape.reassembled ? ', verdicts rebuilt from observations.json' : ''}. Nothing here runs again; the rows resolve in the
-        order the suite ran them.{' '}
+        {escape.reassembled ? ', verdicts rebuilt from observations.json' : ''}. Nothing here runs again; the rows resolve in the order the suite ran them.{' '}
         <button type="button" className="link-button" onClick={() => setRound((r) => r + 1)}>
           Play again
         </button>

@@ -71,7 +71,11 @@ export class McpClient {
   }
 
   async initialize(signal?: AbortSignal): Promise<{ serverInfo?: { name?: string; version?: string }; protocolVersion?: string }> {
-    const r = (await this.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'airlock-agent', version: '0.1.0' } }, signal)) as {
+    const r = (await this.request(
+      'initialize',
+      { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'airlock-agent', version: '0.1.0' } },
+      signal,
+    )) as {
       serverInfo?: { name?: string; version?: string };
       protocolVersion?: string;
     };

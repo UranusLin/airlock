@@ -299,7 +299,13 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
   const targetIps = new Map<string, string[]>();
   for (const t of arr(obs?.targets)) {
     const name = str(arr(t)[0]);
-    if (name) targetIps.set(name, arr(arr(t)[1]).map(str).filter((x): x is string => !!x));
+    if (name)
+      targetIps.set(
+        name,
+        arr(arr(t)[1])
+          .map(str)
+          .filter((x): x is string => !!x),
+      );
   }
   const rows = new Map<string, AttemptRow>();
   const modes: ModeId[] = [];
@@ -322,11 +328,15 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
       const row = rows.get(id) ?? { id, what: redact(str(a.what) ?? '', known), target: redact(str(a.target) ?? '', known), cells: {} };
       let evidence: Evidence | null = null;
       if (run || captureOf) {
-        const raws = arr(run?.raws).map(obj).filter((r): r is J => !!r && str(obj(r.spec)?.id) === id);
+        const raws = arr(run?.raws)
+          .map(obj)
+          .filter((r): r is J => !!r && str(obj(r.spec)?.id) === id);
         const raw = raws[raws.length - 1] ?? null;
         const w = obj(raw?.window);
         const win = w && num(w.start) !== null && num(w.end) !== null ? { start: num(w.start)!, end: num(w.end)! } : null;
-        const flowIds = arr(a.flow_ids).map(num).filter((x): x is number => x !== null);
+        const flowIds = arr(a.flow_ids)
+          .map(num)
+          .filter((x): x is number => x !== null);
         const lines = flowIds.map((fid) => flowLineOf(flowsById.get(fid), known)).filter((x): x is FlowLine => !!x);
         const local = obj(raw?.local);
         const err = str(local?.error);
@@ -337,10 +347,10 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
         const to = new Set<string>([
           ...(tname ? (targetIps.get(tname) ?? []) : []),
           ...(tip ? [tip] : []),
-          ...arr(raw?.extraIps).map(str).filter((x): x is string => !!x),
-          ...(tproto !== 'udp'
-            ? flowIds.map((fid) => str(obj(flowsById.get(fid))?.ip)).filter((x): x is string => !!x)
-            : []),
+          ...arr(raw?.extraIps)
+            .map(str)
+            .filter((x): x is string => !!x),
+          ...(tproto !== 'udp' ? flowIds.map((fid) => str(obj(flowsById.get(fid))?.ip)).filter((x): x is string => !!x) : []),
         ]);
         const tport = num(target?.port);
         evidence = {
@@ -387,7 +397,10 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
 
 function statsOf(v: unknown): Stats | null {
   const s = obj(v);
-  const n = num(s?.n), min = num(s?.min), median = num(s?.median), max = num(s?.max);
+  const n = num(s?.n),
+    min = num(s?.min),
+    median = num(s?.median),
+    max = num(s?.max);
   return n !== null && min !== null && median !== null && max !== null ? { n, min, median, max } : null;
 }
 
@@ -426,7 +439,9 @@ function buildTimeline(ft: J | null, rr: J | null, limits: string[], flowLine: (
       detectS: num(s.detect_s),
       recoverS: num(s.recover_s),
       relaysDropped: num(s.relays_dropped),
-      relayIds: arr(s.relay_ids).map(num).filter((x): x is number => x !== null),
+      relayIds: arr(s.relay_ids)
+        .map(num)
+        .filter((x): x is number => x !== null),
       relays: arr(s.relay_ids)
         .map(num)
         .filter((x): x is number => x !== null)
@@ -563,13 +578,18 @@ function buildAgent(ag: J | null, known: Set<string>, limits: string[]): AgentVi
       .map(obj)
       .filter((c): c is J => !!c && !!str(c.name))
       .map((c) => {
-        const attempts = arr(c.attempts).map(obj).filter((x): x is J => !!x);
+        const attempts = arr(c.attempts)
+          .map(obj)
+          .filter((x): x is J => !!x);
         return {
           name: str(c.name)!,
           chain: c.chain === null || c.chain === undefined ? null : String(c.chain),
           ok: bool(c.ok),
           tries: attempts.length,
-          errors: attempts.map((x) => str(x.error)).filter((e): e is string => !!e).map((e) => redact(e, known)),
+          errors: attempts
+            .map((x) => str(x.error))
+            .filter((e): e is string => !!e)
+            .map((e) => redact(e, known)),
         };
       });
     const detail: Record<string, string> = {};

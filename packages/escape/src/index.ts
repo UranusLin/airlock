@@ -2,7 +2,24 @@ export { ATTEMPTS, attempt } from './attempts.js';
 export type { AttemptSpec } from './attempts.js';
 export { decideRun, markdown, redecide, sanitizeObservations, scrubContext, writeRun, GUARD_SOURCES } from './assemble.js';
 export type { Decided, ModeRun, Observations } from './assemble.js';
-export { Cleanup, EscapeInterrupted, REAL_IO, clockOffset, exitIfaces, flowsSince, gitState, hostDirectFromEcho, imageId, nymAddresses, resolveAll, runEscape, runIdOf, runRedecide, startCapture, stopCapture } from './run.js';
+export {
+  Cleanup,
+  EscapeInterrupted,
+  REAL_IO,
+  clockOffset,
+  exitIfaces,
+  flowsSince,
+  gitState,
+  hostDirectFromEcho,
+  imageId,
+  nymAddresses,
+  resolveAll,
+  runEscape,
+  runIdOf,
+  runRedecide,
+  startCapture,
+  stopCapture,
+} from './run.js';
 export type { Ctx, EscapeDeps, EscapeOpts, Io, Live, Proc } from './run.js';
 export { aggregateOuter, classifyOuter, outerDestinations, NYM_API_HOSTS, NYM_CLIENT_RESOLVERS } from './outer.js';
 export type { DestClass, Known, OuterDestination, OuterDestinations, OuterTraffic } from './outer.js';

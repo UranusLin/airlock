@@ -21,7 +21,13 @@ export const ORDER: readonly StepName[] = ['identity', 'mcp-reads', 'subscribe',
 /** Steps that sign: skipped without a key. */
 export const SIGNING: ReadonlySet<StepName> = new Set(['identity', 'pay', 'evidence']);
 
-const IMPL: Record<StepName, StepImpl> = { identity: (c) => identity(c), 'mcp-reads': mcpReads, subscribe: (c) => subscribe(c), pay, evidence: (c) => evidence(c) };
+const IMPL: Record<StepName, StepImpl> = {
+  identity: (c) => identity(c),
+  'mcp-reads': mcpReads,
+  subscribe: (c) => subscribe(c),
+  pay,
+  evidence: (c) => evidence(c),
+};
 
 function destinations(ctx: AgentCtx, s: StepName): string[] {
   switch (s) {
@@ -46,7 +52,21 @@ export async function runSteps(ctx: AgentCtx, steps: readonly StepName[], onStep
     const base = { step, t: t0 / 1000, destinations: destinations(ctx, step) };
     let rec: StepRecord;
     if (SIGNING.has(step) && !ctx.signer) {
-      rec = { ...base, status: 'skipped', reason: 'no key', skipped: 'no key', tx: null, chain: null, ms: 0, done: t0 / 1000, attempts: 0, failures: 0, timeouts: 0, calls: [], detail: {} };
+      rec = {
+        ...base,
+        status: 'skipped',
+        reason: 'no key',
+        skipped: 'no key',
+        tx: null,
+        chain: null,
+        ms: 0,
+        done: t0 / 1000,
+        attempts: 0,
+        failures: 0,
+        timeouts: 0,
+        calls: [],
+        detail: {},
+      };
     } else {
       ctx.say(`agent: ${step}`);
       try {
@@ -66,7 +86,20 @@ export async function runSteps(ctx: AgentCtx, steps: readonly StepName[], onStep
           detail: o.detail,
         };
       } catch (e) {
-        rec = { ...base, status: 'failed', reason: redact(e instanceof Error ? e.message : String(e)).slice(0, 500), tx: null, chain: null, ms: ctx.clock.now() - t0, done: ctx.clock.now() / 1000, attempts: 0, failures: 0, timeouts: 0, calls: [], detail: {} };
+        rec = {
+          ...base,
+          status: 'failed',
+          reason: redact(e instanceof Error ? e.message : String(e)).slice(0, 500),
+          tx: null,
+          chain: null,
+          ms: ctx.clock.now() - t0,
+          done: ctx.clock.now() / 1000,
+          attempts: 0,
+          failures: 0,
+          timeouts: 0,
+          calls: [],
+          detail: {},
+        };
       }
     }
     // Belt and braces: nothing leaves this function with the key in it.
@@ -103,7 +136,15 @@ async function main(argv: string[]): Promise<number> {
   ctx.say(`agent: node ${process.version}; key ${signer ? 'present' : 'absent: signing steps are skipped'}; chains ${configuredIds(CHAINS).join(', ')}`);
   const t = Date.now() / 1000;
   const recs = await runSteps(ctx, steps, (r) => process.stdout.write(`STEP ${JSON.stringify(r)}\n`));
-  const meta = { node: process.version, key: signer !== null, address: signer?.address ?? null, chains: configuredIds(CHAINS), steps: recs.map((r) => r.step), t, done: Date.now() / 1000 };
+  const meta = {
+    node: process.version,
+    key: signer !== null,
+    address: signer?.address ?? null,
+    chains: configuredIds(CHAINS),
+    steps: recs.map((r) => r.step),
+    t,
+    done: Date.now() / 1000,
+  };
   process.stdout.write(`AGENT ${redact(JSON.stringify(meta))}\n`);
   return 0;
 }

@@ -50,9 +50,26 @@ export interface AgentFile {
    * rules (set by the first re-match, kept by later ones): `result` is what
    * that match gives now, `recorded_result` what the file said then.
    */
-  first_decision?: { result: 'PASS' | 'FAIL'; reasons: string[]; recorded_result: 'PASS' | 'FAIL'; decided_at: string; code_commit: string; flow_ids: Record<string, number[]> };
+  first_decision?: {
+    result: 'PASS' | 'FAIL';
+    reasons: string[];
+    recorded_result: 'PASS' | 'FAIL';
+    decided_at: string;
+    code_commit: string;
+    flow_ids: Record<string, number[]>;
+  };
   /** Steps re-run later (e.g. evidence after the report), with their own flows and outer capture. */
-  reruns?: Array<{ steps: StepName[]; started: string; finished: string; code_commit: string; code_dirty: boolean; flows: AgentFile['flows']; outer_destinations: AgentFile['outer_destinations']; result: 'PASS' | 'FAIL'; reasons: string[] }>;
+  reruns?: Array<{
+    steps: StepName[];
+    started: string;
+    finished: string;
+    code_commit: string;
+    code_dirty: boolean;
+    flows: AgentFile['flows'];
+    outer_destinations: AgentFile['outer_destinations'];
+    result: 'PASS' | 'FAIL';
+    reasons: string[];
+  }>;
 }
 
 export function summarise(steps: AgentStepOut[]): AgentFile['summary'] {
@@ -98,7 +115,8 @@ export function stepEvidence(steps: AgentStepOut[], flows: FlowLine[]): string[]
   for (const s of steps) {
     if (s.status === 'skipped') continue;
     if (s.flow_ids.length === 0 && s.refused.length === 0 && s.other_flow_ids.length === 0) out.push(`step ${s.step} ran but no flow line matches it`);
-    else if (s.status === 'ok' && !s.flow_ids.some((id) => byId.get(id)?.proto === 'tcp')) out.push(`step ${s.step} says ok but no tunnelled TCP line matches it`);
+    else if (s.status === 'ok' && !s.flow_ids.some((id) => byId.get(id)?.proto === 'tcp'))
+      out.push(`step ${s.step} says ok but no tunnelled TCP line matches it`);
   }
   return out;
 }
@@ -124,7 +142,14 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
   let first = a.first_decision;
   if (!first && !a.reassembled) {
     const was = [...kept, ...stepEvidence(a.steps, lines)];
-    first = { result: was.length === 0 ? 'PASS' : 'FAIL', reasons: was, recorded_result: a.result, decided_at: a.finished, code_commit: a.code_commit, flow_ids: Object.fromEntries(a.steps.map((s) => [s.step, s.flow_ids])) };
+    first = {
+      result: was.length === 0 ? 'PASS' : 'FAIL',
+      reasons: was,
+      recorded_result: a.result,
+      decided_at: a.finished,
+      code_commit: a.code_commit,
+      flow_ids: Object.fromEntries(a.steps.map((s) => [s.step, s.flow_ids])),
+    };
   }
   const baseNote = a.note.replace(/ Re-matched on .*$/s, '');
   return {
@@ -133,7 +158,14 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
     reasons,
     result: reasons.length === 0 ? 'PASS' : 'FAIL',
     summary: summarise(steps),
-    flows: { total: flows.length, tunnelled: flows.filter((l) => l.verdict === 'tunnelled').length, refused: flows.filter((l) => l.verdict === 'refused').length, unattributed, seq_from: a.flows.seq_from, seq_to: flows.reduce((m, l) => Math.max(m, l.seq), a.flows.seq_from - 1) },
+    flows: {
+      total: flows.length,
+      tunnelled: flows.filter((l) => l.verdict === 'tunnelled').length,
+      refused: flows.filter((l) => l.verdict === 'refused').length,
+      unattributed,
+      seq_from: a.flows.seq_from,
+      seq_to: flows.reduce((m, l) => Math.max(m, l.seq), a.flows.seq_from - 1),
+    },
     reassembled: true,
     redecided_at: at,
     ...(first ? { first_decision: first } : {}),
@@ -142,13 +174,24 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
 }
 
 /** Builds agent.json from what the box printed and what exit saw. Pure (tests call it). */
-export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'code' | 'errTail' | 'exitImage' | 'boxImage'> & { settled?: boolean }, printed: ReturnType<typeof parseAgentOutput>, meta: { id: string; commit: string; dirty: boolean; started: string; finished: string; key: boolean }, wanted: readonly StepName[]): AgentFile {
+export function assembleAgent(
+  run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'code' | 'errTail' | 'exitImage' | 'boxImage'> & { settled?: boolean },
+  printed: ReturnType<typeof parseAgentOutput>,
+  meta: { id: string; commit: string; dirty: boolean; started: string; finished: string; key: boolean },
+  wanted: readonly StepName[],
+): AgentFile {
   const reasons: string[] = [];
   const { byStep, unattributed } = attribute(run.flows, printed.steps);
   const steps: AgentStepOut[] = printed.steps.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
-  for (const w of wanted) if (!printed.steps.some((s) => s.step === w)) reasons.push(`step ${w} printed no result (agent exit code ${run.code}: ${run.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)})`);
-  if (run.outer.capture && !run.outer.capture.ok) reasons.push(`exit's outer capture: ${run.outer.capture.error ?? 'not ok'} (tcpdump -r exit ${run.outer.capture.read_exit ?? 'not recorded'}, ${run.outer.capture.packets} packets): a capture that is missing, empty or unreadable proves nothing`);
-  if (run.outer.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${run.outer.other.length} destination(s) that are not Nym infrastructure`);
+  for (const w of wanted)
+    if (!printed.steps.some((s) => s.step === w))
+      reasons.push(`step ${w} printed no result (agent exit code ${run.code}: ${run.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)})`);
+  if (run.outer.capture && !run.outer.capture.ok)
+    reasons.push(
+      `exit's outer capture: ${run.outer.capture.error ?? 'not ok'} (tcpdump -r exit ${run.outer.capture.read_exit ?? 'not recorded'}, ${run.outer.capture.packets} packets): a capture that is missing, empty or unreadable proves nothing`,
+    );
+  if (run.outer.other.length > 0)
+    reasons.push(`exit's outer interface carried traffic to ${run.outer.other.length} destination(s) that are not Nym infrastructure`);
   const odd = run.flows.filter((l) => l.verdict !== 'tunnelled' && l.verdict !== 'refused');
   if (odd.length > 0) reasons.push(`${odd.length} flow line(s) neither tunnelled nor refused`);
   reasons.push(...stepEvidence(steps, run.flows));
@@ -178,8 +221,7 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
       seq_to: run.flows.reduce((m, l) => Math.max(m, l.seq), run.since),
     },
     outer_destinations: { ...run.outer, classes: CLASSES },
-    note:
-      'Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step\'s expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step\'s window to other destinations. Step times are the box\'s clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit\'s outer interface during the run. Skipped steps were not run ("no key": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server\'s own ("took too long to respond").',
+    note: "Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step's expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step's window to other destinations. Step times are the box's clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit's outer interface during the run. Skipped steps were not run (\"no key\": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server's own (\"took too long to respond\").",
   };
 }
 
@@ -223,14 +265,21 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
     },
   });
   const printed = parseAgentOutput(run.lines.map(redact));
-  const agent = assembleAgent({ ...run, errTail: redact(run.errTail) }, printed, { id: o.id, commit: git.commit, dirty: git.dirty, started, finished: new Date(d.now()).toISOString(), key: Boolean(key && key.trim()) }, wanted);
+  const agent = assembleAgent(
+    { ...run, errTail: redact(run.errTail) },
+    printed,
+    { id: o.id, commit: git.commit, dirty: git.dirty, started, finished: new Date(d.now()).toISOString(), key: Boolean(key && key.trim()) },
+    wanted,
+  );
   // A partial run (e.g. `--steps evidence`) replaces those steps in an existing agent.json; the
   // earlier run's flows and outer capture stay at the top, the partial run's are kept under `reruns`.
   const file = join(dir, 'agent.json');
   let merged: AgentFile = agent;
   if (o.steps && existsSync(file)) {
     const old = JSON.parse(readFileSync(file, 'utf8')) as AgentFile;
-    const steps = ORDER.map((n) => agent.steps.find((s) => s.step === n) ?? old.steps.find((s) => s.step === n)).filter((s): s is AgentStepOut => s !== undefined);
+    const steps = ORDER.map((n) => agent.steps.find((s) => s.step === n) ?? old.steps.find((s) => s.step === n)).filter(
+      (s): s is AgentStepOut => s !== undefined,
+    );
     const reasons = [...new Set([...old.reasons, ...agent.reasons])];
     merged = {
       ...old,
@@ -238,7 +287,20 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
       reasons,
       result: reasons.length === 0 ? 'PASS' : 'FAIL',
       summary: summarise(steps),
-      reruns: [...(old.reruns ?? []), { steps: wanted, started: agent.started, finished: agent.finished, code_commit: agent.code_commit, code_dirty: agent.code_dirty, flows: agent.flows, outer_destinations: agent.outer_destinations, result: agent.result, reasons: agent.reasons }],
+      reruns: [
+        ...(old.reruns ?? []),
+        {
+          steps: wanted,
+          started: agent.started,
+          finished: agent.finished,
+          code_commit: agent.code_commit,
+          code_dirty: agent.code_dirty,
+          flows: agent.flows,
+          outer_destinations: agent.outer_destinations,
+          result: agent.result,
+          reasons: agent.reasons,
+        },
+      ],
     };
   }
   const text = redact(sanitize(JSON.stringify(merged, null, 2), scrubber(run.flows, run.outer, direct)));

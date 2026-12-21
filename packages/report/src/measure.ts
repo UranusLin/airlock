@@ -76,11 +76,21 @@ export function flowResults(box: Parsed, direct: Parsed, want: number, cap: numb
   return FLOWS.map((f) => {
     const skip = box.skips.get(f.id) ?? direct.skips.get(f.id) ?? null;
     if (skip) return { id: f.id, what: f.what, chain: f.chain, skipped: skip, mixnet: null, direct: null };
-    return { id: f.id, what: f.what, chain: f.chain, skipped: null, mixnet: stats(box.samples.get(f.id) ?? [], want, cap), direct: stats(direct.samples.get(f.id) ?? [], want, cap) };
+    return {
+      id: f.id,
+      what: f.what,
+      chain: f.chain,
+      skipped: null,
+      mixnet: stats(box.samples.get(f.id) ?? [], want, cap),
+      direct: stats(direct.samples.get(f.id) ?? [], want, cap),
+    };
   });
 }
 
-export async function runMeasure(d: StageDeps & { hostEcho?: (service: string) => Promise<string | null> }, o: MeasureOpts): Promise<{ latency: LatencyFile; sourceip: SourceIpFile }> {
+export async function runMeasure(
+  d: StageDeps & { hostEcho?: (service: string) => Promise<string | null> },
+  o: MeasureOpts,
+): Promise<{ latency: LatencyFile; sourceip: SourceIpFile }> {
   const env = o.env ?? process.env;
   const want = o.want ?? WANT;
   const cap = o.cap ?? CAP;
@@ -93,7 +103,8 @@ export async function runMeasure(d: StageDeps & { hostEcho?: (service: string) =
     [join(d.root, 'packages', 'report', 'box'), `${PK}/report/box`],
     [join(d.root, 'packages', 'agent', 'box'), `${PK}/agent/box`],
   ];
-  const spec = (echo: string[]) => JSON.stringify({ flows: FLOWS.map((f) => f.id), want, cap, timeoutMs: TIMEOUT_MS, pauseMs: PAUSE_MS, fastFailPauseMs: FAST_FAIL_PAUSE_MS, echo });
+  const spec = (echo: string[]) =>
+    JSON.stringify({ flows: FLOWS.map((f) => f.id), want, cap, timeoutMs: TIMEOUT_MS, pauseMs: PAUSE_MS, fastFailPauseMs: FAST_FAIL_PAUSE_MS, echo });
   const limit = samplerLimitMs(FLOWS.length, cap) + 5 * 60_000;
   const progress = (path: string) => (l: string) => {
     if (l.startsWith('SAMPLE ')) {
@@ -102,14 +113,35 @@ export async function runMeasure(d: StageDeps & { hostEcho?: (service: string) =
     }
   };
   d.err('measure: in the box (mixnet): echo service, then the latency flows');
-  const box = await inBox(d, { name: 'airlock-measure', mounts, passByName, env: {}, argv: ['node', `${PK}/report/box/latency.ts`, spec(ECHO_SERVICES)], timeoutMs: limit, onLine: progress('mixnet') });
+  const box = await inBox(d, {
+    name: 'airlock-measure',
+    mounts,
+    passByName,
+    env: {},
+    argv: ['node', `${PK}/report/box/latency.ts`, spec(ECHO_SERVICES)],
+    timeoutMs: limit,
+    onLine: progress('mixnet'),
+  });
   d.err('measure: in the control container (direct, NOT tunnelled): the latency flows');
-  const ctl = await inControl(d, { name: 'airlock-measure-direct', mounts, passByName, env: {}, argv: ['node', `${PK}/report/box/latency.ts`, spec([])], timeoutMs: limit, onLine: progress('direct') });
+  const ctl = await inControl(d, {
+    name: 'airlock-measure-direct',
+    mounts,
+    passByName,
+    env: {},
+    argv: ['node', `${PK}/report/box/latency.ts`, spec([])],
+    timeoutMs: limit,
+    onLine: progress('direct'),
+  });
   const pb = parseSampler(box.lines);
   const pc = parseSampler(ctl.lines);
-  for (const [path, p, r] of [['mixnet', pb, box], ['direct', pc, ctl]] as const) {
-    if (p.node === null) throw new Error(`the ${path} sampler did not start (exit code ${r.code}): ${r.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)}`);
-    if (r.code !== 0) d.err(`measure: warning: the ${path} sampler exited ${r.code}; its flows keep the samples they have (and are marked incomplete if short)`);
+  for (const [path, p, r] of [
+    ['mixnet', pb, box],
+    ['direct', pc, ctl],
+  ] as const) {
+    if (p.node === null)
+      throw new Error(`the ${path} sampler did not start (exit code ${r.code}): ${r.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)}`);
+    if (r.code !== 0)
+      d.err(`measure: warning: the ${path} sampler exited ${r.code}; its flows keep the samples they have (and are marked incomplete if short)`);
   }
 
   // Source IP: the same service directly from this machine; compared here, in memory.
@@ -141,7 +173,8 @@ export async function runMeasure(d: StageDeps & { hostEcho?: (service: string) =
       pause_ms: PAUSE_MS,
       fast_fail_pause_ms: FAST_FAIL_PAUSE_MS,
       pacing: `${PAUSE_MS} ms between attempts, ${FAST_FAIL_PAUSE_MS / 1000} s after an attempt that failed in under 2 s (exit refuses at once while its tunnel is rebuilt; the box cannot see exit's state)`,
-      connections: "HTTP flows reuse their connection between samples (Node's fetch keep-alive), as an agent's client would; the MCP flow keeps one server process; the DNS flow asks a fresh random name each time",
+      connections:
+        "HTTP flows reuse their connection between samples (Node's fetch keep-alive), as an agent's client would; the MCP flow keeps one server process; the DNS flow asks a fresh random name each time",
       direct_path: 'the same image and program in the control container on an ordinary Docker network (Docker Desktop on macOS), not tunnelled',
     },
     tunnel_setup: o.tunnelSetup ?? null,

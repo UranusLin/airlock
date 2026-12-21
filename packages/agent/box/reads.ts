@@ -53,8 +53,18 @@ export function plannedCalls(ctx: AgentCtx): Planned[] {
     { name: 'get_latest_block', tool: 'get_latest_block', chain: c.opbnb.id, args: { network: c.opbnb.mcpNetwork, includeTransactionHashes: false } },
     { name: 'get_native_balance', tool: 'get_native_balance', chain: c.bsc.id, args: { network: c.bsc.mcpNetwork, address: who, privateKey: '' } },
     { name: 'get_native_balance', tool: 'get_native_balance', chain: c.opbnb.id, args: { network: c.opbnb.mcpNetwork, address: who, privateKey: '' } },
-    { name: 'read_contract ERC-8004 registry name()', tool: 'read_contract', chain: c.bsc.id, args: { network: c.bsc.mcpNetwork, contractAddress: IDENTITY_REGISTRY_97, abi: ERC721_NAME, functionName: 'name', args: [] } },
-    { name: 'read_contract WBNB symbol()', tool: 'read_contract', chain: c.opbnb.id, args: { network: c.opbnb.mcpNetwork, contractAddress: WBNB_5611, abi: ERC20_SYMBOL, functionName: 'symbol', args: [] } },
+    {
+      name: 'read_contract ERC-8004 registry name()',
+      tool: 'read_contract',
+      chain: c.bsc.id,
+      args: { network: c.bsc.mcpNetwork, contractAddress: IDENTITY_REGISTRY_97, abi: ERC721_NAME, functionName: 'name', args: [] },
+    },
+    {
+      name: 'read_contract WBNB symbol()',
+      tool: 'read_contract',
+      chain: c.opbnb.id,
+      args: { network: c.opbnb.mcpNetwork, contractAddress: WBNB_5611, abi: ERC20_SYMBOL, functionName: 'symbol', args: [] },
+    },
     { name: 'get_erc8004_agent 1', tool: 'get_erc8004_agent', chain: c.bsc.id, args: { network: c.bsc.mcpNetwork, agentId: '1' } },
     { name: 'gnfd_get_all_sps', tool: 'gnfd_get_all_sps', chain: c.greenfield.id, args: { network: c.greenfield.mcpNetwork } },
   ];
@@ -117,8 +127,16 @@ export async function mcpReads(ctx: AgentCtx): Promise<StepOutcome> {
   const failed = calls.filter((c) => !c.ok);
   return {
     status: failed.length === 0 ? 'ok' : 'failed',
-    reason: failed.length === 0 ? null : `${failed.length} of ${calls.length} calls failed after their attempts: ${failed.map((c) => `${c.name} (${c.chain})`).join(', ')}`,
+    reason:
+      failed.length === 0
+        ? null
+        : `${failed.length} of ${calls.length} calls failed after their attempts: ${failed.map((c) => `${c.name} (${c.chain})`).join(', ')}`,
     calls,
-    detail: { server, package: '@bnb-chain/mcp 1.6.0', key_given_to_server: false, balance_of: ctx.signer ? 'the agent address' : `the ERC-8004 registry ${IDENTITY_REGISTRY_97} (no key, so no agent address)` },
+    detail: {
+      server,
+      package: '@bnb-chain/mcp 1.6.0',
+      key_given_to_server: false,
+      balance_of: ctx.signer ? 'the agent address' : `the ERC-8004 registry ${IDENTITY_REGISTRY_97} (no key, so no agent address)`,
+    },
   };
 }

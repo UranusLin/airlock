@@ -37,23 +37,37 @@ describe('outer destinations', () => {
   });
 
   it('anything else is other, including a resolver address on a port the Nym client does not use', () => {
-    const d = outerDestinations([p({ dst: '104.26.12.205', dport: 443 }), p({ proto: 'udp', dst: '1.1.1.1', dport: 53 }), p({ proto: 'udp', dst: '192.168.65.7', dport: 53 })], EXIT, known);
+    const d = outerDestinations(
+      [p({ dst: '104.26.12.205', dport: 443 }), p({ proto: 'udp', dst: '1.1.1.1', dport: 53 }), p({ proto: 'udp', dst: '192.168.65.7', dport: 53 })],
+      EXIT,
+      known,
+    );
     expect(d.other.sort()).toEqual(['1.1.1.1', '104.26.12.205', '192.168.65.7']);
     expect(d.destinations.every((x) => x.class === 'other')).toBe(true);
   });
 
   it('lists the Nym client resolvers (hickory QUAD9 and CLOUDFLARE groups, DoT and DoH) and the Nym API hosts of nym-network-defaults 4.0.0', () => {
-    expect(NYM_CLIENT_RESOLVERS.ips).toEqual(expect.arrayContaining(['9.9.9.9', '149.112.112.112', '1.1.1.1', '1.0.0.1', '2620:fe::fe', '2620:fe::9', '2606:4700:4700::1111', '2606:4700:4700::1001']));
+    expect(NYM_CLIENT_RESOLVERS.ips).toEqual(
+      expect.arrayContaining(['9.9.9.9', '149.112.112.112', '1.1.1.1', '1.0.0.1', '2620:fe::fe', '2620:fe::9', '2606:4700:4700::1111', '2606:4700:4700::1001']),
+    );
     expect(NYM_CLIENT_RESOLVERS.ips).toHaveLength(8);
     expect(NYM_CLIENT_RESOLVERS.ports).toEqual([443, 853]);
-    expect(NYM_API_HOSTS).toEqual(expect.arrayContaining(['validator.nymtech.net', 'cdn1.media-platform.net', 'nym-frontdoor.global.ssl.fastly.net', 'nym-frontdoor.vercel.app']));
+    expect(NYM_API_HOSTS).toEqual(
+      expect.arrayContaining(['validator.nymtech.net', 'cdn1.media-platform.net', 'nym-frontdoor.global.ssl.fastly.net', 'nym-frontdoor.vercel.app']),
+    );
   });
 
   describe('how each destination was identified (review of Tasks 5b to 7, ruling 3)', () => {
     it('records the source of the class; a gateway is in the node directory', () => {
       const d = outerDestinations([p({}), p({ dst: '1.1.1.1', dport: 853 })], EXIT, known);
-      expect(d.destinations.find((x) => x.address === '85.17.179.216')).toMatchObject({ identified_by: expect.stringMatching(/node directory/), shared_hosting: false });
-      expect(d.destinations.find((x) => x.address === '1.1.1.1')).toMatchObject({ identified_by: expect.stringMatching(/resolver list.*443.*853/), shared_hosting: false });
+      expect(d.destinations.find((x) => x.address === '85.17.179.216')).toMatchObject({
+        identified_by: expect.stringMatching(/node directory/),
+        shared_hosting: false,
+      });
+      expect(d.destinations.find((x) => x.address === '1.1.1.1')).toMatchObject({
+        identified_by: expect.stringMatching(/resolver list.*443.*853/),
+        shared_hosting: false,
+      });
       expect(d.shared_hosting).toEqual([]);
     });
 
@@ -64,7 +78,11 @@ describe('outer destinations', () => {
     });
 
     it('an address known only from a shared CDN name (Vercel, Fastly) is flagged shared hosting', () => {
-      const k = { gateways: new Set<string>(), api: new Set(['76.76.21.21']), apiNames: new Map([['76.76.21.21', ['vercel.app', 'nym-frontdoor.vercel.app']]]) };
+      const k = {
+        gateways: new Set<string>(),
+        api: new Set(['76.76.21.21']),
+        apiNames: new Map([['76.76.21.21', ['vercel.app', 'nym-frontdoor.vercel.app']]]),
+      };
       const d = outerDestinations([p({ dst: '76.76.21.21', dport: 443 })], EXIT, k);
       expect(d.destinations[0]).toMatchObject({ class: 'nym-api', shared_hosting: true, identified_by: expect.stringMatching(/vercel\.app/) });
       expect(d.shared_hosting).toEqual(['76.76.21.21']);
@@ -83,12 +101,26 @@ describe('outer destinations', () => {
   it("knows the hosts of exit's own directory read (NYM_APIS and their front hosts) and their static fallback addresses by name; an unknown host still fails", () => {
     // The hosts and front hosts of nym-network-defaults 4.0.0 NYM_APIS, which
     // exit's directory read for exit pinning uses (tunnel.rs directory_exits).
-    const directoryHosts = ['validator.nymtech.net', 'cdn1.media-platform.net', 'nym-frontdoor.global.ssl.fastly.net', 'fastly-support.global.ssl.fastly.net', 'yelp.global.ssl.fastly.net', 'pypi.global.ssl.fastly.net', 'nym-frontdoor.vercel.app', 'vercel.app', 'vercel.com'];
+    const directoryHosts = [
+      'validator.nymtech.net',
+      'cdn1.media-platform.net',
+      'nym-frontdoor.global.ssl.fastly.net',
+      'fastly-support.global.ssl.fastly.net',
+      'yelp.global.ssl.fastly.net',
+      'pypi.global.ssl.fastly.net',
+      'nym-frontdoor.vercel.app',
+      'vercel.app',
+      'vercel.com',
+    ];
     for (const h of directoryHosts) expect(NYM_API_HOSTS).toContain(h);
     for (const h of Object.keys(NYM_API_STATIC)) expect(directoryHosts).toContain(h);
     // A static fallback address the host's resolver did not return: still nym-api, named.
     const none = { gateways: new Set<string>(), api: new Set<string>() };
-    const d = outerDestinations([p({ dst: '172.104.178.252', dport: 443 }), p({ dst: '198.169.2.129', dport: 443 }), p({ dst: '203.0.113.99', dport: 443 })], EXIT, none);
+    const d = outerDestinations(
+      [p({ dst: '172.104.178.252', dport: 443 }), p({ dst: '198.169.2.129', dport: 443 }), p({ dst: '203.0.113.99', dport: 443 })],
+      EXIT,
+      none,
+    );
     const by = Object.fromEntries(d.destinations.map((x) => [x.address, x]));
     expect(by['172.104.178.252']?.class).toBe('nym-api');
     expect(by['172.104.178.252']?.identified_by).toContain('cdn1.media-platform.net');

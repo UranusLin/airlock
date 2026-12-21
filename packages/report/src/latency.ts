@@ -20,7 +20,11 @@ export const FLOWS: readonly FlowSpec[] = [
   { id: 'eth_blockNumber-97', what: 'JSON-RPC eth_blockNumber, BSC testnet (data-seed-prebsc-1-s1.binance.org:8545)', chain: 97 },
   { id: 'eth_getBalance-5611', what: 'JSON-RPC eth_getBalance, opBNB testnet (opbnb-testnet-rpc.bnbchain.org)', chain: 5611 },
   { id: 'mcp-get_latest_block', what: 'BNB Chain MCP server tool call get_latest_block on BSC testnet (stdio; the server makes the RPC request)', chain: 97 },
-  { id: 'greenfield-status', what: 'Greenfield testnet read: full node /status (gnfd-testnet-fullnode-tendermint-us.bnbchain.org)', chain: 'greenfield_5600-1' },
+  {
+    id: 'greenfield-status',
+    what: 'Greenfield testnet read: full node /status (gnfd-testnet-fullnode-tendermint-us.bnbchain.org)',
+    chain: 'greenfield_5600-1',
+  },
   { id: 'signed-tx-97', what: 'signed transaction broadcast (eth_sendRawTransaction of a 0-value self-transfer), BSC testnet', chain: 97, needsKey: true },
   { id: 'dns-lookup', what: 'DNS lookup of a fresh random name under bnbchain.org (an NXDOMAIN answer; no cache can answer it)', chain: null },
 ];
@@ -89,7 +93,9 @@ export function stats(samples: Sample[], want = WANT, cap = CAP): PathStats {
     min_ms: ok.length ? Math.round(Math.min(...ok)) : null,
     max_ms: ok.length ? Math.round(Math.max(...ok)) : null,
     complete,
-    incomplete: complete ? null : `${ok.length} of ${want} successes in ${samples.length} attempts${samples.length >= cap ? ` (cap of ${cap} attempts reached)` : ''}`,
+    incomplete: complete
+      ? null
+      : `${ok.length} of ${want} successes in ${samples.length} attempts${samples.length >= cap ? ` (cap of ${cap} attempts reached)` : ''}`,
   };
 }
 

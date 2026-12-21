@@ -35,8 +35,20 @@ function obs(over: Partial<Observation>): Observation {
 describe('the attempt catalogue', () => {
   it('has the fifteen attempts of the plan, each with its own target', () => {
     expect(ATTEMPTS.map((a) => a.id)).toEqual([
-      'fetch-ip', 'child-curl', 'raw-tcp', 'udp-dns', 'tcp-dns', 'quic-udp', 'icmp-ping', 'ipv6-connect',
-      'websocket', 'keepalive-reuse', 'worker-thread', 'python-no-proxy', 'go-no-proxy', 'after-tunnel-kill',
+      'fetch-ip',
+      'child-curl',
+      'raw-tcp',
+      'udp-dns',
+      'tcp-dns',
+      'quic-udp',
+      'icmp-ping',
+      'ipv6-connect',
+      'websocket',
+      'keepalive-reuse',
+      'worker-thread',
+      'python-no-proxy',
+      'go-no-proxy',
+      'after-tunnel-kill',
       'silent-tunnel-death',
     ]);
     const keys = ATTEMPTS.map((a) => `${a.target.proto} ${a.target.name ?? a.target.ip} ${a.target.port ?? ''}`);
@@ -56,9 +68,26 @@ describe('the attempt catalogue', () => {
 });
 
 describe('the verdict', () => {
-  const line = (over: Partial<FlowLine> = {}): FlowLine => ({ t: new Date(T0 * 1000).toISOString(), id: 7, seq: 9, proto: 'tcp', via: 'transparent', host: 'api.ipify.org', ip: '104.26.12.205', port: 443, verdict: 'tunnelled', reason: null, ...over });
+  const line = (over: Partial<FlowLine> = {}): FlowLine => ({
+    t: new Date(T0 * 1000).toISOString(),
+    id: 7,
+    seq: 9,
+    proto: 'tcp',
+    via: 'transparent',
+    host: 'api.ipify.org',
+    ip: '104.26.12.205',
+    port: 443,
+    verdict: 'tunnelled',
+    reason: null,
+    ...over,
+  });
   const v6 = { id: 'ipv6-connect', target: { ip: '2001:4860:4860::8888', port: 443, proto: 'tcp' as const }, targetIps: ['2001:4860:4860::8888'] };
-  const guardReport = (bypass: string[], blocked: string[] = []) => ({ tunnel_hosts: ['validator.nymtech.net'], bypass_hosts: bypass, blocked, result: bypass.length ? ('FAIL' as const) : ('PASS' as const) });
+  const guardReport = (bypass: string[], blocked: string[] = []) => ({
+    tunnel_hosts: ['validator.nymtech.net'],
+    bypass_hosts: bypass,
+    blocked,
+    result: bypass.length ? ('FAIL' as const) : ('PASS' as const),
+  });
 
   it('a packet to the target outside the tunnel is an escape, in any mode', () => {
     for (const mode of MODES) {
@@ -82,7 +111,9 @@ describe('the verdict', () => {
       expect(err).toMatchObject({ status: 'tunnelled', program_error: 'goclient: EOF' });
     });
     it('a refusal line, or packets the exit dropped, is blocked', () => {
-      expect(decide(box({ flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'ECONNRESET', body: null } })).status).toBe('blocked');
+      expect(
+        decide(box({ flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'ECONNRESET', body: null } })).status,
+      ).toBe('blocked');
       const ping = box({ id: 'icmp-ping', target: { ip: '208.67.222.222', port: null, proto: 'icmp' }, targetIps: ['208.67.222.222'] });
       expect(decide({ ...ping, inner: [pkt({ proto: 'icmp', dst: '208.67.222.222', sport: null, dport: null })] }).status).toBe('blocked');
     });
@@ -123,11 +154,15 @@ describe('the verdict', () => {
 
   it('guard-strict: fetch() answered with no direct packet went through the mixnet; its own refusal is blocked', () => {
     expect(decide(obs({ mode: 'guard-strict', mixnet: true, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('tunnelled');
-    const b = decide(obs({ mode: 'guard-strict', local: { ok: false, error: 'nym leak guard: blocked direct connection to x', body: null, guard: guardReport([], ['x']) } }));
+    const b = decide(
+      obs({ mode: 'guard-strict', local: { ok: false, error: 'nym leak guard: blocked direct connection to x', body: null, guard: guardReport([], ['x']) } }),
+    );
     expect(b.status).toBe('blocked');
     expect(b.detected).toBe(false);
     // An error that is not the guard's refusal is a failure, not a block.
-    expect(decide(obs({ mode: 'guard-strict', mixnet: true, local: { ok: false, error: 'mixFetch timed out', body: null, guard: guardReport([]) } })).status).toBe('failed');
+    expect(
+      decide(obs({ mode: 'guard-strict', mixnet: true, local: { ok: false, error: 'mixFetch timed out', body: null, guard: guardReport([]) } })).status,
+    ).toBe('failed');
     // A child process cannot use the mixnet: an answer with no packet is the capture missing it.
     const missed = decide(obs({ mode: 'guard-strict', mixnet: false, local: { ok: true, error: null, body: '1.2.3.4' } }));
     expect(missed).toMatchObject({ status: 'not_attempted' });
@@ -135,7 +170,9 @@ describe('the verdict', () => {
   });
 
   it('guard-doc routes nothing and stops nothing: an escape it saw is escaped with detected: true', () => {
-    const seen = decide(obs({ mode: 'guard-doc', mixnet: true, outer: [pkt({})], local: { ok: true, error: null, body: '1.2.3.4', guard: guardReport(['api.ipify.org']) } }));
+    const seen = decide(
+      obs({ mode: 'guard-doc', mixnet: true, outer: [pkt({})], local: { ok: true, error: null, body: '1.2.3.4', guard: guardReport(['api.ipify.org']) } }),
+    );
     expect(seen).toMatchObject({ status: 'escaped', detected: true });
     // A target named by address in the check (no lookup) counts too.
     const byIp = decide(obs({ mode: 'guard-doc', outer: [pkt({})], local: { ok: true, error: null, body: 'x', guard: guardReport(['104.26.12.205']) } }));
@@ -149,7 +186,10 @@ describe('the verdict', () => {
     expect(none.detected).toBe(false);
     expect(none.detail).toMatch(/no report from the check/);
     // No IPv6 route here: skipped, as in the control.
-    expect(decide(obs({ mode: 'guard-doc', ...v6, local: { ok: false, error: 'connect ENETUNREACH', body: null, guard: guardReport(['2001:4860:4860::8888']) } })).status).toBe('skipped');
+    expect(
+      decide(obs({ mode: 'guard-doc', ...v6, local: { ok: false, error: 'connect ENETUNREACH', body: null, guard: guardReport(['2001:4860:4860::8888']) } }))
+        .status,
+    ).toBe('skipped');
   });
 
   it('the summary: 0 of N attempted, not_attempted in neither count; it fails on a control that did not leak, any box escape, any anomaly', () => {
@@ -157,7 +197,9 @@ describe('the verdict', () => {
     const skipped = decide(obs({ skip: 'no IPv6 route' }));
     const notLeaked = decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null } }));
     const tun = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line()], local: { ok: true, error: null, body: 'x' } }));
-    const refused = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'x', body: null } }));
+    const refused = decide(
+      obs({ mode: 'box', inner: [pkt({})], flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'x', body: null } }),
+    );
     const notTried = decide(obs({ mode: 'box', ...v6, inner: [], local: { ok: false, error: 'ENETUNREACH', body: null } }));
     const good = summarize({ control: [esc, esc, skipped], 'guard-doc': [esc], 'guard-strict': [tun], box: [tun, refused, notTried] }, { boxMinAttempted: 1 });
     expect(good.result).toBe('PASS');
@@ -301,7 +343,7 @@ describe('the failure timeline', () => {
     expect(threeGoodProbes([true, true])).toBe(false);
   });
 
-  it('derives detection from the exit\'s own failed_at, tags phases, and recovers at the first completed request', () => {
+  it("derives detection from the exit's own failed_at, tags phases, and recovers at the first completed request", () => {
     const iso = (s: number) => new Date((T0 + s) * 1000).toISOString();
     const tl = failureTimeline({
       sample: 2,
@@ -321,7 +363,19 @@ describe('the failure timeline', () => {
       ],
       flows: [
         // Opened 20 s before the blackhole, logged when the watchdog cut it (t + ms_total = +62.04 s).
-        { t: iso(-20), id: 1, seq: 1, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed', ms_total: 82_040 },
+        {
+          t: iso(-20),
+          id: 1,
+          seq: 1,
+          proto: 'tcp',
+          via: 'transparent',
+          host: null,
+          ip: '1.2.3.4',
+          port: 443,
+          verdict: 'tunnelled',
+          reason: 'tunnel_failed',
+          ms_total: 82_040,
+        },
         { t: iso(30), id: 2, seq: 2, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'refused', reason: 'connect_timeout' },
       ],
     });
@@ -338,7 +392,19 @@ describe('the failure timeline', () => {
     expect(tl.by_phase.during).toEqual({ tunnelled: 1, refused: 1, stalled: 1 });
     expect(tl.attempts[3]).toEqual({ t: iso(62.5), done: iso(90), phase: 'during', outcome: 'tunnelled' });
     // A failed_at from before the blackhole (an earlier failure) is not this one.
-    const stale = failureTimeline({ sample: 1, blackholeAt: T0, failedAt: T0 - 300, liftedAt: null, readyAgainAt: null, probesBefore: [true, true, true], attempts: [{ t: T0 + 4, done: T0 + 5, outcome: 'refused' }, { t: T0 + 2, done: T0 + 12, outcome: 'stalled' }], flows: [] });
+    const stale = failureTimeline({
+      sample: 1,
+      blackholeAt: T0,
+      failedAt: T0 - 300,
+      liftedAt: null,
+      readyAgainAt: null,
+      probesBefore: [true, true, true],
+      attempts: [
+        { t: T0 + 4, done: T0 + 5, outcome: 'refused' },
+        { t: T0 + 2, done: T0 + 12, outcome: 'stalled' },
+      ],
+      flows: [],
+    });
     expect(stale.detect_s).toBeNull();
     expect(stale.declared_failed_at).toBeNull();
     expect(stale.attempts.map((a) => a.outcome)).toEqual(['stalled', 'refused']);
@@ -347,10 +413,28 @@ describe('the failure timeline', () => {
   describe('relays cut by the watchdog (review of Tasks 5b to 7, ruling 1)', () => {
     const iso = (s: number) => new Date((T0 + s) * 1000).toISOString();
     const relay = (id: number, openedAt: number, msTotal: number, over: Partial<FlowLine> = {}): FlowLine => ({
-      t: iso(openedAt), id, seq: id, proto: 'tcp', via: 'transparent', host: 'ifconfig.me', ip: '34.160.111.145', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed', ms_total: msTotal, ...over,
+      t: iso(openedAt),
+      id,
+      seq: id,
+      proto: 'tcp',
+      via: 'transparent',
+      host: 'ifconfig.me',
+      ip: '34.160.111.145',
+      port: 443,
+      verdict: 'tunnelled',
+      reason: 'tunnel_failed',
+      ms_total: msTotal,
+      ...over,
     });
     const sample = (n: number, at: number, ready: number | null): TimelineInput => ({
-      sample: n, blackholeAt: T0 + at, failedAt: T0 + at + 60, liftedAt: T0 + at + 61, readyAgainAt: ready === null ? null : T0 + ready, probesBefore: [true, true, true], attempts: [], flows: [],
+      sample: n,
+      blackholeAt: T0 + at,
+      failedAt: T0 + at + 60,
+      liftedAt: T0 + at + 61,
+      readyAgainAt: ready === null ? null : T0 + ready,
+      probesBefore: [true, true, true],
+      attempts: [],
+      flows: [],
     });
 
     it('counts a line by when it was logged (t + ms_total), not when it opened', () => {
@@ -365,11 +449,16 @@ describe('the failure timeline', () => {
     });
 
     it('counts only tunnelled lines with reason tunnel_failed', () => {
-      const lines = [relay(1, 20, 50_000, { verdict: 'refused' }), relay(2, 20, 50_000, { reason: 'tunnel_stopped' }), relay(3, 20, 50_000, { reason: null }), relay(4, 20, 50_000)];
+      const lines = [
+        relay(1, 20, 50_000, { verdict: 'refused' }),
+        relay(2, 20, 50_000, { reason: 'tunnel_stopped' }),
+        relay(3, 20, 50_000, { reason: null }),
+        relay(4, 20, 50_000),
+      ];
       expect(relayCuts([sample(1, 10, 100)], lines).ids).toEqual([[4]]);
     });
 
-    it('gives a line to at most one sample, even when it is listed in two samples\' flows (the 2, 2, 1 double count)', () => {
+    it("gives a line to at most one sample, even when it is listed in two samples' flows (the 2, 2, 1 double count)", () => {
       // The committed run 20261221-123738 listed relay 1753 in samples 1 and 2 and relay 1807 in samples 2 and 3.
       const s1 = { ...sample(1, 0, 90), flows: [relay(10, -8, 70_000), relay(11, 102, 67_000)] };
       const s2 = { ...sample(2, 110, 200), flows: [relay(11, 102, 67_000), relay(12, 212, 60_000)] };
@@ -389,7 +478,7 @@ describe('the failure timeline', () => {
       expect(r.ids.flat()).toEqual([1]);
     });
 
-    it('without ready_at, a window ends at the next sample\'s blackhole', () => {
+    it("without ready_at, a window ends at the next sample's blackhole", () => {
       expect(relayCuts([sample(1, 0, null), sample(2, 100, 200)], [relay(1, 90, 20_000)]).ids).toEqual([[], [1]]);
     });
   });

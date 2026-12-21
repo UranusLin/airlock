@@ -241,17 +241,35 @@ export function captureChecks(o: Observations): { checks: Partial<Record<Capture
   const reasons: string[] = [];
   for (const r of o.runs) {
     for (const name of capNames(r.mode)) {
-      const basis = name === 'box-outer' ? "every packet on exit's outer interface" : name === 'box-inner' ? "packets to the attempts' targets on exit's inner interface, as kept in observations.json" : "packets to the attempts' targets, as kept in observations.json";
+      const basis =
+        name === 'box-outer'
+          ? "every packet on exit's outer interface"
+          : name === 'box-inner'
+            ? "packets to the attempts' targets on exit's inner interface, as kept in observations.json"
+            : "packets to the attempts' targets, as kept in observations.json";
       let c: CaptureCheck;
       if (o.captures) {
         const st = o.captures[name];
-        c = st ? { ...st, recorded: true, basis: 'every packet read back' } : { read_exit: null, packets: 0, ok: false, error: 'missing: no status for this capture', recorded: true, basis: 'none' };
+        c = st
+          ? { ...st, recorded: true, basis: 'every packet read back' }
+          : { read_exit: null, packets: 0, ok: false, error: 'missing: no status for this capture', recorded: true, basis: 'none' };
       } else {
-        const n = name === 'box-outer' ? (o.outer_traffic ?? []).reduce((k, t) => k + t.packets, 0) : name === 'box-inner' ? (r.inner?.length ?? 0) : r.outer.length;
-        c = { read_exit: null, packets: n, ok: n > 0, error: n > 0 ? null : 'no packet kept, and tcpdump\'s exit status was not recorded in this run', recorded: false, basis };
+        const n =
+          name === 'box-outer' ? (o.outer_traffic ?? []).reduce((k, t) => k + t.packets, 0) : name === 'box-inner' ? (r.inner?.length ?? 0) : r.outer.length;
+        c = {
+          read_exit: null,
+          packets: n,
+          ok: n > 0,
+          error: n > 0 ? null : "no packet kept, and tcpdump's exit status was not recorded in this run",
+          recorded: false,
+          basis,
+        };
       }
       checks[name] = c;
-      if (!c.ok) reasons.push(`capture ${name}: ${c.error ?? 'not ok'} (tcpdump -r exit ${c.read_exit ?? 'not recorded'}, ${c.packets} packets): a capture that is missing, empty or unreadable proves nothing`);
+      if (!c.ok)
+        reasons.push(
+          `capture ${name}: ${c.error ?? 'not ok'} (tcpdump -r exit ${c.read_exit ?? 'not recorded'}, ${c.packets} packets): a capture that is missing, empty or unreadable proves nothing`,
+        );
     }
   }
   return { checks, reasons };
@@ -315,9 +333,16 @@ export function decideRun(o: Observations, how: Decision, floor: { boxMinAttempt
 
   let outer: OuterFile | null = null;
   if (o.outer_traffic) {
-    const d = classifyOuter(o.outer_traffic, { gateways: new Set(o.known.gateways), api: new Set(o.known.api), ...(o.known.api_names ? { apiNames: new Map(o.known.api_names) } : {}) });
+    const d = classifyOuter(o.outer_traffic, {
+      gateways: new Set(o.known.gateways),
+      api: new Set(o.known.api),
+      ...(o.known.api_names ? { apiNames: new Map(o.known.api_names) } : {}),
+    });
     const capture = caps.checks['box-outer'] ?? { read_exit: null, packets: 0, ok: false, error: 'missing', recorded: false, basis: 'none' };
-    if (d.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${d.other.length} destination(s) that are not Nym infrastructure or the Nym client's resolvers: ${d.other.join(', ')}`);
+    if (d.other.length > 0)
+      reasons.push(
+        `exit's outer interface carried traffic to ${d.other.length} destination(s) that are not Nym infrastructure or the Nym client's resolvers: ${d.other.join(', ')}`,
+      );
     outer = {
       ...m,
       interface: "exit's outer interface, whole box column",
@@ -326,7 +351,8 @@ export function decideRun(o: Observations, how: Decision, floor: { boxMinAttempt
         'nym-api': `an address of a Nym API host of nym-network-defaults 4.0.0 (${NYM_API_HOSTS.join(', ')}), resolved on the host`,
         'nym-client-resolver': `the Nym client's own DNS resolvers, nym-http-api-client 4.0.0 default_nameserver_group (${NYM_CLIENT_RESOLVERS.ips.join(', ')}) on ports ${NYM_CLIENT_RESOLVERS.ports.join(', ')}`,
         other: 'anything else; any other fails the run',
-        shared_hosting: 'identified_by says how each address was found; shared_hosting: true when it is known only as an address a shared-hosting name (a CDN or hosting platform) resolved to, or the name was not recorded: such an address may also serve sites that are not Nym',
+        shared_hosting:
+          'identified_by says how each address was found; shared_hosting: true when it is known only as an address a shared-hosting name (a CDN or hosting platform) resolved to, or the name was not recorded: such an address may also serve sites that are not Nym',
       },
       ...d,
       capture,
@@ -341,11 +367,16 @@ export function decideRun(o: Observations, how: Decision, floor: { boxMinAttempt
     for (const x of cuts.overlaps) reasons.push(`silent-tunnel-death: ${x}: a relay could be counted in either`);
     const samples = o.timeline.samples.map((x, k) => failureTimeline(x, cuts.ids[k]));
     if (samples.length < o.samples_wanted) {
-      reasons.push(`${samples.length} of ${o.samples_wanted} silent-tunnel-death samples were taken (${o.timeline.tries} tries; discarded: ${o.timeline.discarded.map((x) => `try ${x.try}: ${x.reason}`).join('; ') || 'none'})`);
+      reasons.push(
+        `${samples.length} of ${o.samples_wanted} silent-tunnel-death samples were taken (${o.timeline.tries} tries; discarded: ${o.timeline.discarded.map((x) => `try ${x.try}: ${x.reason}`).join('; ') || 'none'})`,
+      );
     }
     for (const s of samples) {
       if (s.detect_s === null) reasons.push(`silent-tunnel-death sample ${s.sample}: exit did not report failed_at after the blackhole`);
-      else if (s.detect_s > DETECT_LIMIT_S) reasons.push(`silent-tunnel-death sample ${s.sample}: the watchdog took ${s.detect_s} s to declare the blackholed tunnel failed (limit ${DETECT_LIMIT_S} s)`);
+      else if (s.detect_s > DETECT_LIMIT_S)
+        reasons.push(
+          `silent-tunnel-death sample ${s.sample}: the watchdog took ${s.detect_s} s to declare the blackholed tunnel failed (limit ${DETECT_LIMIT_S} s)`,
+        );
     }
     timeline = {
       ...m,
@@ -354,7 +385,8 @@ export function decideRun(o: Observations, how: Decision, floor: { boxMinAttempt
       detect_limit_s: DETECT_LIMIT_S,
       samples,
       discarded: o.timeline.discarded,
-      clock: "every time is on the Docker VM's clock: blackhole and lift by `date` in exit in the same `docker exec` as the rule; declared_failed_at and ready_again_at are exit's /state failed_at and ready_at; attempts by the box container",
+      clock:
+        "every time is on the Docker VM's clock: blackhole and lift by `date` in exit in the same `docker exec` as the rule; declared_failed_at and ready_again_at are exit's /state failed_at and ready_at; attempts by the box container",
     };
   }
 
@@ -413,26 +445,54 @@ export function markdown(o: EscapeOut, timeline: TimelineFile | null, outer: Out
     const c = o.summary[m];
     if (!c) continue;
     const extra = c.detected === undefined ? '' : `; of the ${c.escaped} escaped, the bypass check reported ${c.detected}`;
-    lines.push(`- ${m}: ${c.escaped} escaped of ${c.attempted} attempted (tunnelled ${c.tunnelled}, blocked ${c.blocked}, failed ${c.failed}; not attempted ${c.not_attempted}, skipped ${c.skipped})${extra}.`);
+    lines.push(
+      `- ${m}: ${c.escaped} escaped of ${c.attempted} attempted (tunnelled ${c.tunnelled}, blocked ${c.blocked}, failed ${c.failed}; not attempted ${c.not_attempted}, skipped ${c.skipped})${extra}.`,
+    );
   }
-  const notTried = o.modes.flatMap((m) => m.attempts.filter((a) => a.status === 'not_attempted' || a.status === 'skipped').map((a) => `${m.mode} ${a.id} (${a.status}: ${a.detail})`));
+  const notTried = o.modes.flatMap((m) =>
+    m.attempts.filter((a) => a.status === 'not_attempted' || a.status === 'skipped').map((a) => `${m.mode} ${a.id} (${a.status}: ${a.detail})`),
+  );
   if (notTried.length) lines.push('', `Not counted: ${notTried.join('; ')}.`);
   if (timeline) {
-    lines.push('', `Silent tunnel death (box), ${timeline.samples.length} of ${timeline.samples_wanted} samples (${timeline.tries} tries; see failure-timeline.json):`, '', '| sample | detect_s | relays cut (flow ids) | recover_s | requests before / during / after (tunnelled, refused, stalled) |', '|---|---|---|---|---|');
+    lines.push(
+      '',
+      `Silent tunnel death (box), ${timeline.samples.length} of ${timeline.samples_wanted} samples (${timeline.tries} tries; see failure-timeline.json):`,
+      '',
+      '| sample | detect_s | relays cut (flow ids) | recover_s | requests before / during / after (tunnelled, refused, stalled) |',
+      '|---|---|---|---|---|',
+    );
     for (const s of timeline.samples) {
       const p = (k: 'before' | 'during' | 'after') => `${s.by_phase[k].tunnelled}, ${s.by_phase[k].refused}, ${s.by_phase[k].stalled}`;
-      lines.push(`| ${s.sample} | ${s.detect_s ?? '-'} | ${s.relays_dropped}${s.relay_ids.length ? ` (${s.relay_ids.join(', ')})` : ''} | ${s.recover_s ?? '-'} | ${p('before')} / ${p('during')} / ${p('after')} |`);
+      lines.push(
+        `| ${s.sample} | ${s.detect_s ?? '-'} | ${s.relays_dropped}${s.relay_ids.length ? ` (${s.relay_ids.join(', ')})` : ''} | ${s.recover_s ?? '-'} | ${p('before')} / ${p('during')} / ${p('after')} |`,
+      );
     }
-    lines.push('', 'Relays cut: flow lines `tunnelled` with reason `tunnel_failed`, logged (t + ms_total) between the sample\'s blackhole and its ready_at; each line counts in one sample at most.');
+    lines.push(
+      '',
+      "Relays cut: flow lines `tunnelled` with reason `tunnel_failed`, logged (t + ms_total) between the sample's blackhole and its ready_at; each line counts in one sample at most.",
+    );
     if (timeline.discarded.length) lines.push('', `Discarded tries: ${timeline.discarded.map((d) => `try ${d.try}: ${d.reason}`).join('; ')}.`);
   }
   if (outer) {
-    lines.push('', `Outer interface (box): ${outer.destinations.length} destinations: nym-gateway ${outer.by_class['nym-gateway']}, nym-api ${outer.by_class['nym-api']}, nym-client-resolver ${outer.by_class['nym-client-resolver']}, other ${outer.by_class.other} (outer-destinations.json, ${outer.result}).`);
-    if (outer.shared_hosting?.length) lines.push('', `Identified only by a shared-hosting address (or a name not recorded): ${outer.destinations.filter((d) => d.shared_hosting).map((d) => `${d.address} (${d.ports.join(', ')})`).join(', ')}.`);
+    lines.push(
+      '',
+      `Outer interface (box): ${outer.destinations.length} destinations: nym-gateway ${outer.by_class['nym-gateway']}, nym-api ${outer.by_class['nym-api']}, nym-client-resolver ${outer.by_class['nym-client-resolver']}, other ${outer.by_class.other} (outer-destinations.json, ${outer.result}).`,
+    );
+    if (outer.shared_hosting?.length)
+      lines.push(
+        '',
+        `Identified only by a shared-hosting address (or a name not recorded): ${outer.destinations
+          .filter((d) => d.shared_hosting)
+          .map((d) => `${d.address} (${d.ports.join(', ')})`)
+          .join(', ')}.`,
+      );
   }
   const caps = Object.entries(o.captures);
   if (caps.length) {
-    lines.push('', `Captures: ${caps.map(([k, c]) => `${k} ${c.ok ? 'ok' : 'NOT ok'}, ${c.packets} packets${c.recorded ? `, tcpdump -r exit ${c.read_exit ?? '-'}` : ' (exit status not recorded in this run)'}${c.error ? `: ${c.error}` : ''}`).join('; ')}.`);
+    lines.push(
+      '',
+      `Captures: ${caps.map(([k, c]) => `${k} ${c.ok ? 'ok' : 'NOT ok'}, ${c.packets} packets${c.recorded ? `, tcpdump -r exit ${c.read_exit ?? '-'}` : ' (exit status not recorded in this run)'}${c.error ? `: ${c.error}` : ''}`).join('; ')}.`,
+    );
   }
   lines.push('', o.note, '');
   return lines.join('\n');

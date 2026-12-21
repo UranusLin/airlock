@@ -39,7 +39,7 @@ export interface OuterSource {
 }
 
 export const CLEAR_REASON: Record<string, string> = {
-  'nym-gateway': 'The tunnel itself: the entry gateway, which carries the mixnet packets (it sees this machine\'s address, not the destinations)',
+  'nym-gateway': "The tunnel itself: the entry gateway, which carries the mixnet packets (it sees this machine's address, not the destinations)",
   'nym-api': 'The tunnel itself: network topology and exit discovery (the Nym API)',
   'nym-client-resolver': "The tunnel itself: the Nym client's own lookups of the Nym API host (DNS over TLS/HTTPS to public resolvers)",
   other: 'NOT Nym infrastructure: a direct connection',
@@ -87,7 +87,14 @@ export function clearRows(sources: OuterSource[]): ClearRow[] {
   const by = new Map<string, ClearRow>();
   for (const s of sources) {
     for (const d of s.destinations) {
-      const r = by.get(d.class) ?? { class: d.class, addresses: [], packets: 0, ports: [], reason: CLEAR_REASON[d.class] ?? CLEAR_REASON['other'] as string, seen_in: [] };
+      const r = by.get(d.class) ?? {
+        class: d.class,
+        addresses: [],
+        packets: 0,
+        ports: [],
+        reason: CLEAR_REASON[d.class] ?? (CLEAR_REASON['other'] as string),
+        seen_in: [],
+      };
       if (!r.addresses.includes(d.address)) r.addresses.push(d.address);
       r.packets += d.packets;
       for (const p of d.ports) if (!r.ports.includes(p)) r.ports.push(p);
@@ -96,7 +103,9 @@ export function clearRows(sources: OuterSource[]): ClearRow[] {
     }
   }
   const order = ['nym-api', 'nym-gateway', 'nym-client-resolver', 'other'];
-  return [...by.values()].sort((a, b) => order.indexOf(a.class) - order.indexOf(b.class)).map((r) => ({ ...r, addresses: r.addresses.sort(), ports: r.ports.sort() }));
+  return [...by.values()]
+    .sort((a, b) => order.indexOf(a.class) - order.indexOf(b.class))
+    .map((r) => ({ ...r, addresses: r.addresses.sort(), ports: r.ports.sort() }));
 }
 
 /**
@@ -105,9 +114,17 @@ export function clearRows(sources: OuterSource[]): ClearRow[] {
  * the escape suite blackholes the tunnel on purpose, so its timeouts are not
  * mixnet loss. Without stage ranges, every line counts (and `stages` says so).
  */
-export function connectFailures(lines: FlowLine[], ranges: StageRange[], stages: readonly string[] = ['agent', 'measure']): { connects: number; connect_timeouts: number; stages: string[] } {
+export function connectFailures(
+  lines: FlowLine[],
+  ranges: StageRange[],
+  stages: readonly string[] = ['agent', 'measure'],
+): { connects: number; connect_timeouts: number; stages: string[] } {
   const use = ranges.filter((r) => stages.includes(r.stage));
   const inStage = (l: FlowLine) => (ranges.length === 0 ? true : use.some((r) => l.seq >= r.from && l.seq <= r.to));
   const tcp = lines.filter((l) => l.proto === 'tcp' && inStage(l) && (l.verdict === 'tunnelled' || l.reason === 'connect_timeout'));
-  return { connects: tcp.length, connect_timeouts: tcp.filter((l) => l.reason === 'connect_timeout').length, stages: ranges.length === 0 ? ['all lines (no stage ranges)'] : use.map((r) => r.stage) };
+  return {
+    connects: tcp.length,
+    connect_timeouts: tcp.filter((l) => l.reason === 'connect_timeout').length,
+    stages: ranges.length === 0 ? ['all lines (no stage ranges)'] : use.map((r) => r.stage),
+  };
 }

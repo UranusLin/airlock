@@ -26,7 +26,10 @@ export interface Control {
  * not run), so nothing can be said about the socket.
  */
 export class ControlError extends Error {
-  constructor(readonly kind: 'refused' | 'unknown', message: string) {
+  constructor(
+    readonly kind: 'refused' | 'unknown',
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -82,19 +85,19 @@ export interface IdentityView {
 
 /** Direct HTTP over the Unix socket. */
 export class SocketControl implements Control {
-  constructor(readonly socketPath: string, readonly timeoutMs = 60_000) {}
+  constructor(
+    readonly socketPath: string,
+    readonly timeoutMs = 60_000,
+  ) {}
 
   request(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<ControlResponse> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest(
-        { socketPath: this.socketPath, method, path, headers: { Host: 'exit', 'Content-Length': 0 } },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
-          res.on('error', reject);
-        },
-      );
+      const req = httpRequest({ socketPath: this.socketPath, method, path, headers: { Host: 'exit', 'Content-Length': 0 } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+        res.on('error', reject);
+      });
       req.setTimeout(this.timeoutMs, () => req.destroy(new ControlError('unknown', `control request ${path} timed out`)));
       req.on('error', (e: NodeJS.ErrnoException) => {
         if (e instanceof ControlError) reject(e);

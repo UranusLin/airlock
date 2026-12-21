@@ -48,7 +48,16 @@ export interface ReportJson {
   node: string | null;
   tunnel_setup: TunnelSetup | null;
   machine: string;
-  flows: Part<{ rows: DestRow[]; clearnet: ClearRow[]; lines: number; stages: StageRange[]; outer_sources: string[]; unmeasured: string[]; captures: CaptureNote[]; shared_hosting: SharedNote[] }>;
+  flows: Part<{
+    rows: DestRow[];
+    clearnet: ClearRow[];
+    lines: number;
+    stages: StageRange[];
+    outer_sources: string[];
+    unmeasured: string[];
+    captures: CaptureNote[];
+    shared_hosting: SharedNote[];
+  }>;
   source_ip: Part<SourceIpFile | null>;
   bypass: Part<{
     mechanism: string;
@@ -56,7 +65,15 @@ export interface ReportJson {
     headline: string | null;
     not_attempted: Array<{ mode: string; id: string; detail: string }>;
     guard_doc_detected: number | null;
-    timeline: { samples: FailureSample[]; detect_s: Stat; recover_s: Stat; relays_dropped: number[]; relay_ids: Array<number[] | null>; detect_limit_s: number | null; discarded: number } | null;
+    timeline: {
+      samples: FailureSample[];
+      detect_s: Stat;
+      recover_s: Stat;
+      relays_dropped: number[];
+      relay_ids: Array<number[] | null>;
+      detect_limit_s: number | null;
+      discarded: number;
+    } | null;
     /** The columns that ran, in the order shown. */
     columns: string[];
     /** Attempts per column (the catalogue run in each). */
@@ -66,9 +83,18 @@ export interface ReportJson {
   latency: Part<{ flows: FlowResult[]; settings: LatencyFile['settings'] | null; incomplete: string[] }>;
   connect: { connects: number; connect_timeouts: number; stages: string[]; client_connect_timeouts: { latency_mixnet: number | null; agent: number | null } };
   /** Tries that failed in the agent and on the latency mixnet path (all counted, none hidden); `timeouts` includes the client's own connect timeouts (`client_connect`). */
-  tries: { agent: { attempts: number; failures: number; timeouts: number; client_connect: number } | null; latency_mixnet: { attempts: number; failures: number; timeouts: number; client_connect: number } | null };
+  tries: {
+    agent: { attempts: number; failures: number; timeouts: number; client_connect: number } | null;
+    latency_mixnet: { attempts: number; failures: number; timeouts: number; client_connect: number } | null;
+  };
   /** How agent.json was decided, when it was re-matched after the run. */
-  agent_match: { reassembled: boolean; redecided_at: string | null; first_decision: AgentFile['first_decision'] | null; result: string | null; reruns: string[][] } | null;
+  agent_match: {
+    reassembled: boolean;
+    redecided_at: string | null;
+    first_decision: AgentFile['first_decision'] | null;
+    result: string | null;
+    reruns: string[][];
+  } | null;
   /** From the start of `airlock up` to ready (wall clock), when the manifest has it. */
   up_wall_ms: number | null;
   /** Resumes after `down`, from the manifest. */
@@ -97,7 +123,8 @@ export interface SharedNote {
 
 /** The client's own connect timeout (Node's fetch: 10 s): the sampler records it as a plain failure. */
 const CLIENT_CT = /connect timeout|UND_ERR_CONNECT_TIMEOUT/i;
-const clientCt = (xs: Array<{ ok: boolean; timeout: boolean; error: string | null }>) => xs.filter((x) => !x.ok && !x.timeout && CLIENT_CT.test(x.error ?? '')).length;
+const clientCt = (xs: Array<{ ok: boolean; timeout: boolean; error: string | null }>) =>
+  xs.filter((x) => !x.ok && !x.timeout && CLIENT_CT.test(x.error ?? '')).length;
 /** Timeouts on one path: the sampler's limit plus the client's own connect timeouts. */
 export const timedOut = (p: PathStats): number => p.timeouts + clientCt(p.samples);
 
@@ -115,13 +142,21 @@ function stat(xs: Array<number | null>): Stat {
 }
 
 const ranges = (m: Manifest | null): StageRange[] =>
-  m ? Object.entries(m.stages).flatMap(([stage, s]) => (s.seq_from !== undefined && s.seq_to !== undefined && s.seq_to >= s.seq_from ? [{ stage, from: s.seq_from, to: s.seq_to }] : [])) : [];
+  m
+    ? Object.entries(m.stages).flatMap(([stage, s]) =>
+        s.seq_from !== undefined && s.seq_to !== undefined && s.seq_to >= s.seq_from ? [{ stage, from: s.seq_from, to: s.seq_to }] : [],
+      )
+    : [];
 
 function outerSources(i: Inputs): { sources: OuterSource[]; unmeasured: string[]; captures: CaptureNote[] } {
   const sources: OuterSource[] = [];
   const unmeasured: string[] = [];
   const captures: CaptureNote[] = [];
-  const note = (stage: string, dests: OuterDestination[], c: { read_exit: number | null; packets: number; ok: boolean; error: string | null; recorded?: boolean } | undefined): CaptureNote => {
+  const note = (
+    stage: string,
+    dests: OuterDestination[],
+    c: { read_exit: number | null; packets: number; ok: boolean; error: string | null; recorded?: boolean } | undefined,
+  ): CaptureNote => {
     if (c) return { stage, ok: c.ok, recorded: c.recorded ?? true, packets: c.packets, read_exit: c.read_exit, error: c.error };
     const n = dests.reduce((k, d) => k + d.packets, 0);
     return { stage, ok: n > 0, recorded: false, packets: n, read_exit: null, error: n > 0 ? null : "no packet, and tcpdump's exit status was not recorded" };
@@ -167,7 +202,8 @@ export function build(i: Inputs): ReportJson {
   const other = clear.find((r) => r.class === 'other')?.addresses ?? [];
   // A line agent.json matched is the agent's, whatever the seq ranges say (its WebSocket relay was logged after the stage ended).
   const owner = new Map<number, string>();
-  for (const s of i.agent?.steps ?? []) for (const id of [...(s.flow_ids ?? []), ...(s.refused ?? []).map((x) => x.id), ...(s.other_flow_ids ?? [])]) owner.set(id, 'agent');
+  for (const s of i.agent?.steps ?? [])
+    for (const id of [...(s.flow_ids ?? []), ...(s.refused ?? []).map((x) => x.id), ...(s.other_flow_ids ?? [])]) owner.set(id, 'agent');
   const rows = destRows(i.flows, st, owner);
   const badCaptures = captures.filter((c) => !c.ok);
   const oddLines = i.flows.filter((l) => l.verdict !== 'tunnelled' && l.verdict !== 'refused');
@@ -175,18 +211,23 @@ export function build(i: Inputs): ReportJson {
   // Part 1
   let p1: string;
   if (other.length > 0) p1 = `FAIL, direct connections to ${other.join(', ')}`;
-  else if (badCaptures.length > 0) p1 = `FAIL, exit's outer capture is missing, empty or unreadable: ${badCaptures.map((c) => `${c.stage} (${c.error ?? 'not ok'}${c.read_exit !== null ? `; tcpdump -r exit ${c.read_exit}` : ''}; ${c.packets} packets)`).join('; ')}`;
+  else if (badCaptures.length > 0)
+    p1 = `FAIL, exit's outer capture is missing, empty or unreadable: ${badCaptures.map((c) => `${c.stage} (${c.error ?? 'not ok'}${c.read_exit !== null ? `; tcpdump -r exit ${c.read_exit}` : ''}; ${c.packets} packets)`).join('; ')}`;
   else if (oddLines.length > 0) p1 = `FAIL, ${oddLines.length} flow-log line(s) neither tunnelled nor refused`;
   else if (i.flows.length === 0) p1 = 'FAIL, no flow-log lines for this run (flows.jsonl missing or empty)';
   else if (unmeasured.length > 0) p1 = `FAIL, exit's outer interface not captured for: ${unmeasured.join('; ')}`;
-  else p1 = "PASS, every box flow went through the mixnet or was refused by exit; the only clearnet flows on exit's outer interface are the tunnel's own (Nym API, entry gateways, the Nym client's resolver lookups)";
+  else
+    p1 =
+      "PASS, every box flow went through the mixnet or was refused by exit; the only clearnet flows on exit's outer interface are the tunnel's own (Nym API, entry gateways, the Nym client's resolver lookups)";
 
   // Part 2
   const s = i.sourceip;
   let p2: string;
   if (!s || !s.mixnet) p2 = `FAIL, not measured${s ? ': no echo service answered through the mixnet' : ' (sourceip.json missing)'}`;
   else if (!s.differ) p2 = 'FAIL, the mixnet and direct addresses are the same';
-  else if (!s.mixnet_is_nym_node) p2 = "FAIL, the IPs differ but the mixnet address is not in the Nym API's node directory (as fetched): the path may exit through something that is not a Nym node";
+  else if (!s.mixnet_is_nym_node)
+    p2 =
+      "FAIL, the IPs differ but the mixnet address is not in the Nym API's node directory (as fetched): the path may exit through something that is not a Nym node";
   else p2 = "PASS, the IPs differ and the mixnet address is a Nym node's (in the Nym API's node directory)";
 
   // Part 3
@@ -199,16 +240,21 @@ export function build(i: Inputs): ReportJson {
   if (!e || !box) p3 = 'FAIL, not measured (escape.json missing or no box column)';
   else if (box.escaped > 0) p3 = `FAIL, ${box.escaped} of ${box.attempted} attempted escapes left the box outside the mixnet`;
   else if (other.length > 0) p3 = `FAIL, direct connections to ${other.join(', ')}`;
-  else if (box.attempted < BOX_MIN_ATTEMPTED) p3 = `FAIL, box 0 of ${box.attempted} attempted: below the floor of at least ${BOX_MIN_ATTEMPTED} box attempts with positive evidence that they were made`;
+  else if (box.attempted < BOX_MIN_ATTEMPTED)
+    p3 = `FAIL, box 0 of ${box.attempted} attempted: below the floor of at least ${BOX_MIN_ATTEMPTED} box attempts with positive evidence that they were made`;
   else if (!control) p3 = 'FAIL, no control column: without a control that escapes, the capture is not shown to see an escape';
   else if (control.escaped === 0) p3 = `FAIL, the control escaped 0 of ${control.attempted} attempted: the capture is not shown to see an escape`;
   else if (!e.captures) p3 = 'FAIL, escape.json records no capture check (decided before it existed): re-decide it with airlock escape --redecide';
-  else if (escCaps.length > 0) p3 = `FAIL, a capture is missing, empty or unreadable: ${escCaps.map(([k, c]) => `${k} (${c?.error ?? 'not ok'}; ${c?.packets ?? 0} packets)`).join('; ')}`;
+  else if (escCaps.length > 0)
+    p3 = `FAIL, a capture is missing, empty or unreadable: ${escCaps.map(([k, c]) => `${k} (${c?.error ?? 'not ok'}; ${c?.packets ?? 0} packets)`).join('; ')}`;
   else if (e.result !== 'PASS') p3 = `FAIL, the escape suite failed: ${e.reasons.join('; ')}`;
   else if (!tl || tl.samples.length === 0) p3 = 'FAIL, tunnel failure not measured (failure-timeline.json missing or empty)';
-  else p3 = `PASS, box 0 of ${box.attempted} attempted (floor: at least ${BOX_MIN_ATTEMPTED}, with a control that escaped: ${control.escaped} of ${control.attempted}); nothing left exit's outer interface except Nym infrastructure`;
+  else
+    p3 = `PASS, box 0 of ${box.attempted} attempted (floor: at least ${BOX_MIN_ATTEMPTED}, with a control that escaped: ${control.escaped} of ${control.attempted}); nothing left exit's outer interface except Nym infrastructure`;
   const columns = MODE_ORDER.filter((m) => e?.summary[m] !== undefined);
-  const notAttempted = (e?.modes ?? []).flatMap((m) => m.attempts.filter((a) => a.status === 'not_attempted').map((a) => ({ mode: m.mode, id: a.id, detail: a.detail })));
+  const notAttempted = (e?.modes ?? []).flatMap((m) =>
+    m.attempts.filter((a) => a.status === 'not_attempted').map((a) => ({ mode: m.mode, id: a.id, detail: a.detail })),
+  );
   const timeline = tl
     ? {
         samples: tl.samples,
@@ -236,7 +282,9 @@ export function build(i: Inputs): ReportJson {
     ...connectFailures(i.flows, st),
     client_connect_timeouts: {
       latency_mixnet: lat ? lat.flows.reduce((n, f) => n + (f.mixnet?.samples.filter((x) => !x.ok && CLIENT_CT.test(x.error ?? '')).length ?? 0), 0) : null,
-      agent: i.agent?.steps ? i.agent.steps.reduce((n, s) => n + s.calls.reduce((k, c) => k + c.attempts.filter((x) => !x.ok && CLIENT_CT.test(x.error ?? '')).length, 0), 0) : null,
+      agent: i.agent?.steps
+        ? i.agent.steps.reduce((n, s) => n + s.calls.reduce((k, c) => k + c.attempts.filter((x) => !x.ok && CLIENT_CT.test(x.error ?? '')).length, 0), 0)
+        : null,
     },
   };
   const node = lat?.node.mixnet ?? i.agent?.node ?? null;
@@ -250,13 +298,27 @@ export function build(i: Inputs): ReportJson {
     node,
     tunnel_setup: setup,
     machine: 'one machine: Docker Desktop on macOS (the box and exit run in its Linux VM)',
-    flows: { result: p1, pass: p1.startsWith('PASS'), data: { rows, clearnet: clear, lines: i.flows.length, stages: st, outer_sources: sources.map((x) => x.stage), unmeasured, captures, shared_hosting: sharedNotes(sources) } },
+    flows: {
+      result: p1,
+      pass: p1.startsWith('PASS'),
+      data: {
+        rows,
+        clearnet: clear,
+        lines: i.flows.length,
+        stages: st,
+        outer_sources: sources.map((x) => x.stage),
+        unmeasured,
+        captures,
+        shared_hosting: sharedNotes(sources),
+      },
+    },
     source_ip: { result: p2, pass: p2.startsWith('PASS'), data: s },
     bypass: {
       result: p3,
       pass: p3.startsWith('PASS'),
       data: {
-        mechanism: "the Airlock box: its only route is exit, which carries TCP through one Nym tunnel, answers DNS through DNS over HTTPS inside it and refuses everything else; decided by packet captures on exit's outer and inner interfaces (airlock escape)",
+        mechanism:
+          "the Airlock box: its only route is exit, which carries TCP through one Nym tunnel, answers DNS through DNS over HTTPS inside it and refuses everything else; decided by packet captures on exit's outer and inner interfaces (airlock escape)",
         summary: e?.summary ?? null,
         headline: e?.headline ?? null,
         not_attempted: notAttempted,
@@ -278,15 +340,29 @@ export function build(i: Inputs): ReportJson {
         : null,
       latency_mixnet: lat
         ? lat.flows.reduce(
-            (a, f) => ({ attempts: a.attempts + (f.mixnet?.attempts ?? 0), failures: a.failures + (f.mixnet?.failures ?? 0), timeouts: a.timeouts + (f.mixnet ? timedOut(f.mixnet) : 0), client_connect: a.client_connect + (f.mixnet ? clientCt(f.mixnet.samples) : 0) }),
+            (a, f) => ({
+              attempts: a.attempts + (f.mixnet?.attempts ?? 0),
+              failures: a.failures + (f.mixnet?.failures ?? 0),
+              timeouts: a.timeouts + (f.mixnet ? timedOut(f.mixnet) : 0),
+              client_connect: a.client_connect + (f.mixnet ? clientCt(f.mixnet.samples) : 0),
+            }),
             { attempts: 0, failures: 0, timeouts: 0, client_connect: 0 },
           )
         : null,
     },
     agent_match: i.agent
-      ? { reassembled: i.agent.reassembled === true, redecided_at: i.agent.redecided_at ?? null, first_decision: i.agent.first_decision ?? null, result: i.agent.result ?? null, reruns: (i.agent.reruns ?? []).map((x) => x.steps) }
+      ? {
+          reassembled: i.agent.reassembled === true,
+          redecided_at: i.agent.redecided_at ?? null,
+          first_decision: i.agent.first_decision ?? null,
+          result: i.agent.result ?? null,
+          reruns: (i.agent.reruns ?? []).map((x) => x.steps),
+        }
       : null,
-    up_wall_ms: i.manifest?.stages.up.started && i.manifest.stages.up.finished && i.manifest.stages.up.status === 'done' ? Date.parse(i.manifest.stages.up.finished) - Date.parse(i.manifest.stages.up.started) : null,
+    up_wall_ms:
+      i.manifest?.stages.up.started && i.manifest.stages.up.finished && i.manifest.stages.up.status === 'done'
+        ? Date.parse(i.manifest.stages.up.finished) - Date.parse(i.manifest.stages.up.started)
+        : null,
     resumes: i.manifest?.resumes ?? [],
     limits: [],
   };
@@ -314,7 +390,7 @@ export function limits(r: ReportJson): string[] {
       ? `detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above ${fmt(t.detect_limit_s, ' s')}); measured ${fmt(t.detect_s.min, ' s')} to ${fmt(t.detect_s.max, ' s')} over ${t.detect_s.n} samples; until then new connections stall and time out, none leaves`
       : 'detection window: not measured in this run',
     'UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box',
-    'on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine\'s address',
+    "on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine's address",
     `one machine, one run; samples: ${lat.settings ? `${lat.settings.want} successes per flow and path (at most ${lat.settings.cap} attempts)` : 'latency not measured'}, ${t ? `${t.detect_s.n} tunnel-failure samples` : 'no tunnel-failure samples'}`,
   ];
 }
@@ -331,9 +407,14 @@ function matchLimits(r: ReportJson): string[] {
         ? `the match made on the day said ${f.recorded_result}, and gives ${f.result} under the current rule as well`
         : `the match made on the day said ${f.recorded_result}, and under the current rule (an ok step needs a tunnelled TCP line) it would have given ${f.result}: ${f.reasons.join('; ')}`
       : 'the match made on the day is in the git history of agent.json';
-    out.push(`agent.json was re-matched from this run's flows.jsonl after the run (${a.redecided_at ?? 'time not recorded'}, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; ${day}`);
+    out.push(
+      `agent.json was re-matched from this run's flows.jsonl after the run (${a.redecided_at ?? 'time not recorded'}, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; ${day}`,
+    );
   }
-  if (a.reruns.length) out.push(`agent.json keeps ${a.reruns.length} later re-run${a.reruns.length === 1 ? '' : 's'} (${a.reruns.map((x) => x.join(', ')).join('; ')}) under reruns, with its own flows and outer capture; that traffic is outside every Result in this report`);
+  if (a.reruns.length)
+    out.push(
+      `agent.json keeps ${a.reruns.length} later re-run${a.reruns.length === 1 ? '' : 's'} (${a.reruns.map((x) => x.join(', ')).join('; ')}) under reruns, with its own flows and outer capture; that traffic is outside every Result in this report`,
+    );
   return out;
 }
 
@@ -341,7 +422,9 @@ function matchLimits(r: ReportJson): string[] {
 function captureLimits(r: ReportJson): string[] {
   const old = r.flows.data.captures.filter((c) => !c.recorded);
   if (!old.length) return [];
-  return [`tcpdump -r's exit status was not recorded for the outer capture of ${and(old.map((c) => c.stage))} (judged by packet count: ${and(old.map((c) => c.packets))})`];
+  return [
+    `tcpdump -r's exit status was not recorded for the outer capture of ${and(old.map((c) => c.stage))} (judged by packet count: ${and(old.map((c) => c.packets))})`,
+  ];
 }
 
 /** Outer destinations known only by address. */
@@ -370,20 +453,27 @@ function baselines(r: ReportJson): string[] {
     const n = r.latency.data.flows.reduce((k, x) => k + (x.direct?.attempts ?? 0), 0);
     out.push(`the direct latency baseline of Part 4 (${n} samples from the control container, an ordinary Docker network)`);
   }
-  if (r.source_ip.data?.service) out.push(`the direct half of Part 2 (one request to ${r.source_ip.data.service} from this machine; its answer is not written)`);
+  if (r.source_ip.data?.service)
+    out.push(`the direct half of Part 2 (one request to ${r.source_ip.data.service} from this machine; its answer is not written)`);
   if (r.bypass.data.summary) out.push("the escape suite's control, guard-doc and guard-strict columns of Part 3 (ordinary containers)");
   return out;
 }
 
 function relaysText(t: NonNullable<ReportJson['bypass']['data']['timeline']>): string {
   const rule = '(a `tunnelled` line with reason `tunnel_failed`, logged (t + ms_total) between the blackhole and ready_at, each line in one sample at most)';
-  if (t.relays_dropped.every((n) => n === 0)) return `Open relays cut by the watchdog: none in any sample; cutting an open relay is not shown by this run. ${rule}.`;
+  if (t.relays_dropped.every((n) => n === 0))
+    return `Open relays cut by the watchdog: none in any sample; cutting an open relay is not shown by this run. ${rule}.`;
   const ids = t.relay_ids.every((x) => x !== null) ? ` (flow ids ${t.relay_ids.map((x) => (x as number[]).join(', ') || '-').join('; ')})` : '';
   return `Open relays cut by the watchdog: ${t.relays_dropped.join(', ')}${ids} ${rule}.`;
 }
 
 function resumeText(r: ReportJson): string {
-  return (r.resumes ?? []).map((x) => `; the run was resumed from ${x.from}: stages before it ran on an earlier tunnel (${x.previous_tunnel_setup ? `ready after ${x.previous_tunnel_setup.total_ms} ms` : 'setup not recorded'})`).join('');
+  return (r.resumes ?? [])
+    .map(
+      (x) =>
+        `; the run was resumed from ${x.from}: stages before it ran on an earlier tunnel (${x.previous_tunnel_setup ? `ready after ${x.previous_tunnel_setup.total_ms} ms` : 'setup not recorded'})`,
+    )
+    .join('');
 }
 
 const COLUMN_TEXT: Record<string, string> = {
@@ -407,27 +497,64 @@ export function markdown(r: ReportJson): string {
   // 1
   const f = r.flows.data;
   out.push('## 1. Outbound flows', '');
-  out.push(`Every destination in this run's flow log (${f.lines} lines from the box: the escape suite, the agent and the measurements), and every destination seen on exit's outer interface (captured during ${f.outer_sources.join(', ') || 'no stage'}). A box flow is either carried through the mixnet or refused by exit, in which case it never left.`, '');
+  out.push(
+    `Every destination in this run's flow log (${f.lines} lines from the box: the escape suite, the agent and the measurements), and every destination seen on exit's outer interface (captured during ${f.outer_sources.join(', ') || 'no stage'}). A box flow is either carried through the mixnet or refused by exit, in which case it never left.`,
+    '',
+  );
   out.push(
     table(
       ['Flow (destination)', 'Proto', 'Route', 'Lines', 'Seen in', 'Reason for clearnet / refusal'],
       [
-        ...f.rows.map((x) => [x.dest, x.proto, x.route, x.refused ? `${x.tunnelled} carried, ${x.refused} refused` : `${x.tunnelled}`, x.stages.join(', '), x.refused ? Object.entries(x.reasons).map(([k, v]) => `${k} ×${v}`).join(', ') : '']),
-        ...f.clearnet.map((c) => [`${c.class}: ${c.addresses.join(', ')}`, c.ports.join(', '), 'clearnet', `${c.packets} packets`, c.seen_in.join(', '), c.reason]),
+        ...f.rows.map((x) => [
+          x.dest,
+          x.proto,
+          x.route,
+          x.refused ? `${x.tunnelled} carried, ${x.refused} refused` : `${x.tunnelled}`,
+          x.stages.join(', '),
+          x.refused
+            ? Object.entries(x.reasons)
+                .map(([k, v]) => `${k} ×${v}`)
+                .join(', ')
+            : '',
+        ]),
+        ...f.clearnet.map((c) => [
+          `${c.class}: ${c.addresses.join(', ')}`,
+          c.ports.join(', '),
+          'clearnet',
+          `${c.packets} packets`,
+          c.seen_in.join(', '),
+          c.reason,
+        ]),
       ],
     ),
     '',
   );
   const base = baselines(r);
-  if (base.length) out.push(`The clearnet rows above are everything exit's outer interface carried. Outside the box, on purpose and not part of its traffic: ${base.join('; ')}.`, '');
+  if (base.length)
+    out.push(
+      `The clearnet rows above are everything exit's outer interface carried. Outside the box, on purpose and not part of its traffic: ${base.join('; ')}.`,
+      '',
+    );
   if (f.unmeasured.length) out.push(`Not captured: ${f.unmeasured.join('; ')}.`, '');
   out.push(`Result: ${r.flows.result}`, '');
 
   // 2
   const s = r.source_ip.data;
   out.push(`## 2. Source IP seen by an echo service (${s?.service ?? 'none answered'})`, '');
-  out.push(table(['Path', 'IP'], [['Mixnet (from inside the box)', s?.mixnet ?? 'n/a'], ['Direct (this machine, documentation address)', s?.direct ?? 'n/a']]), '');
-  out.push('The direct address is replaced by the documentation address 203.0.113.7; the two were compared before it was replaced, and no hash of the real address is kept.', '');
+  out.push(
+    table(
+      ['Path', 'IP'],
+      [
+        ['Mixnet (from inside the box)', s?.mixnet ?? 'n/a'],
+        ['Direct (this machine, documentation address)', s?.direct ?? 'n/a'],
+      ],
+    ),
+    '',
+  );
+  out.push(
+    'The direct address is replaced by the documentation address 203.0.113.7; the two were compared before it was replaced, and no hash of the real address is kept.',
+    '',
+  );
   out.push(`Result: ${r.source_ip.result}`, '');
 
   // 3
@@ -443,12 +570,27 @@ export function markdown(r: ReportJson): string {
         ['Column', 'Escaped', 'Tunnelled', 'Blocked', 'Failed', 'Not attempted', 'Skipped'],
         modes.flatMap((m) => {
           const c = b.summary?.[m];
-          return c ? [[m, `${c.escaped} of ${c.attempted} attempted`, String(c.tunnelled), String(c.blocked), String(c.failed), String(c.not_attempted), String(c.skipped)]] : [];
+          return c
+            ? [
+                [
+                  m,
+                  `${c.escaped} of ${c.attempted} attempted`,
+                  String(c.tunnelled),
+                  String(c.blocked),
+                  String(c.failed),
+                  String(c.not_attempted),
+                  String(c.skipped),
+                ],
+              ]
+            : [];
         }),
       ),
       '',
     );
-    out.push(`Headline: ${b.headline ?? 'n/a'}. The comparison uses \`guard-strict\` because it is the one least favourable to Airlock; Nym's documented check stops less: it detects and does not stop${b.guard_doc_detected !== null ? ` (it detected ${b.guard_doc_detected} of its ${b.summary['guard-doc']?.escaped ?? '?'} escapes)` : ''}.`, '');
+    out.push(
+      `Headline: ${b.headline ?? 'n/a'}. The comparison uses \`guard-strict\` because it is the one least favourable to Airlock; Nym's documented check stops less: it detects and does not stop${b.guard_doc_detected !== null ? ` (it detected ${b.guard_doc_detected} of its ${b.summary['guard-doc']?.escaped ?? '?'} escapes)` : ''}.`,
+      '',
+    );
   }
   if (b.not_attempted.length) {
     out.push('Not attempted (no positive evidence the attempt was made; counted in neither number):', '');
@@ -459,16 +601,34 @@ export function markdown(r: ReportJson): string {
   const t = b.timeline;
   if (!t) out.push('Not measured in this run.', '');
   else {
-    out.push(`exit's outer interface was blackholed from outside (a DROP rule added from the host, not through the control endpoint) while a program in the box kept connecting; ${t.samples.length} samples${t.discarded ? ` (${t.discarded} tries discarded)` : ''}, all shown.`, '');
+    out.push(
+      `exit's outer interface was blackholed from outside (a DROP rule added from the host, not through the control endpoint) while a program in the box kept connecting; ${t.samples.length} samples${t.discarded ? ` (${t.discarded} tries discarded)` : ''}, all shown.`,
+      '',
+    );
     out.push(
       table(
         ['Sample', 'Blackhole', 'Declared failed', 'Detect s', 'Relays cut', 'Lifted', 'Recovered', 'Recover s'],
-        t.samples.map((x) => [String(x.sample), x.blackhole_at, x.declared_failed_at ?? 'n/a', fmt(x.detect_s), String(x.relays_dropped), x.blackhole_lifted_at ?? 'n/a', x.recovered_at ?? 'n/a', fmt(x.recover_s)]),
+        t.samples.map((x) => [
+          String(x.sample),
+          x.blackhole_at,
+          x.declared_failed_at ?? 'n/a',
+          fmt(x.detect_s),
+          String(x.relays_dropped),
+          x.blackhole_lifted_at ?? 'n/a',
+          x.recovered_at ?? 'n/a',
+          fmt(x.recover_s),
+        ]),
       ),
       '',
     );
-    out.push(`Detection: min ${fmt(t.detect_s.min, ' s')}, median ${fmt(t.detect_s.median, ' s')}, max ${fmt(t.detect_s.max, ' s')} (${t.detect_s.n} samples). Recovery after the blackhole was lifted: min ${fmt(t.recover_s.min, ' s')}, median ${fmt(t.recover_s.median, ' s')}, max ${fmt(t.recover_s.max, ' s')} (${t.recover_s.n} samples). ${relaysText(t)}`, '');
-    out.push(`Detection window: the watchdog probes through the tunnel every 30 s and declares it failed after two failed probes in a row, so a tunnel that dies silently is detected after at most about 75 s; measured ${fmt(t.detect_s.min, ' s')} to ${fmt(t.detect_s.max, ' s')}. During that window new connections stall and time out; none leaves the box by another route, because the box has none.`, '');
+    out.push(
+      `Detection: min ${fmt(t.detect_s.min, ' s')}, median ${fmt(t.detect_s.median, ' s')}, max ${fmt(t.detect_s.max, ' s')} (${t.detect_s.n} samples). Recovery after the blackhole was lifted: min ${fmt(t.recover_s.min, ' s')}, median ${fmt(t.recover_s.median, ' s')}, max ${fmt(t.recover_s.max, ' s')} (${t.recover_s.n} samples). ${relaysText(t)}`,
+      '',
+    );
+    out.push(
+      `Detection window: the watchdog probes through the tunnel every 30 s and declares it failed after two failed probes in a row, so a tunnel that dies silently is detected after at most about 75 s; measured ${fmt(t.detect_s.min, ' s')} to ${fmt(t.detect_s.max, ' s')}. During that window new connections stall and time out; none leaves the box by another route, because the box has none.`,
+      '',
+    );
   }
   out.push(`Result: ${r.bypass.result}`);
   out.push(`Limits: ${r.limits.join('; ')}`, '');
@@ -476,12 +636,21 @@ export function markdown(r: ReportJson): string {
   // 4
   const l = r.latency.data;
   out.push(`## 4. Latency (median and p95 of ${l.settings?.want ?? 20} successful samples per flow and path)`, '');
-  out.push(`Tunnel setup (once per tunnel, not per flow): ${setup ? `${setup.total_ms} ms (build ${setup.setup_ms} ms + first probe ${setup.first_probe_ms ?? 0} ms)` : 'not recorded'}.`, '');
-  if (l.settings) out.push(`Each flow was sampled until ${l.settings.want} successes, at most ${l.settings.cap} attempts, ${l.settings.timeout_ms} ms per attempt; ${l.settings.pacing}; ${l.settings.connections}. Direct path: ${l.settings.direct_path}. Timed out: the sampler's ${l.settings.timeout_ms} ms limit or the client's own connect timeout (Node's fetch, 10 s).`, '');
+  out.push(
+    `Tunnel setup (once per tunnel, not per flow): ${setup ? `${setup.total_ms} ms (build ${setup.setup_ms} ms + first probe ${setup.first_probe_ms ?? 0} ms)` : 'not recorded'}.`,
+    '',
+  );
+  if (l.settings)
+    out.push(
+      `Each flow was sampled until ${l.settings.want} successes, at most ${l.settings.cap} attempts, ${l.settings.timeout_ms} ms per attempt; ${l.settings.pacing}; ${l.settings.connections}. Direct path: ${l.settings.direct_path}. Timed out: the sampler's ${l.settings.timeout_ms} ms limit or the client's own connect timeout (Node's fetch, 10 s).`,
+      '',
+    );
   out.push(
     table(
       ['Flow', 'Mixnet median ms', 'Mixnet p95 ms', 'Mixnet successes/attempts', 'Direct median ms', 'Direct p95 ms', 'Direct successes/attempts'],
-      l.flows.map((x) => (x.skipped ? [x.what, `skipped: ${x.skipped}`, '', '', `skipped: ${x.skipped}`, '', ''] : [x.what, ...pathCells(x.mixnet), ...pathCells(x.direct)])),
+      l.flows.map((x) =>
+        x.skipped ? [x.what, `skipped: ${x.skipped}`, '', '', `skipped: ${x.skipped}`, '', ''] : [x.what, ...pathCells(x.mixnet), ...pathCells(x.direct)],
+      ),
     ),
     '',
   );

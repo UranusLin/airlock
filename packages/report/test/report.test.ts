@@ -26,7 +26,10 @@ const escapeFile = JSON.parse(readFileSync(join(RUN, 'escape.json'), 'utf8')) as
 const okCap = (packets: number) => ({ read_exit: 0, packets, ok: true, error: null, recorded: true, basis: 'every packet read back' });
 // The fixture's captures as a run made under the capture check records them (tests here set the capture
 // status themselves; the committed run predates the check and records none).
-const escape: EscapeOut = { ...escapeFile, captures: { control: okCap(500), 'guard-doc': okCap(500), 'guard-strict': okCap(200), 'box-outer': okCap(90_000), 'box-inner': okCap(700) } };
+const escape: EscapeOut = {
+  ...escapeFile,
+  captures: { control: okCap(500), 'guard-doc': okCap(500), 'guard-strict': okCap(200), 'box-outer': okCap(90_000), 'box-inner': okCap(700) },
+};
 const timeline = JSON.parse(readFileSync(join(RUN, 'failure-timeline.json'), 'utf8')) as TimelineFile;
 const escapeOuter = JSON.parse(readFileSync(join(RUN, 'outer-destinations.json'), 'utf8')) as OuterFile;
 
@@ -36,7 +39,11 @@ const T0 = 1_800_000_000;
 const iso = (s: number) => new Date(s * 1000).toISOString();
 
 const outer = (other: string[] = []): OuterSummary => ({
-  destinations: [{ address: '85.17.179.216', class: 'nym-gateway', packets: 40, ports: ['tcp/9001'] }, { address: '104.18.0.1', class: 'nym-api', packets: 9, ports: ['tcp/443'] }, ...other.map((a) => ({ address: a, class: 'other' as const, packets: 3, ports: ['tcp/8545'] }))],
+  destinations: [
+    { address: '85.17.179.216', class: 'nym-gateway', packets: 40, ports: ['tcp/9001'] },
+    { address: '104.18.0.1', class: 'nym-api', packets: 9, ports: ['tcp/443'] },
+    ...other.map((a) => ({ address: a, class: 'other' as const, packets: 3, ports: ['tcp/8545'] })),
+  ],
   by_class: { 'nym-gateway': 1, 'nym-api': 1, 'nym-client-resolver': 0, other: other.length },
   other,
   result: other.length ? 'FAIL' : 'PASS',
@@ -55,7 +62,19 @@ function latencyFlows(over: Partial<Record<string, Partial<FlowResult>>> = {}): 
     xs[0] = { ...xs[0]!, timeout: false, error: 'fetch failed: Connect Timeout Error (attempted addresses: 3.210.29.38:443, timeout: 10000ms)' };
     return xs;
   };
-  return FLOWS.map((f) => (f.needsKey ? { id: f.id, what: f.what, chain: f.chain, skipped: 'no key', mixnet: null, direct: null } : { id: f.id, what: f.what, chain: f.chain, skipped: null, mixnet: stats(f.id === 'greenfield-status' ? withCt() : samples(20, 3)), direct: stats(samples(20, 0, 100)), ...over[f.id] }));
+  return FLOWS.map((f) =>
+    f.needsKey
+      ? { id: f.id, what: f.what, chain: f.chain, skipped: 'no key', mixnet: null, direct: null }
+      : {
+          id: f.id,
+          what: f.what,
+          chain: f.chain,
+          skipped: null,
+          mixnet: stats(f.id === 'greenfield-status' ? withCt() : samples(20, 3)),
+          direct: stats(samples(20, 0, 100)),
+          ...over[f.id],
+        },
+  );
 }
 
 function latency(flows = latencyFlows(), o = outer()): LatencyFile {
@@ -65,7 +84,16 @@ function latency(flows = latencyFlows(), o = outer()): LatencyFile {
     started: iso(T0),
     finished: iso(T0 + 600),
     node: { mixnet: 'v24.22.1', direct: 'v24.22.1' },
-    settings: { want: WANT, cap: CAP, timeout_ms: 30_000, pause_ms: 500, fast_fail_pause_ms: 10_000, pacing: '500 ms between attempts', connections: 'warm', direct_path: 'control container' },
+    settings: {
+      want: WANT,
+      cap: CAP,
+      timeout_ms: 30_000,
+      pause_ms: 500,
+      fast_fail_pause_ms: 10_000,
+      pacing: '500 ms between attempts',
+      connections: 'warm',
+      direct_path: 'control container',
+    },
     exit_codes: { mixnet: 0, direct: 0 },
     tunnel_setup: null,
     flows,
@@ -77,7 +105,13 @@ function latency(flows = latencyFlows(), o = outer()): LatencyFile {
   };
 }
 
-const agent = (o = outer()): AgentFile => ({ node: 'v24.22.1', summary: { ok: 2, skipped: 3, failed: 0, attempts: 14, failures: 2, timeouts: 1 }, steps: [], outer_destinations: { ...o, classes: {} } }) as unknown as AgentFile;
+const agent = (o = outer()): AgentFile =>
+  ({
+    node: 'v24.22.1',
+    summary: { ok: 2, skipped: 3, failed: 0, attempts: 14, failures: 2, timeouts: 1 },
+    steps: [],
+    outer_destinations: { ...o, classes: {} },
+  }) as unknown as AgentFile;
 
 const manifest: Manifest = {
   format: 'airlock-reproduce/1',
@@ -100,7 +134,19 @@ const manifest: Manifest = {
 let seq = 0;
 const line = (host: string, port: number, over: Partial<FlowLine> = {}): FlowLine => {
   seq++;
-  return { t: iso(T0 + seq), id: seq, seq, proto: port === 53 ? 'dns' : 'tcp', via: port === 53 ? 'dns' : 'transparent', host, ip: '15.197.198.189', port, verdict: 'tunnelled', reason: null, ...over };
+  return {
+    t: iso(T0 + seq),
+    id: seq,
+    seq,
+    proto: port === 53 ? 'dns' : 'tcp',
+    via: port === 53 ? 'dns' : 'transparent',
+    host,
+    ip: '15.197.198.189',
+    port,
+    verdict: 'tunnelled',
+    reason: null,
+    ...over,
+  };
 };
 
 function inputs(over: Partial<Inputs> = {}): Inputs {
@@ -117,7 +163,13 @@ function inputs(over: Partial<Inputs> = {}): Inputs {
     agent: agent(),
     latency: latency(),
     sourceip: sourceIpRecord('r', 'https://api.ipify.org', NYM_EXIT, REAL, new Set([NYM_EXIT]), [], iso(T0)),
-    flows: [line('api.ipify.org', 443), line('data-seed-prebsc-1-s1.binance.org', 53), line('data-seed-prebsc-1-s1.binance.org', 8545), line('opbnb-testnet-rpc.bnbchain.org', 443, { verdict: 'refused', reason: 'connect_timeout' }), line('opbnb-testnet-rpc.bnbchain.org', 443)],
+    flows: [
+      line('api.ipify.org', 443),
+      line('data-seed-prebsc-1-s1.binance.org', 53),
+      line('data-seed-prebsc-1-s1.binance.org', 8545),
+      line('opbnb-testnet-rpc.bnbchain.org', 443, { verdict: 'refused', reason: 'connect_timeout' }),
+      line('opbnb-testnet-rpc.bnbchain.org', 443),
+    ],
     ...over,
   };
 }
@@ -139,9 +191,15 @@ describe('the routing report', () => {
   });
 
   it('a tunnel that was not the first build says so, with the wall time of airlock up', () => {
-    const m: Manifest = { ...manifest, tunnel_setup: { ...manifest.tunnel_setup!, generation: 2 }, stages: { ...manifest.stages, up: { status: 'done', started: iso(T0), finished: iso(T0 + 60.3) } } };
+    const m: Manifest = {
+      ...manifest,
+      tunnel_setup: { ...manifest.tunnel_setup!, generation: 2 },
+      stages: { ...manifest.stages, up: { status: 'done', started: iso(T0), finished: iso(T0 + 60.3) } },
+    };
     const md = markdown(build(inputs({ manifest: m })));
-    expect(md.split('\n')[2]).toBe('Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms; `airlock up` took 60.3 s from start to ready; the tunnel was generation 2: exit bumps the generation on every lifecycle change (build, start, stop, failure) and does not record which, so that an earlier build did not become ready is an inference, not a record).');
+    expect(md.split('\n')[2]).toBe(
+      'Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms; `airlock up` took 60.3 s from start to ready; the tunnel was generation 2: exit bumps the generation on every lifecycle change (build, start, stop, failure) and does not record which, so that an earlier build did not become ready is an inference, not a record).',
+    );
   });
 
   it('a destination on the outer interface that is not Nym infrastructure fails Part 1 and Part 3, naming it', () => {
@@ -167,7 +225,14 @@ describe('the routing report', () => {
 
   it('refused UDP (no destination in the log) is not taken for an overflow summary; an overflow summary says how many', () => {
     const base = inputs();
-    const r = build({ ...base, flows: [...base.flows, line('x', 0, { proto: 'udp', host: null, ip: null, verdict: 'refused', reason: 'udp_not_carried' }), { ...line('y', 0, { host: null, ip: null, verdict: 'refused', reason: 'destination_not_public' }), count: 70, distinct: 65 } as FlowLine]});
+    const r = build({
+      ...base,
+      flows: [
+        ...base.flows,
+        line('x', 0, { proto: 'udp', host: null, ip: null, verdict: 'refused', reason: 'udp_not_carried' }),
+        { ...line('y', 0, { host: null, ip: null, verdict: 'refused', reason: 'destination_not_public' }), count: 70, distinct: 65 } as FlowLine,
+      ],
+    });
     const dests = r.flows.data.rows.map((x) => x.dest);
     expect(dests).toContain('(UDP datagram: destination not logged)');
     expect(dests).toContain('(overflow summary: 65 distinct destinations)');
@@ -176,14 +241,23 @@ describe('the routing report', () => {
 
   it('the latency DNS samples (fresh random names) make one row; baselines made outside the box are listed as clearnet with their reason', () => {
     const base = inputs();
-    const r = build({ ...base, flows: [...base.flows, line('airlock-0123456789ab.bnbchain.org', 53, { verdict: 'tunnelled', reason: 'nxdomain' }), line('airlock-ba9876543210.bnbchain.org', 53, { reason: 'nxdomain' })] });
+    const r = build({
+      ...base,
+      flows: [
+        ...base.flows,
+        line('airlock-0123456789ab.bnbchain.org', 53, { verdict: 'tunnelled', reason: 'nxdomain' }),
+        line('airlock-ba9876543210.bnbchain.org', 53, { reason: 'nxdomain' }),
+      ],
+    });
     const rnd = r.flows.data.rows.filter((x) => x.dest.startsWith('airlock-'));
     expect(rnd).toHaveLength(1);
     expect(rnd[0]).toMatchObject({ dest: 'airlock-<random>.bnbchain.org (latency DNS samples)', tunnelled: 2 });
     const md = markdown(r);
     // Clearnet rows come only from the captures; baselines are a sentence, not rows.
     expect(md).not.toMatch(/\| [^|]*baseline[^|]* \| [^|]* \| clearnet \|/);
-    expect(md).toMatch(/Outside the box, on purpose and not part of its traffic: the direct latency baseline of Part 4 \(\d+ samples from the control container/);
+    expect(md).toMatch(
+      /Outside the box, on purpose and not part of its traffic: the direct latency baseline of Part 4 \(\d+ samples from the control container/,
+    );
     expect(md).toContain('the direct half of Part 2 (one request to https://api.ipify.org from this machine; its answer is not written)');
   });
 
@@ -223,7 +297,9 @@ describe('the routing report', () => {
 
   it('Part 4 publishes attempts, failures and timeouts beside the median and p95', () => {
     const md = markdown(build(inputs()));
-    expect(md).toMatch(/\| JSON-RPC eth_blockNumber, BSC testnet .* \| \d+ \| \d+ \| 20\/23 \(3 failed, 3 timed out\) \| \d+ \| \d+ \| 20\/20 \(0 failed, 0 timed out\) \|/);
+    expect(md).toMatch(
+      /\| JSON-RPC eth_blockNumber, BSC testnet .* \| \d+ \| \d+ \| 20\/23 \(3 failed, 3 timed out\) \| \d+ \| \d+ \| 20\/20 \(0 failed, 0 timed out\) \|/,
+    );
   });
 
   it("Part 4 counts a client's own connect timeout as timed out (the sampler marked it a plain failure)", () => {
@@ -233,7 +309,7 @@ describe('the routing report', () => {
     expect(md).toMatch(/Timed out: the sampler's 30000 ms limit or the client's own connect timeout/);
   });
 
-  it("Part 3: 0 of N attempted, both guard variants, the sentence that the documented check stops less, not-attempted rows with reasons", () => {
+  it('Part 3: 0 of N attempted, both guard variants, the sentence that the documented check stops less, not-attempted rows with reasons', () => {
     const md = markdown(build(inputs()));
     expect(md).toContain('| box | 0 of 13 attempted |');
     expect(md).toContain('| guard-strict | 6 of 15 attempted |');
@@ -241,7 +317,9 @@ describe('the routing report', () => {
     expect(md).toContain("Nym's documented check stops less: it detects and does not stop (it detected 7 of its 14 escapes)");
     expect(md).toMatch(/- box `fetch-ip`: /);
     expect(md).toMatch(/- box `ipv6-connect`: no IPv6 address in the box/);
-    expect(results(md)[2]).toBe("Result: PASS, box 0 of 13 attempted (floor: at least 10, with a control that escaped: 14 of 14); nothing left exit's outer interface except Nym infrastructure");
+    expect(results(md)[2]).toBe(
+      "Result: PASS, box 0 of 13 attempted (floor: at least 10, with a control that escaped: 14 of 14); nothing left exit's outer interface except Nym infrastructure",
+    );
     expect(md).toContain('The same 15 attempts ran in 4 columns: an ordinary container (`control`)');
   });
 
@@ -263,11 +341,15 @@ describe('the routing report', () => {
     expect(l).toContain('stop-gap');
     // Over the agent and measure stages only (seq 4-9 here): the refused opBNB line is seq 4, the escape-stage lines are excluded.
     expect(l).toContain('a fresh-connect failure rate for the whole path was not measured in this run');
-    expect(l).toContain("exit's own dial through the tunnel (15 s limit) timed out on 1 of 2 box TCP connections in the agent and measure stages (50%; the escape suite's blackholes excluded");
+    expect(l).toContain(
+      "exit's own dial through the tunnel (15 s limit) timed out on 1 of 2 box TCP connections in the agent and measure stages (50%; the escape suite's blackholes excluded",
+    );
     expect(l).toContain("1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout");
     expect(l).toContain('[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400)');
     expect(l).toContain("2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json");
-    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (15 timed out, 1 of them by the client\'s own connect timeout), counted in Part 4');
+    expect(l).toContain(
+      "15 of 115 latency attempts through the mixnet failed (15 timed out, 1 of them by the client's own connect timeout), counted in Part 4",
+    );
     expect(l).toMatch(/Docker Desktop on macOS only so far; a Linux host is unverified/);
     expect(l).toMatch(/detection window: .*measured 48\.9 s to 62\.3 s/);
     expect(l).toMatch(/UDP other than DNS is refused/);
@@ -298,7 +380,9 @@ describe('no vacuous PASS (review of Tasks 5b to 7, ruling 2)', () => {
   });
 
   it('Part 3: fewer box attempts than the floor is FAIL', () => {
-    expect(build(inputs({ escape: { ...escape, summary: summary({ attempted: 9 }) } })).bypass.result).toMatch(/^FAIL, box 0 of 9 attempted: below the floor of at least 10/);
+    expect(build(inputs({ escape: { ...escape, summary: summary({ attempted: 9 }) } })).bypass.result).toMatch(
+      /^FAIL, box 0 of 9 attempted: below the floor of at least 10/,
+    );
   });
 
   it('Part 3: a run without the control column is FAIL, and the text names only the columns that ran', () => {
@@ -316,13 +400,19 @@ describe('no vacuous PASS (review of Tasks 5b to 7, ruling 2)', () => {
   });
 
   it('an empty or unreadable escape capture fails Parts 1 and 3', () => {
-    const e = { ...escape, captures: { ...escape.captures, 'box-outer': { read_exit: 0, packets: 0, ok: false, error: 'no packet in the capture', recorded: true, basis: 'every packet read back' } } };
+    const e = {
+      ...escape,
+      captures: {
+        ...escape.captures,
+        'box-outer': { read_exit: 0, packets: 0, ok: false, error: 'no packet in the capture', recorded: true, basis: 'every packet read back' },
+      },
+    };
     const r = build(inputs({ escape: e }));
     expect(r.flows.result).toMatch(/^FAIL, exit's outer capture is missing, empty or unreadable: escape \(no packet in the capture/);
     expect(r.bypass.result).toMatch(/^FAIL, a capture is missing, empty or unreadable: box-outer \(no packet in the capture/);
   });
 
-  it("an agent or measure capture tcpdump could not read fails Part 1", () => {
+  it('an agent or measure capture tcpdump could not read fails Part 1', () => {
     const o = { ...outer(), capture: { read_exit: 1, packets: 10, ok: false, error: 'tcpdump -r exit 1: truncated dump file' } };
     expect(build(inputs({ agent: agent(o) })).flows.result).toMatch(/^FAIL, exit's outer capture is missing, empty or unreadable: agent \(tcpdump -r exit 1/);
     const { capture: _none, ...noCapture } = outer();
@@ -334,17 +424,23 @@ describe('no vacuous PASS (review of Tasks 5b to 7, ruling 2)', () => {
     const { capture: _c, ...old } = outer();
     const r = build(inputs({ agent: agent(old as OuterSummary), latency: latency(undefined, old as OuterSummary) }));
     expect(r.flows.pass).toBe(true);
-    expect(r.limits.join('; ')).toContain("tcpdump -r's exit status was not recorded for the outer capture of agent and measure (judged by packet count: 49 and 49)");
+    expect(r.limits.join('; ')).toContain(
+      "tcpdump -r's exit status was not recorded for the outer capture of agent and measure (judged by packet count: 49 and 49)",
+    );
   });
 
-  it("an escape.json decided before the capture check fails Part 3 until it is re-decided", () => {
+  it('an escape.json decided before the capture check fails Part 3 until it is re-decided', () => {
     const { captures: _x, ...old } = escape;
-    expect(build(inputs({ escape: old as EscapeOut })).bypass.result).toBe('FAIL, escape.json records no capture check (decided before it existed): re-decide it with airlock escape --redecide');
+    expect(build(inputs({ escape: old as EscapeOut })).bypass.result).toBe(
+      'FAIL, escape.json records no capture check (decided before it existed): re-decide it with airlock escape --redecide',
+    );
   });
 
   it('Part 2 is PASS only if the addresses differ and the mixnet address is in the Nym API node directory', () => {
     const notNym = sourceIpRecord('r', 'https://api.ipify.org', '198.51.100.9', REAL, new Set([NYM_EXIT]), [], iso(T0));
-    expect(build(inputs({ sourceip: notNym })).source_ip.result).toBe("FAIL, the IPs differ but the mixnet address is not in the Nym API's node directory (as fetched): the path may exit through something that is not a Nym node");
+    expect(build(inputs({ sourceip: notNym })).source_ip.result).toBe(
+      "FAIL, the IPs differ but the mixnet address is not in the Nym API's node directory (as fetched): the path may exit through something that is not a Nym node",
+    );
     expect(build(inputs()).source_ip.result).toBe("PASS, the IPs differ and the mixnet address is a Nym node's (in the Nym API's node directory)");
   });
 });
@@ -355,12 +451,16 @@ describe('relays, attribution, identification and disclosure (review of Tasks 5b
     const md = markdown(build(inputs({ timeline: t })));
     expect(md).toContain('| Sample | Blackhole | Declared failed | Detect s | Relays cut | Lifted | Recovered | Recover s |');
     expect(md).toContain('Open relays cut by the watchdog: 1, 1, 1 (flow ids 1698; 1699; 1700)');
-    expect(md).toMatch(/a `tunnelled` line with reason `tunnel_failed`, logged \(t \+ ms_total\) between the blackhole and ready_at, each line in one sample at most/);
+    expect(md).toMatch(
+      /a `tunnelled` line with reason `tunnel_failed`, logged \(t \+ ms_total\) between the blackhole and ready_at, each line in one sample at most/,
+    );
   });
 
   it('no relay cut in any sample: said plainly', () => {
     const t = { ...timeline, samples: timeline.samples.map((s) => ({ ...s, relays_dropped: 0, relay_ids: [] })) };
-    expect(markdown(build(inputs({ timeline: t })))).toContain('Open relays cut by the watchdog: none in any sample; cutting an open relay is not shown by this run.');
+    expect(markdown(build(inputs({ timeline: t })))).toContain(
+      'Open relays cut by the watchdog: none in any sample; cutting an open relay is not shown by this run.',
+    );
   });
 
   it('"Seen in" follows agent.json: a line the agent matched is the agent\'s, whatever the stage seq range says', () => {
@@ -375,18 +475,37 @@ describe('relays, attribution, identification and disclosure (review of Tasks 5b
   it('Limits lists an outer destination identified only by a shared-hosting address (or a Nym API name not recorded)', () => {
     const r = build(inputs());
     const l = r.limits.join('; ');
-    expect(l).toContain('identified only by address: 104.18.0.1 (nym-api, tcp/443; which Nym API host name it was resolved from was not recorded in this run, and the list includes shared CDN names (Vercel, Fastly, media-platform.net), so a direct connection to another site on the same address would be classed the same way)');
+    expect(l).toContain(
+      'identified only by address: 104.18.0.1 (nym-api, tcp/443; which Nym API host name it was resolved from was not recorded in this run, and the list includes shared CDN names (Vercel, Fastly, media-platform.net), so a direct connection to another site on the same address would be classed the same way)',
+    );
   });
 
   it("a re-matched agent.json is disclosed, with what the day's match gives under the current rule", () => {
-    const a = { ...agent(), result: 'PASS', reassembled: true, redecided_at: '2026-12-21T13:30:00.000Z', first_decision: { result: 'FAIL', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], recorded_result: 'PASS', decided_at: '2026-12-21T13:02:22.000Z', code_commit: '1adfa849f2156b5e', flow_ids: {} } } as unknown as AgentFile;
+    const a = {
+      ...agent(),
+      result: 'PASS',
+      reassembled: true,
+      redecided_at: '2026-12-21T13:30:00.000Z',
+      first_decision: {
+        result: 'FAIL',
+        reasons: ['step subscribe says ok but no tunnelled TCP line matches it'],
+        recorded_result: 'PASS',
+        decided_at: '2026-12-21T13:02:22.000Z',
+        code_commit: '1adfa849f2156b5e',
+        flow_ids: {},
+      },
+    } as unknown as AgentFile;
     const l = build(inputs({ agent: a })).limits.join('; ');
-    expect(l).toContain("agent.json was re-matched from this run's flows.jsonl after the run (2026-12-21T13:30:00.000Z, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; the match made on the day said PASS, and under the current rule (an ok step needs a tunnelled TCP line) it would have given FAIL: step subscribe says ok but no tunnelled TCP line matches it");
+    expect(l).toContain(
+      "agent.json was re-matched from this run's flows.jsonl after the run (2026-12-21T13:30:00.000Z, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; the match made on the day said PASS, and under the current rule (an ok step needs a tunnelled TCP line) it would have given FAIL: step subscribe says ok but no tunnelled TCP line matches it",
+    );
   });
 
   it("the agent's later re-runs are named as outside every PASS", () => {
     const a = { ...agent(), reruns: [{ steps: ['evidence'], started: iso(T0), finished: iso(T0 + 1), result: 'PASS', reasons: [] }] } as unknown as AgentFile;
-    expect(build(inputs({ agent: a })).limits.join('; ')).toContain('agent.json keeps 1 later re-run (evidence) under reruns, with its own flows and outer capture; that traffic is outside every Result in this report');
+    expect(build(inputs({ agent: a })).limits.join('; ')).toContain(
+      'agent.json keeps 1 later re-run (evidence) under reruns, with its own flows and outer capture; that traffic is outside every Result in this report',
+    );
   });
 
   it('a resumed run says which tunnel the setup time belongs to', () => {
@@ -408,7 +527,12 @@ describe('latency maths and the sampler output', () => {
     expect(s).toMatchObject({ attempts: 22, successes: 20, failures: 2, timeouts: 2, complete: true, incomplete: null, median_ms: 1095 });
   });
   it('parses the sampler lines; a flow skipped on one path is skipped', () => {
-    const box = parseSampler(['META {"node":"v24.22.1"}', 'SAMPLE {"flow":"dns-lookup","n":1,"t":1,"ms":800,"ok":true,"timeout":false,"error":null}', 'SKIP {"flow":"signed-tx-97","reason":"no key"}', 'noise']);
+    const box = parseSampler([
+      'META {"node":"v24.22.1"}',
+      'SAMPLE {"flow":"dns-lookup","n":1,"t":1,"ms":800,"ok":true,"timeout":false,"error":null}',
+      'SKIP {"flow":"signed-tx-97","reason":"no key"}',
+      'noise',
+    ]);
     const direct = parseSampler(['SAMPLE {"flow":"dns-lookup","n":1,"t":1,"ms":3,"ok":true,"timeout":false,"error":null}']);
     const r = flowResults(box, direct, 1, 60);
     expect(r.find((f) => f.id === 'signed-tx-97')).toMatchObject({ skipped: 'no key', mixnet: null, direct: null });

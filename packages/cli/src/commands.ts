@@ -164,10 +164,7 @@ async function clearStaleSocket(d: Deps): Promise<void> {
  * Starts exit (detached). `recreate` replaces a running exit. Does not
  * wait for ready.
  */
-export async function startExit(
-  d: Deps,
-  opts: { build: boolean; ipr?: string; extraEnv?: Record<string, string>; recreate?: boolean },
-): Promise<string> {
+export async function startExit(d: Deps, opts: { build: boolean; ipr?: string; extraEnv?: Record<string, string>; recreate?: boolean }): Promise<string> {
   await clearStaleSocket(d);
   const pin = opts.ipr ?? d.env['AIRLOCK_IPR'] ?? '';
   const env: Record<string, string> = { AIRLOCK_IPR: pin, ...opts.extraEnv };
@@ -371,7 +368,20 @@ export async function run(d: Deps, mode: Mode, argv: string[], identity?: string
   }
 }
 
-export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' } | { kind: 'redecide' } | { kind: 'agent' } | { kind: 'measure' } | { kind: 'report' } | { kind: 'reproduce' }>): Promise<number> {
+export async function dispatch(
+  d: Deps,
+  c: Exclude<
+    Command,
+    | { kind: 'help' }
+    | { kind: 'survey' }
+    | { kind: 'escape' }
+    | { kind: 'redecide' }
+    | { kind: 'agent' }
+    | { kind: 'measure' }
+    | { kind: 'report' }
+    | { kind: 'reproduce' }
+  >,
+): Promise<number> {
   switch (c.kind) {
     case 'up':
       await up(d, c.ipr === undefined ? { build: c.build } : { build: c.build, ipr: c.ipr }, d.out);

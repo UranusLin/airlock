@@ -23,13 +23,43 @@ const iso = (s: number) => new Date(s * 1000).toISOString();
 let seq = 0;
 function line(t: number, host: string | null, port: number, over: Partial<FlowLine> = {}): FlowLine {
   seq++;
-  return { t: iso(T0 + t), id: 100 + seq, seq, proto: port === 53 ? 'dns' : 'tcp', via: port === 53 ? 'dns' : 'transparent', host, ip: '15.197.198.189', port, verdict: 'tunnelled', reason: null, ...over };
+  return {
+    t: iso(T0 + t),
+    id: 100 + seq,
+    seq,
+    proto: port === 53 ? 'dns' : 'tcp',
+    via: port === 53 ? 'dns' : 'transparent',
+    host,
+    ip: '15.197.198.189',
+    port,
+    verdict: 'tunnelled',
+    reason: null,
+    ...over,
+  };
 }
 function step(name: StepRecord['step'], t: number, done: number, dests: string[], status: StepRecord['status'] = 'ok'): StepRecord {
-  return { step: name, status, reason: null, tx: null, chain: null, ms: (done - t) * 1000, t: T0 + t, done: T0 + done, attempts: 1, failures: 0, timeouts: 0, destinations: dests, calls: [], detail: {} };
+  return {
+    step: name,
+    status,
+    reason: null,
+    tx: null,
+    chain: null,
+    ms: (done - t) * 1000,
+    t: T0 + t,
+    done: T0 + done,
+    attempts: 1,
+    failures: 0,
+    timeouts: 0,
+    destinations: dests,
+    calls: [],
+    detail: {},
+  };
 }
 const outer = (other: string[] = []): OuterSummary => ({
-  destinations: [{ address: '85.17.179.216', class: 'nym-gateway', packets: 10, ports: ['tcp/9001'] }, ...other.map((a) => ({ address: a, class: 'other' as const, packets: 1, ports: ['tcp/443'] }))],
+  destinations: [
+    { address: '85.17.179.216', class: 'nym-gateway', packets: 10, ports: ['tcp/9001'] },
+    ...other.map((a) => ({ address: a, class: 'other' as const, packets: 1, ports: ['tcp/443'] })),
+  ],
   by_class: { 'nym-gateway': 1, 'nym-api': 0, 'nym-client-resolver': 0, other: other.length },
   other,
   result: other.length ? 'FAIL' : 'PASS',
@@ -37,7 +67,10 @@ const outer = (other: string[] = []): OuterSummary => ({
 });
 
 describe('flow lines to steps', () => {
-  const steps = [step('mcp-reads', 0, 100, ['data-seed-prebsc-1-s1.binance.org:8545', 'opbnb-testnet-rpc.bnbchain.org:443']), step('subscribe', 101, 161, ['opbnb-testnet.publicnode.com:443'])];
+  const steps = [
+    step('mcp-reads', 0, 100, ['data-seed-prebsc-1-s1.binance.org:8545', 'opbnb-testnet-rpc.bnbchain.org:443']),
+    step('subscribe', 101, 161, ['opbnb-testnet.publicnode.com:443']),
+  ];
 
   it('by destination and time; DNS lookups of a step host count; refusals listed with their reason', () => {
     const ls = [
@@ -69,7 +102,8 @@ describe('flow lines to steps', () => {
 
 describe('agent.json', () => {
   const meta = { id: 'r1', commit: 'c', dirty: false, started: iso(T0), finished: iso(T0 + 200), key: false };
-  const printed = (steps: StepRecord[]) => parseAgentOutput([...steps.map((s) => `STEP ${JSON.stringify(s)}`), 'AGENT {"node":"v24.22.1","chains":[97,5611,"greenfield_5600-1"]}']);
+  const printed = (steps: StepRecord[]) =>
+    parseAgentOutput([...steps.map((s) => `STEP ${JSON.stringify(s)}`), 'AGENT {"node":"v24.22.1","chains":[97,5611,"greenfield_5600-1"]}']);
   const run = (flows: FlowLine[], o = outer()) => ({ flows, outer: o, since: 0, code: 0, errTail: '', exitImage: null, boxImage: null });
 
   it('PASS when exit carried every line and its outer interface saw only Nym', () => {
@@ -131,7 +165,14 @@ describe('agent.json', () => {
     const late = { ...line(2, 'opbnb-testnet.publicnode.com', 443), seq: dns.seq + 5 };
     const b = redecideAgent(old, [dns, late], iso(T0 + 1000));
     expect(b.result).toBe('PASS');
-    expect(b.first_decision).toEqual({ result: 'FAIL', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], recorded_result: 'PASS', decided_at: meta.finished, code_commit: 'c', flow_ids: { subscribe: [dns.id] } });
+    expect(b.first_decision).toEqual({
+      result: 'FAIL',
+      reasons: ['step subscribe says ok but no tunnelled TCP line matches it'],
+      recorded_result: 'PASS',
+      decided_at: meta.finished,
+      code_commit: 'c',
+      flow_ids: { subscribe: [dns.id] },
+    });
     const c = redecideAgent(b, [dns, late], iso(T0 + 2000));
     expect(c.first_decision).toEqual(b.first_decision);
     expect(c.note.match(/Re-matched/g)).toHaveLength(1);
@@ -186,7 +227,14 @@ describe('reading the flow log after the box exits', () => {
 
 describe('the key', () => {
   it('goes to the box by name only: no value on the docker command line', () => {
-    const args = boxArgs({ root: '/r', stateDir: '/s' } as never, { name: 'a', mounts: [], passByName: ['AIRLOCK_AGENT_PK'], env: {}, argv: ['node', 'x'], timeoutMs: 1 });
+    const args = boxArgs({ root: '/r', stateDir: '/s' } as never, {
+      name: 'a',
+      mounts: [],
+      passByName: ['AIRLOCK_AGENT_PK'],
+      env: {},
+      argv: ['node', 'x'],
+      timeoutMs: 1,
+    });
     expect(args).toContain('AIRLOCK_AGENT_PK');
     expect(args.join(' ')).not.toMatch(/AIRLOCK_AGENT_PK=/);
     expect(args.join(' ')).not.toContain(KEY.slice(2));

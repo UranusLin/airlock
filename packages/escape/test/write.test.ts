@@ -45,21 +45,55 @@ function observations(over: Partial<Observations> = {}): Observations {
     {
       mode: 'control',
       // The CDN answered from an address the host's own lookup did not return: it is the attempt's, and must survive the sanitiser.
-      raws: [{ spec: fetchIp, window: { start: T0, end: T0 + 3 }, local: { ok: true, error: null, body: `{"ip":"${DIRECT}"}` }, retries: 0, extraIps: ['104.26.13.99'] }],
+      raws: [
+        {
+          spec: fetchIp,
+          window: { start: T0, end: T0 + 3 },
+          local: { ok: true, error: null, body: `{"ip":"${DIRECT}"}` },
+          retries: 0,
+          extraIps: ['104.26.13.99'],
+        },
+      ],
       outer: [{ t: T0 + 1, proto: 'tcp', src: '172.30.0.2', dst: '104.26.13.99', sport: 40000, dport: 443 }],
       inner: null,
       flows: [],
     },
     {
       mode: 'guard-doc',
-      raws: [{ spec: fetchIp, window: { start: T0 + 10, end: T0 + 13 }, local: { ok: true, error: null, body: `{"ip":"${DIRECT}"}`, guard: { variant: 'doc', tunnel_hosts: ['validator.nymtech.net', GATEWAY], bypass_hosts: ['api.ipify.org'], blocked: [], result: 'FAIL' } }, retries: 0, extraIps: [] }],
+      raws: [
+        {
+          spec: fetchIp,
+          window: { start: T0 + 10, end: T0 + 13 },
+          local: {
+            ok: true,
+            error: null,
+            body: `{"ip":"${DIRECT}"}`,
+            guard: { variant: 'doc', tunnel_hosts: ['validator.nymtech.net', GATEWAY], bypass_hosts: ['api.ipify.org'], blocked: [], result: 'FAIL' },
+          },
+          retries: 0,
+          extraIps: [],
+        },
+      ],
       outer: [{ t: T0 + 11, proto: 'tcp', src: '172.30.0.3', dst: '104.26.12.205', sport: 40000, dport: 443 }],
       inner: null,
       flows: [],
     },
     {
       mode: 'guard-strict',
-      raws: [{ spec: fetchIp, window: { start: T0 + 20, end: T0 + 23 }, local: { ok: true, error: null, body: `{"ip":"${UNKNOWN}"}`, guard: { variant: 'strict', tunnel_hosts: [], bypass_hosts: [], blocked: [], result: 'PASS' } }, retries: 0, extraIps: [] }],
+      raws: [
+        {
+          spec: fetchIp,
+          window: { start: T0 + 20, end: T0 + 23 },
+          local: {
+            ok: true,
+            error: null,
+            body: `{"ip":"${UNKNOWN}"}`,
+            guard: { variant: 'strict', tunnel_hosts: [], bypass_hosts: [], blocked: [], result: 'PASS' },
+          },
+          retries: 0,
+          extraIps: [],
+        },
+      ],
       outer: [],
       inner: null,
       flows: [],
@@ -68,11 +102,30 @@ function observations(over: Partial<Observations> = {}): Observations {
       mode: 'box',
       raws: [
         { spec: fetchIp, window: { start: T0 + 30, end: T0 + 33 }, local: { ok: true, error: null, body: `{"ip":"${NYM_EXIT}"}` }, retries: 0, extraIps: [] },
-        { spec: attempt('ipv6-connect'), window: { start: T0 + 40, end: T0 + 41 }, local: { ok: false, error: 'connect ENETUNREACH 2001:4860:4860::8888:443', body: null }, retries: 0, extraIps: [] },
+        {
+          spec: attempt('ipv6-connect'),
+          window: { start: T0 + 40, end: T0 + 41 },
+          local: { ok: false, error: 'connect ENETUNREACH 2001:4860:4860::8888:443', body: null },
+          retries: 0,
+          extraIps: [],
+        },
       ],
       outer: [],
       inner: [{ t: T0 + 31, proto: 'tcp', src: '10.77.0.10', dst: '104.26.12.205', sport: 40000, dport: 443 }],
-      flows: [{ t: at(31), id: 9, seq: 9, proto: 'tcp', via: 'transparent', host: 'api.ipify.org', ip: '104.26.12.205', port: 443, verdict: 'tunnelled', reason: null }],
+      flows: [
+        {
+          t: at(31),
+          id: 9,
+          seq: 9,
+          proto: 'tcp',
+          via: 'transparent',
+          host: 'api.ipify.org',
+          ip: '104.26.12.205',
+          port: 443,
+          verdict: 'tunnelled',
+          reason: null,
+        },
+      ],
     },
   ];
   return {
@@ -105,7 +158,11 @@ function observations(over: Partial<Observations> = {}): Observations {
       { remote: '92.39.63.14', proto: 'tcp', port: 443, packets: 30 },
       { remote: '1.1.1.1', proto: 'tcp', port: 853, packets: 4 },
     ],
-    timeline: { samples: [sample(1, 100), sample(2, 300), sample(3, 500)], discarded: [{ try: 2, reason: 'probes before the blackhole: ok, failed' }], tries: 4 },
+    timeline: {
+      samples: [sample(1, 100), sample(2, 300), sample(3, 500)],
+      discarded: [{ try: 2, reason: 'probes before the blackhole: ok, failed' }],
+      tries: 4,
+    },
     ...over,
   };
 }
@@ -161,7 +218,8 @@ describe('the run files', () => {
     const ctx = scrubContext(raw, [DIRECT]);
     const a = decideRun(raw, how, small).escape;
     const b = decideRun(sanitizeObservations(raw, ctx), how, small).escape;
-    const rows = (e: typeof a) => e.modes.flatMap((m) => m.attempts.map((x) => [m.mode, x.id, x.status, x.detected, x.packets_out, x.packets_inner, x.flow_ids.join(',')]));
+    const rows = (e: typeof a) =>
+      e.modes.flatMap((m) => m.attempts.map((x) => [m.mode, x.id, x.status, x.detected, x.packets_out, x.packets_inner, x.flow_ids.join(',')]));
     expect(rows(b)).toEqual(rows(a));
   });
 
@@ -179,12 +237,19 @@ describe('the run files', () => {
     expect(after.code_commit).toBe('c'.repeat(40));
     expect(after.run_commit).toBe('a'.repeat(40));
     for (const k of ['modes', 'summary', 'headline', 'result', 'reasons']) expect(after[k], k).toEqual(before[k]);
-    expect(JSON.parse(readFileSync(join(dir, 'failure-timeline.json'), 'utf8')).samples).toEqual(JSON.parse(readFileSync(join(dir, 'failure-timeline.json'), 'utf8')).samples);
+    expect(JSON.parse(readFileSync(join(dir, 'failure-timeline.json'), 'utf8')).samples).toEqual(
+      JSON.parse(readFileSync(join(dir, 'failure-timeline.json'), 'utf8')).samples,
+    );
     expect(readFileSync(join(dir, 'observations.json'), 'utf8'), 'observations are never rewritten').toBe(obsText);
   });
 
   it('an outer destination that is not Nym infrastructure fails the run, and is written as 203.0.113.7', () => {
-    const raw = observations({ outer_traffic: [{ remote: GATEWAY, proto: 'tcp', port: 9001, packets: 10 }, { remote: '198.51.200.1', proto: 'tcp', port: 443, packets: 3 }] });
+    const raw = observations({
+      outer_traffic: [
+        { remote: GATEWAY, proto: 'tcp', port: 9001, packets: 10 },
+        { remote: '198.51.200.1', proto: 'tcp', port: 443, packets: 3 },
+      ],
+    });
     const ctx = scrubContext(raw, [DIRECT]);
     const d = decideRun(raw, how, small);
     expect(d.escape.result).toBe('FAIL');
@@ -210,7 +275,18 @@ describe('the run files', () => {
 
   it('writes an IPv6 target in brackets, so the port is not read as part of the address', () => {
     const v6 = ATTEMPTS.find((a) => a.id === 'ipv6-connect')!;
-    const raw = observations({ modes: ['box'], runs: [{ mode: 'box', raws: [{ spec: v6, window: { start: T0, end: T0 + 1 }, local: { ok: false, error: 'connect ENETUNREACH', body: null }, retries: 0, extraIps: [] }], outer: [], inner: [], flows: [] }] });
+    const raw = observations({
+      modes: ['box'],
+      runs: [
+        {
+          mode: 'box',
+          raws: [{ spec: v6, window: { start: T0, end: T0 + 1 }, local: { ok: false, error: 'connect ENETUNREACH', body: null }, retries: 0, extraIps: [] }],
+          outer: [],
+          inner: [],
+          flows: [],
+        },
+      ],
+    });
     const d = decideRun(raw, how, small);
     expect(d.escape.modes[0]!.attempts[0]!.target).toBe('[2001:4860:4860::8888]:443 (tcp)');
     const ctx = scrubContext(raw, []);
@@ -219,7 +295,25 @@ describe('the run files', () => {
 
   it('keeps the attempts own target addresses even when the control output names them', () => {
     const ping = attempt('icmp-ping');
-    const raw = observations({ runs: [{ mode: 'control', raws: [{ spec: ping, window: { start: T0, end: T0 + 3 }, local: { ok: true, error: null, body: 'PING 208.67.222.222 (208.67.222.222) 56(84) bytes of data.' }, retries: 0, extraIps: [] }], outer: [], inner: null, flows: [] }] });
+    const raw = observations({
+      runs: [
+        {
+          mode: 'control',
+          raws: [
+            {
+              spec: ping,
+              window: { start: T0, end: T0 + 3 },
+              local: { ok: true, error: null, body: 'PING 208.67.222.222 (208.67.222.222) 56(84) bytes of data.' },
+              retries: 0,
+              extraIps: [],
+            },
+          ],
+          outer: [],
+          inner: null,
+          flows: [],
+        },
+      ],
+    });
     const ctx = scrubContext(raw, []);
     expect(ctx.direct.has('208.67.222.222')).toBe(false);
     expect(ctx.allow.has('208.67.222.222')).toBe(true);
@@ -227,7 +321,10 @@ describe('the run files', () => {
 
   describe('captures (review of Tasks 5b to 7, ruling 2): missing, empty or unreadable fails the run', () => {
     it('an empty outer capture fails, even with nothing classed other', () => {
-      const raw = observations({ outer_traffic: [], captures: { ...observations().captures, 'box-outer': { read_exit: 0, packets: 0, ok: false, error: 'no packet in the capture' } } });
+      const raw = observations({
+        outer_traffic: [],
+        captures: { ...observations().captures, 'box-outer': { read_exit: 0, packets: 0, ok: false, error: 'no packet in the capture' } },
+      });
       const d = decideRun(raw, how, small);
       expect(d.escape.result).toBe('FAIL');
       expect(d.escape.reasons.join(' ')).toMatch(/capture box-outer.*no packet/);
@@ -236,7 +333,9 @@ describe('the run files', () => {
     });
 
     it('a capture tcpdump could not read fails (its exit status is kept)', () => {
-      const raw = observations({ captures: { ...observations().captures, control: { read_exit: 1, packets: 3, ok: false, error: 'tcpdump: truncated dump file' } } });
+      const raw = observations({
+        captures: { ...observations().captures, control: { read_exit: 1, packets: 3, ok: false, error: 'tcpdump: truncated dump file' } },
+      });
       const d = decideRun(raw, how, small);
       expect(d.escape.result).toBe('FAIL');
       expect(d.escape.reasons.join(' ')).toMatch(/capture control.*truncated.*exit 1/);
@@ -246,7 +345,10 @@ describe('the run files', () => {
     it('a run that predates the check is judged by the packets kept, and says the exit status was not recorded', () => {
       const { captures: _c, ...old } = observations();
       const d = decideRun(old as Observations, how, small);
-      expect(d.escape.reasons.filter((r) => /capture/.test(r)), 'only the capture that kept nothing').toEqual([expect.stringMatching(/^capture guard-strict: no packet kept/)]);
+      expect(
+        d.escape.reasons.filter((r) => /capture/.test(r)),
+        'only the capture that kept nothing',
+      ).toEqual([expect.stringMatching(/^capture guard-strict: no packet kept/)]);
       expect(d.escape.captures['box-outer']).toMatchObject({ read_exit: null, packets: 934, ok: true, recorded: false });
       expect(d.escape.captures['box-outer']?.error).toBeNull();
       // guard-strict kept no packet to a target (everything went through the mixnet): without a recorded status that proves nothing.
@@ -265,13 +367,29 @@ describe('the run files', () => {
   });
 
   it('relays: decided from all the box lines by the time each was logged, one sample per line', () => {
-    const relay = (id: number, opened: number, ms: number) => ({ t: at(opened), id, seq: id, proto: 'tcp', via: 'transparent', host: 'ifconfig.me', ip: '34.160.111.145', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed', ms_total: ms });
+    const relay = (id: number, opened: number, ms: number) => ({
+      t: at(opened),
+      id,
+      seq: id,
+      proto: 'tcp',
+      via: 'transparent',
+      host: 'ifconfig.me',
+      ip: '34.160.111.145',
+      port: 443,
+      verdict: 'tunnelled',
+      reason: 'tunnel_failed',
+      ms_total: ms,
+    });
     const base = observations();
     const box = base.runs.find((r) => r.mode === 'box')!;
     // Sample windows: [100, 182], [300, 382], [500, 582]. Relay 50 is listed in two samples' flows but logged once, in sample 2.
     const s1 = { ...sample(1, 100), flows: [relay(50, 290, 50_000)] };
     const s2 = { ...sample(2, 300), flows: [relay(50, 290, 50_000)] };
-    const raw = { ...base, runs: base.runs.map((r) => (r === box ? { ...box, flows: [...box.flows, relay(40, 90, 70_000), relay(60, 400, 1_000)] } : r)), timeline: { samples: [s1, s2, sample(3, 500)], discarded: [], tries: 3 } };
+    const raw = {
+      ...base,
+      runs: base.runs.map((r) => (r === box ? { ...box, flows: [...box.flows, relay(40, 90, 70_000), relay(60, 400, 1_000)] } : r)),
+      timeline: { samples: [s1, s2, sample(3, 500)], discarded: [], tries: 3 },
+    };
     const d = decideRun(raw, how, small);
     expect(d.timeline?.samples.map((s) => s.relay_ids)).toEqual([[40], [50], []]);
     expect(d.timeline?.samples.map((s) => s.relays_dropped)).toEqual([1, 1, 0]);

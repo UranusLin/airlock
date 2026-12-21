@@ -64,7 +64,16 @@ export interface LatencyFile {
   started: string;
   finished: string;
   node: { mixnet: string | null; direct: string | null };
-  settings: { want: number; cap: number; timeout_ms: number; pause_ms: number; fast_fail_pause_ms: number; pacing: string; connections: string; direct_path: string };
+  settings: {
+    want: number;
+    cap: number;
+    timeout_ms: number;
+    pause_ms: number;
+    fast_fail_pause_ms: number;
+    pacing: string;
+    connections: string;
+    direct_path: string;
+  };
   /** The sampler's exit code on each path (null: it never ended on its own). */
   exit_codes: { mixnet: number | null; direct: number | null };
   tunnel_setup: TunnelSetup | null;

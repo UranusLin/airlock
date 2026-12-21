@@ -75,16 +75,24 @@ describe('attempts', () => {
 
   it('a non-retryable call is tried once', async () => {
     let n = 0;
-    const r = await tryAttempts(async () => {
-      n++;
-      throw new Error('broadcast failed');
-    }, { max: 1, timeoutMs: 1000, clock: fakeClock() });
+    const r = await tryAttempts(
+      async () => {
+        n++;
+        throw new Error('broadcast failed');
+      },
+      { max: 1, timeoutMs: 1000, clock: fakeClock() },
+    );
     expect(n).toBe(1);
     expect(r.attempts).toHaveLength(1);
   });
 
   it('error text passes through the redactor', async () => {
-    const r = await tryAttempts(async () => Promise.reject(new Error(`bad key ${DUMMY}`)), { max: 1, timeoutMs: 1000, clock: fakeClock(), redact: redactor(DUMMY) });
+    const r = await tryAttempts(async () => Promise.reject(new Error(`bad key ${DUMMY}`)), {
+      max: 1,
+      timeoutMs: 1000,
+      clock: fakeClock(),
+      redact: redactor(DUMMY),
+    });
     expect(r.attempts[0]?.error).not.toContain(DUMMY.slice(2));
     expect(r.attempts[0]?.error).toContain('[redacted]');
   });
@@ -186,7 +194,18 @@ describe('steps', () => {
 
   it('with a key, evidence without a routing report is skipped with that reason', async () => {
     const signer = loadKey({ AIRLOCK_AGENT_PK: DUMMY });
-    const out = await runSteps(ctx({ signer, impl: { identity: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }), pay: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }), 'mcp-reads': async () => ({ status: 'ok', reason: null, calls: [], detail: {} }), subscribe: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }) } }), ['evidence']);
+    const out = await runSteps(
+      ctx({
+        signer,
+        impl: {
+          identity: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+          pay: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+          'mcp-reads': async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+          subscribe: async () => ({ status: 'ok', reason: null, calls: [], detail: {} }),
+        },
+      }),
+      ['evidence'],
+    );
     expect(out[0]).toMatchObject({ step: 'evidence', status: 'skipped' });
     expect(out[0]?.reason).toMatch(/routing report/);
   });
@@ -216,7 +235,19 @@ describe('steps', () => {
   it('totals the attempts of every call in a step', async () => {
     const a = (ok: boolean, timeout = false) => ({ n: 1, t: 0, done: 1, ok, timeout, error: ok ? null : 'x' });
     const out = await runSteps(
-      ctx({ impl: { 'mcp-reads': async () => ({ status: 'failed', reason: '1 of 2 calls failed', calls: [{ name: 'a', chain: 97, ok: true, attempts: [a(false, true), a(true)] }, { name: 'b', chain: 5611, ok: false, attempts: [a(false), a(false), a(false)] }], detail: {} }) } }),
+      ctx({
+        impl: {
+          'mcp-reads': async () => ({
+            status: 'failed',
+            reason: '1 of 2 calls failed',
+            calls: [
+              { name: 'a', chain: 97, ok: true, attempts: [a(false, true), a(true)] },
+              { name: 'b', chain: 5611, ok: false, attempts: [a(false), a(false), a(false)] },
+            ],
+            detail: {},
+          }),
+        },
+      }),
       ['mcp-reads'],
     );
     expect(out[0]).toMatchObject({ attempts: 5, failures: 4, timeouts: 1, status: 'failed' });

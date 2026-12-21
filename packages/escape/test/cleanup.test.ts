@@ -157,7 +157,9 @@ describe('a signal during a guard column', () => {
       nymNodes: async () => [],
       hostDirect: async () => [],
     };
-    await expect(runEscape(d, { modes: ['guard-strict'], out: mkdtempSync(join(tmpdir(), 'airlock-escape-out-')), samples: 3 })).rejects.toBeInstanceOf(EscapeInterrupted);
+    await expect(runEscape(d, { modes: ['guard-strict'], out: mkdtempSync(join(tmpdir(), 'airlock-escape-out-')), samples: 3 })).rejects.toBeInstanceOf(
+      EscapeInterrupted,
+    );
     expect(has(io.calls, 'rm', '-f', 'airlock-escape-cap-guard-strict'), 'capture sidecar').toBe(true);
     expect(has(io.calls, 'rm', '-f', 'airlock-escape-guard-strict-fetch-ip'), 'attempt container').toBe(true);
     expect(has(io.calls, 'network', 'rm', 'airlock-escape'), 'escape network').toBe(true);
@@ -174,7 +176,10 @@ describe('reading a capture back', () => {
   const read = (p: Proc) => fakeIo((a) => (a.includes('-r') ? p : undefined));
 
   it("keeps tcpdump -r's exit status and the packet count", async () => {
-    const ok = await stopCapture(ctxWith(read({ code: 0, stdout: '1800000000.1 IP 172.22.0.2.40000 > 85.17.179.216.9001: tcp 0\n', stderr: 'reading from file x.pcap' })), 'cap');
+    const ok = await stopCapture(
+      ctxWith(read({ code: 0, stdout: '1800000000.1 IP 172.22.0.2.40000 > 85.17.179.216.9001: tcp 0\n', stderr: 'reading from file x.pcap' })),
+      'cap',
+    );
     expect(ok.status).toEqual({ read_exit: 0, packets: 1, ok: true, error: null });
     expect(ok.packets).toHaveLength(1);
   });
@@ -185,7 +190,16 @@ describe('reading a capture back', () => {
   });
 
   it('a capture tcpdump cannot read is not ok, even with packets read before the error', async () => {
-    const bad = await stopCapture(ctxWith(read({ code: 1, stdout: '1800000000.1 IP 172.22.0.2.40000 > 85.17.179.216.9001: tcp 0\n', stderr: 'tcpdump: truncated dump file; tried to read 16 header bytes' })), 'cap');
+    const bad = await stopCapture(
+      ctxWith(
+        read({
+          code: 1,
+          stdout: '1800000000.1 IP 172.22.0.2.40000 > 85.17.179.216.9001: tcp 0\n',
+          stderr: 'tcpdump: truncated dump file; tried to read 16 header bytes',
+        }),
+      ),
+      'cap',
+    );
     expect(bad.status).toMatchObject({ read_exit: 1, packets: 1, ok: false });
     expect(bad.status.error).toMatch(/exit 1: tcpdump: truncated dump file/);
   });

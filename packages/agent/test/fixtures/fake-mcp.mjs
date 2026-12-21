@@ -10,7 +10,8 @@ const ids = { 'bsc-testnet': 97, 'opbnb-testnet': 5611 };
 const send = (m) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
 createInterface({ input: process.stdin }).on('line', (l) => {
   const m = JSON.parse(l);
-  if (m.method === 'initialize') return send({ id: m.id, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'fake', version: '0' }, capabilities: {} } });
+  if (m.method === 'initialize')
+    return send({ id: m.id, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'fake', version: '0' }, capabilities: {} } });
   if (m.method !== 'tools/call') return;
   const { name, arguments: a } = m.params;
   if (name === hang) return;
@@ -19,6 +20,9 @@ createInterface({ input: process.stdin }).on('line', (l) => {
     return send({ id: m.id, result: { content: [{ type: 'text', text: process.env.FAKE_FAIL_TEXT ?? 'Error fetching: HTTP request failed.' }] } });
   }
   const key = Boolean(process.env.PRIVATE_KEY || process.env.AIRLOCK_AGENT_PK);
-  const text = name === 'get_chain_info' ? JSON.stringify({ chainId: ids[a.network] ?? 0, keySeen: key }) : JSON.stringify({ tool: name, network: a.network ?? null, keySeen: key });
+  const text =
+    name === 'get_chain_info'
+      ? JSON.stringify({ chainId: ids[a.network] ?? 0, keySeen: key })
+      : JSON.stringify({ tool: name, network: a.network ?? null, keySeen: key });
   send({ id: m.id, result: { content: [{ type: 'text', text }] } });
 });

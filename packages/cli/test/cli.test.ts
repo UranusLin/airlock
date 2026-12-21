@@ -11,7 +11,21 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { parseArgs, UsageError } from '../src/args.js';
-import { dispatch, down, DockerError, EX_DOCKER, EX_NOT_READY, exitCodeFor, flows, Interrupted, NotReadyError, run, status, up, socketPath } from '../src/commands.js';
+import {
+  dispatch,
+  down,
+  DockerError,
+  EX_DOCKER,
+  EX_NOT_READY,
+  exitCodeFor,
+  flows,
+  Interrupted,
+  NotReadyError,
+  run,
+  status,
+  up,
+  socketPath,
+} from '../src/commands.js';
 import type { Deps } from '../src/commands.js';
 import { HELPER_IMAGE } from '../src/compose.js';
 import type { Invocation } from '../src/compose.js';
@@ -50,7 +64,10 @@ function state(over: Partial<StateView> = {}): StateView {
 /** A runner that records invocations; `ps` answers "running" if `running`. */
 class FakeRunner implements Runner {
   calls: Invocation[] = [];
-  constructor(public running = true, public boxOutput = '185.1.2.3') {}
+  constructor(
+    public running = true,
+    public boxOutput = '185.1.2.3',
+  ) {}
   async run(inv: Invocation) {
     this.calls.push(inv);
     const a = inv.args;
@@ -147,12 +164,22 @@ describe('argument parsing', () => {
     expect(() => parseArgs(['up', '--ipr'])).toThrow(/needs a value/);
     expect(() => parseArgs(['frobnicate'])).toThrow(/unknown command/);
     expect(parseArgs(['escape'])).toEqual({ kind: 'escape', modes: ['control', 'guard-doc', 'guard-strict', 'box'], out: 'runs', samples: 3 });
-    expect(parseArgs(['escape', '--modes', 'box,guard-strict', '--samples', '4'])).toEqual({ kind: 'escape', modes: ['guard-strict', 'box'], out: 'runs', samples: 4 });
+    expect(parseArgs(['escape', '--modes', 'box,guard-strict', '--samples', '4'])).toEqual({
+      kind: 'escape',
+      modes: ['guard-strict', 'box'],
+      out: 'runs',
+      samples: 4,
+    });
     expect(() => parseArgs(['escape', '--modes', 'box,guard'])).toThrow(/unknown mode guard/);
     expect(() => parseArgs(['escape', '--samples', '0'])).toThrow(/at least 1/);
     expect(parseArgs(['escape', '--redecide', '20261221-102014'])).toEqual({ kind: 'redecide', id: '20261221-102014', out: 'runs' });
     expect(parseArgs(['agent'])).toEqual({ kind: 'agent', out: 'runs' });
-    expect(parseArgs(['agent', '--run', '20261221-120000', '--steps', 'evidence,mcp-reads'])).toEqual({ kind: 'agent', out: 'runs', id: '20261221-120000', steps: ['mcp-reads', 'evidence'] });
+    expect(parseArgs(['agent', '--run', '20261221-120000', '--steps', 'evidence,mcp-reads'])).toEqual({
+      kind: 'agent',
+      out: 'runs',
+      id: '20261221-120000',
+      steps: ['mcp-reads', 'evidence'],
+    });
     expect(() => parseArgs(['agent', '--steps', 'mcp-reads,swap'])).toThrow(/unknown step swap/);
     expect(parseArgs(['agent', '--redecide', '20261221-123738'])).toEqual({ kind: 'agent', out: 'runs', id: '20261221-123738', redecide: true });
     expect(() => parseArgs(['agent', '--run', '../x'])).toThrow(/run id/);
@@ -178,7 +205,22 @@ describe('airlock run --identity', () => {
     const c = new FakeControl((method, path) => {
       if (method === 'POST' && path === '/identity/alice') return { status: 202, body: '{}' };
       polls++;
-      const id = { state: polls < 3 ? 'connecting' : 'ready', setup_ms: 20000, first_probe_ms: 3000, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: 'k.e@G2', ipr_source: 'sdk_log', ready_at: null, failed_at: null };
+      const id = {
+        state: polls < 3 ? 'connecting' : 'ready',
+        setup_ms: 20000,
+        first_probe_ms: 3000,
+        error: null,
+        generation: 1,
+        builds: 1,
+        build_failures: 0,
+        probes_ok: 1,
+        probes_failed: 0,
+        last_probe_error: null,
+        ipr_connected: 'k.e@G2',
+        ipr_source: 'sdk_log',
+        ready_at: null,
+        failed_at: null,
+      };
       return json({ ...state(), identities: { alice: id } } as StateView);
     });
     const d = deps({ control: c, runner: r });
@@ -199,7 +241,22 @@ describe('airlock run --identity', () => {
       const out = await runOrig(inv);
       return inv.args.includes('run') ? { ...out, code: 3 } : out;
     };
-    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: 'k.e@G2', ipr_source: 'sdk_log', ready_at: null, failed_at: null };
+    const id = {
+      state: 'ready',
+      setup_ms: 1,
+      first_probe_ms: 1,
+      error: null,
+      generation: 1,
+      builds: 1,
+      build_failures: 0,
+      probes_ok: 1,
+      probes_failed: 0,
+      last_probe_error: null,
+      ipr_connected: 'k.e@G2',
+      ipr_source: 'sdk_log',
+      ready_at: null,
+      failed_at: null,
+    };
     const c = new FakeControl((method, path) => {
       if (path.startsWith('/identity-required/')) {
         order.push(`${method} ${path}`);
@@ -217,7 +274,22 @@ describe('airlock run --identity', () => {
 
   it('starts no box when exit does not confirm identity-required mode', async () => {
     const r = new FakeRunner(true);
-    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: null, ipr_source: null, ready_at: null, failed_at: null };
+    const id = {
+      state: 'ready',
+      setup_ms: 1,
+      first_probe_ms: 1,
+      error: null,
+      generation: 1,
+      builds: 1,
+      build_failures: 0,
+      probes_ok: 1,
+      probes_failed: 0,
+      last_probe_error: null,
+      ipr_connected: null,
+      ipr_source: null,
+      ready_at: null,
+      failed_at: null,
+    };
     const c = new FakeControl((method, path) => {
       if (path.startsWith('/identity-required/')) return { status: 404, body: 'not found' };
       if (method === 'POST' && path === '/identity/alice') return { status: 202, body: '{}' };
@@ -232,7 +304,22 @@ describe('airlock run --identity', () => {
     const r = new FakeRunner(true);
     let posts = 0;
     let polls = 0;
-    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 2, build_failures: 1, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: null, ipr_source: null, ready_at: null, failed_at: null };
+    const id = {
+      state: 'ready',
+      setup_ms: 1,
+      first_probe_ms: 1,
+      error: null,
+      generation: 1,
+      builds: 2,
+      build_failures: 1,
+      probes_ok: 1,
+      probes_failed: 0,
+      last_probe_error: null,
+      ipr_connected: null,
+      ipr_source: null,
+      ready_at: null,
+      failed_at: null,
+    };
     const c = new FakeControl((method, path) => {
       if (path.startsWith('/identity-required/')) return { status: 200, body: '{"count":1}' };
       if (method === 'POST' && path === '/identity/alice') {
@@ -250,7 +337,9 @@ describe('airlock run --identity', () => {
 
   it('takes AIRLOCK_IDENTITY from the environment, and a refusal by exit means no box', async () => {
     const r = new FakeRunner(true);
-    const c = new FakeControl((method, path) => (method === 'POST' && path === '/identity/e5' ? { status: 503, body: '{"error":"identity_cap"}' } : json(state())));
+    const c = new FakeControl((method, path) =>
+      method === 'POST' && path === '/identity/e5' ? { status: 503, body: '{"error":"identity_cap"}' } : json(state()),
+    );
     const d = deps({ control: c, runner: r, env: { AIRLOCK_IDENTITY: 'e5' } });
     await expect(dispatch(d, { kind: 'run', mode: 'box', argv: ['true'] })).rejects.toThrow(/identity_cap/);
     expect(r.find('run')).toHaveLength(0);
@@ -283,7 +372,7 @@ describe('airlock run', () => {
     for (const c of r.calls) expect(c.env?.['AIRLOCK_STATE_DIR']).toBe(d.stateDir);
   });
 
-  it('passes the command\'s exit code through, and a Docker failure is 70', async () => {
+  it("passes the command's exit code through, and a Docker failure is 70", async () => {
     const r = new FakeRunner(true);
     const real = r.run.bind(r);
     r.run = async (inv) => (inv.args.includes('run') ? { code: 42, stdout: '', stderr: '' } : real(inv));
@@ -433,7 +522,10 @@ describe('airlock up', () => {
     const c = new FakeControl(() => json(state({ ipr_connected: 'other.key@gw2' })));
     const d = deps({ control: c, runner: r });
     await expect(up(d, { build: false, ipr: 'pin.key@gw' }, d.out)).rejects.toThrow(/not the pinned/);
-    for (const over of [{ ipr_connected: null, ipr_source: 'unknown' as const }, { ipr_connected: 'pin.key@gw', ipr_source: 'unknown' as const }]) {
+    for (const over of [
+      { ipr_connected: null, ipr_source: 'unknown' as const },
+      { ipr_connected: 'pin.key@gw', ipr_source: 'unknown' as const },
+    ]) {
       const c2 = new FakeControl(() => json(state(over)));
       const d2 = deps({ control: c2, runner: new FakeRunner(false) });
       await expect(up(d2, { build: false, ipr: 'pin.key@gw' }, d2.out)).rejects.toThrow(/could not be confirmed/);
@@ -465,8 +557,7 @@ describe('airlock down', () => {
 
 describe('airlock flows', () => {
   it('pages with the seq cursor', async () => {
-    const lines = (from: number, n: number) =>
-      Array.from({ length: n }, (_, i) => JSON.stringify({ seq: from + i, id: from + i })).join('\n');
+    const lines = (from: number, n: number) => Array.from({ length: n }, (_, i) => JSON.stringify({ seq: from + i, id: from + i })).join('\n');
     const c = new FakeControl((_m, path) => {
       const since = Number(new URL(`http://x${path}`).searchParams.get('since'));
       if (since === 5) return { status: 200, body: `${lines(6, 10_000)}\n` };
@@ -600,7 +691,10 @@ describe('airlock survey', () => {
     expect(md).toMatch(/\| 1 \| GatewayA… \| ready \| 8000 \| 2500 \| 185\.9\.9\.9 \| 6\/6 \| 6\/6 \| 6\/6 \| none \| none \| - \|/);
     expect(md).toMatch(/\| 3 \| GatewayC… .* \| 4\/6 \| 6\/6 \| 6\/6 \| 30 \| 40 \| dns 2 \|/);
     expect(md).toMatch(/Ready: 2\/3/);
-    expect(r.calls.filter((x) => x.args.includes('down')), 'cleaned up').toHaveLength(2);
+    expect(
+      r.calls.filter((x) => x.args.includes('down')),
+      'cleaned up',
+    ).toHaveLength(2);
   });
 
   /** A control endpoint where every build goes ready and every probe passes; `onStart(n)` runs at the n-th start. */
@@ -618,8 +712,7 @@ describe('airlock survey', () => {
       return json(state({ generation: gen }));
     });
   }
-  const restoreCalls = (r: FakeRunner) =>
-    r.find('up').filter((c) => c.env?.['AIRLOCK_PROBE_INTERVAL_MS'] !== '0');
+  const restoreCalls = (r: FakeRunner) => r.find('up').filter((c) => c.env?.['AIRLOCK_PROBE_INTERVAL_MS'] !== '0');
 
   it('--keep restores the normal probe interval instead of tearing exit down', async () => {
     const r = new FakeRunner(false);
@@ -689,7 +782,7 @@ describe('airlock survey', () => {
     expect(readFileSync(join(dir, 'survey.md'), 'utf8')).toMatch(/incomplete/);
   });
 
-  it('reads the neutral request\'s stage from curl', () => {
+  it("reads the neutral request's stage from curl", () => {
     const ok = '{"jsonrpc":"2.0","id":1,"result":"0x61"}\n200 0.002 0.8 2.1 3.4';
     expect(neutralResult(10, 0, ok)).toEqual({ t_s: 10, ok: true, stage: 'ok', curl_exit: 0, http: 200, total_ms: 3400 });
     expect(neutralResult(10, 6, '\n000 0.000 0.000 0.000 8.0').stage).toBe('dns');
@@ -702,24 +795,59 @@ describe('airlock survey', () => {
 
   it('derives failure times from the probe series', () => {
     const row = finishRow({
-      build: 1, started: '', outcome: 'ready', ipr: null, gateway: null, generation: 1, error: null,
-      setup_ms: 1, first_probe_ms: 1, exit_ip: null, watch_s: 40, replaced: false, survived: false,
+      build: 1,
+      started: '',
+      outcome: 'ready',
+      ipr: null,
+      gateway: null,
+      generation: 1,
+      error: null,
+      setup_ms: 1,
+      first_probe_ms: 1,
+      exit_ip: null,
+      watch_s: 40,
+      replaced: false,
+      survived: false,
       probes: [
-        { t_s: 10, ok: true, ms: 1, error: null }, { t_s: 20, ok: false, ms: 1, error: 'tcp x: refused' },
-        { t_s: 30, ok: true, ms: 1, error: null }, { t_s: 40, ok: false, ms: 1, error: 'timeout at tls x after 12000 ms' },
+        { t_s: 10, ok: true, ms: 1, error: null },
+        { t_s: 20, ok: false, ms: 1, error: 'tcp x: refused' },
+        { t_s: 30, ok: true, ms: 1, error: null },
+        { t_s: 40, ok: false, ms: 1, error: 'timeout at tls x after 12000 ms' },
         { t_s: 50, ok: false, ms: 1, error: 'tcp x: refused' },
       ],
-      neutral: [], neutral_ok: 0, neutral_by_ip: [], neutral_by_ip_ok: 0, probe_failures_by_stage: {}, doh_failed_neutral_ok: 0,
-      probes_ok: 0, probes_failed: 0, first_failure_s: null, first_double_failure_s: null,
+      neutral: [],
+      neutral_ok: 0,
+      neutral_by_ip: [],
+      neutral_by_ip_ok: 0,
+      probe_failures_by_stage: {},
+      doh_failed_neutral_ok: 0,
+      probes_ok: 0,
+      probes_failed: 0,
+      first_failure_s: null,
+      first_double_failure_s: null,
     });
     expect(row.first_failure_s).toBe(20);
     expect(row.first_double_failure_s).toBe(50);
     expect(row.probes_ok).toBe(2);
     expect(row.probe_failures_by_stage).toEqual({ tcp: 2, 'timeout at tls': 1 });
-    expect(markdown({
-      mode: 'box', kind: 'tunnel-survival-survey', complete: true, stopped: null, started: 's', finished: 'f', builds: 1, watch_s: 50, every_s: 10,
-      ipr_pinned: null, neutral_ip: null, probe: 'p', note: 'n', rows: [row],
-    })).toMatch(/2\/5 \| - \| - \| 20 \| 50 \|/);
+    expect(
+      markdown({
+        mode: 'box',
+        kind: 'tunnel-survival-survey',
+        complete: true,
+        stopped: null,
+        started: 's',
+        finished: 'f',
+        builds: 1,
+        watch_s: 50,
+        every_s: 10,
+        ipr_pinned: null,
+        neutral_ip: null,
+        probe: 'p',
+        note: 'n',
+        rows: [row],
+      }),
+    ).toMatch(/2\/5 \| - \| - \| 20 \| 50 \|/);
     expect(runId(Date.UTC(2026, 11, 21, 4, 41, 12))).toBe('20261221-044112');
   });
 });

@@ -108,22 +108,42 @@ export interface OuterDestinations {
 }
 
 function classOf(address: string, ports: Set<number | null>, k: Known): { class: DestClass; identified_by: string; shared_hosting: boolean } {
-  const portText = [...ports].map((p) => (p === null ? 'no port' : String(p))).sort().join(', ');
+  const portText = [...ports]
+    .map((p) => (p === null ? 'no port' : String(p)))
+    .sort()
+    .join(', ');
   if (k.api.has(address)) {
     const names = k.apiNames?.get(address);
     if (!names || names.length === 0) {
-      return { class: 'nym-api', identified_by: `an address resolved on the host from the Nym API host list (which host it came from was not recorded in this run; the list includes shared CDN names); port ${portText}`, shared_hosting: true };
+      return {
+        class: 'nym-api',
+        identified_by: `an address resolved on the host from the Nym API host list (which host it came from was not recorded in this run; the list includes shared CDN names); port ${portText}`,
+        shared_hosting: true,
+      };
     }
-    return { class: 'nym-api', identified_by: `resolved on the host from the Nym API host name ${names.join(', ')}; port ${portText}`, shared_hosting: names.every(isSharedHost) };
+    return {
+      class: 'nym-api',
+      identified_by: `resolved on the host from the Nym API host name ${names.join(', ')}; port ${portText}`,
+      shared_hosting: names.every(isSharedHost),
+    };
   }
-  if (k.gateways.has(address)) return { class: 'nym-gateway', identified_by: `an address in the Nym API's node directory; port ${portText}`, shared_hosting: false };
+  if (k.gateways.has(address))
+    return { class: 'nym-gateway', identified_by: `an address in the Nym API's node directory; port ${portText}`, shared_hosting: false };
   const fixed = staticHostsOf(address);
   if (fixed.length > 0) {
-    return { class: 'nym-api', identified_by: `a static fallback address of nym-network-defaults 4.0.0 for the Nym API host name ${fixed.join(', ')}; port ${portText}`, shared_hosting: fixed.every(isSharedHost) };
+    return {
+      class: 'nym-api',
+      identified_by: `a static fallback address of nym-network-defaults 4.0.0 for the Nym API host name ${fixed.join(', ')}; port ${portText}`,
+      shared_hosting: fixed.every(isSharedHost),
+    };
   }
   const resolverPorts: readonly number[] = NYM_CLIENT_RESOLVERS.ports;
   if ((NYM_CLIENT_RESOLVERS.ips as readonly string[]).includes(address) && [...ports].every((p) => p !== null && resolverPorts.includes(p))) {
-    return { class: 'nym-client-resolver', identified_by: `in the Nym client's own resolver list, on its ports 443/853; port ${portText}`, shared_hosting: false };
+    return {
+      class: 'nym-client-resolver',
+      identified_by: `in the Nym client's own resolver list, on its ports 443/853; port ${portText}`,
+      shared_hosting: false,
+    };
   }
   return { class: 'other', identified_by: `none of the lists; port ${portText}`, shared_hosting: false };
 }
@@ -169,7 +189,12 @@ export function classifyOuter(traffic: OuterTraffic[], k: Known): OuterDestinati
     .sort((a, b) => b.packets - a.packets || (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
   const by_class: Record<DestClass, number> = { 'nym-gateway': 0, 'nym-api': 0, 'nym-client-resolver': 0, other: 0 };
   for (const d of destinations) by_class[d.class]++;
-  return { destinations, by_class, other: destinations.filter((d) => d.class === 'other').map((d) => d.address), shared_hosting: destinations.filter((d) => d.shared_hosting).map((d) => d.address) };
+  return {
+    destinations,
+    by_class,
+    other: destinations.filter((d) => d.class === 'other').map((d) => d.address),
+    shared_hosting: destinations.filter((d) => d.shared_hosting).map((d) => d.address),
+  };
 }
 
 export function outerDestinations(packets: Packet[], exitAddress: string, k: Known): OuterDestinations {

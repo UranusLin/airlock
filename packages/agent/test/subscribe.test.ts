@@ -16,7 +16,20 @@ function fakeWs(chainId: string, blocks: number, closeAfter: number | null = nul
       if (m.method === 'eth_chainId') reply({ jsonrpc: '2.0', id: m.id, result: chainId });
       if (m.method === 'eth_subscribe') {
         reply({ jsonrpc: '2.0', id: m.id, result: '0xsub' });
-        for (let i = 0; i < blocks; i++) setTimeout(() => this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify({ jsonrpc: '2.0', method: 'eth_subscription', params: { subscription: '0xsub', result: { number: `0x${(100 + i).toString(16)}` } } }) })), 10 + i * 5);
+        for (let i = 0; i < blocks; i++)
+          setTimeout(
+            () =>
+              this.dispatchEvent(
+                Object.assign(new Event('message'), {
+                  data: JSON.stringify({
+                    jsonrpc: '2.0',
+                    method: 'eth_subscription',
+                    params: { subscription: '0xsub', result: { number: `0x${(100 + i).toString(16)}` } },
+                  }),
+                }),
+              ),
+            10 + i * 5,
+          );
         if (closeAfter !== null) setTimeout(() => this.dispatchEvent(Object.assign(new Event('close'), { code: 1006 })), closeAfter);
       }
     }
