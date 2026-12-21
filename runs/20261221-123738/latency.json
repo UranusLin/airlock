@@ -1,0 +1,1852 @@
+{
+  "format": "airlock-latency/1",
+  "run_id": "20261221-123738",
+  "started": "2026-12-21T13:02:22.312Z",
+  "finished": "2026-12-21T13:07:44.336Z",
+  "node": {
+    "mixnet": "v24.22.1",
+    "direct": "v24.22.1"
+  },
+  "settings": {
+    "want": 20,
+    "cap": 60,
+    "timeout_ms": 30000,
+    "pause_ms": 500,
+    "fast_fail_pause_ms": 10000,
+    "pacing": "500 ms between attempts, 10 s after an attempt that failed in under 2 s (exit refuses at once while its tunnel is rebuilt; the box cannot see exit's state)",
+    "connections": "HTTP flows reuse their connection between samples (Node's fetch keep-alive), as an agent's client would; the MCP flow keeps one server process; the DNS flow asks a fresh random name each time",
+    "direct_path": "the same image and program in the control container on an ordinary Docker network (Docker Desktop on macOS), not tunnelled"
+  },
+  "tunnel_setup": {
+    "setup_ms": 10367,
+    "first_probe_ms": 13112,
+    "total_ms": 23479,
+    "generation": 2,
+    "at": "2026-12-21T12:38:38.780Z"
+  },
+  "exit_codes": {
+    "mixnet": 0,
+    "direct": 0
+  },
+  "flows": [
+    {
+      "id": "eth_blockNumber-97",
+      "what": "JSON-RPC eth_blockNumber, BSC testnet (data-seed-prebsc-1-s1.binance.org:8545)",
+      "chain": 97,
+      "skipped": null,
+      "mixnet": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858152.691,
+            "ms": 8891,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858162.086,
+            "ms": 1156,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858163.742,
+            "ms": 2375,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858166.618,
+            "ms": 2779,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858169.902,
+            "ms": 1152,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858171.555,
+            "ms": 1487,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858173.542,
+            "ms": 1058,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858175.099,
+            "ms": 1157,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858176.758,
+            "ms": 1079,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858178.336,
+            "ms": 1128,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858179.966,
+            "ms": 1396,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858181.862,
+            "ms": 1090,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858183.453,
+            "ms": 1430,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858185.383,
+            "ms": 916,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858186.803,
+            "ms": 1059,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858188.368,
+            "ms": 860,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858189.73,
+            "ms": 1273,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858191.508,
+            "ms": 1063,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858193.072,
+            "ms": 1408,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858194.979,
+            "ms": 1126,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 1154,
+        "p95_ms": 2779,
+        "min_ms": 860,
+        "max_ms": 8891,
+        "complete": true,
+        "incomplete": null
+      },
+      "direct": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858401.009,
+            "ms": 255,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858401.766,
+            "ms": 151,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858402.424,
+            "ms": 56,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858402.981,
+            "ms": 55,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858403.536,
+            "ms": 48,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858404.085,
+            "ms": 53,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858404.638,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858405.192,
+            "ms": 47,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858405.74,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858406.292,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858406.85,
+            "ms": 59,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858407.409,
+            "ms": 53,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858407.964,
+            "ms": 54,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858408.521,
+            "ms": 46,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858409.068,
+            "ms": 60,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858409.628,
+            "ms": 49,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858410.183,
+            "ms": 120,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858410.803,
+            "ms": 57,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858411.361,
+            "ms": 45,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858411.906,
+            "ms": 49,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 53,
+        "p95_ms": 151,
+        "min_ms": 45,
+        "max_ms": 255,
+        "complete": true,
+        "incomplete": null
+      }
+    },
+    {
+      "id": "eth_getBalance-5611",
+      "what": "JSON-RPC eth_getBalance, opBNB testnet (opbnb-testnet-rpc.bnbchain.org)",
+      "chain": 5611,
+      "skipped": null,
+      "mixnet": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858196.605,
+            "ms": 9597,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858206.702,
+            "ms": 1848,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858209.051,
+            "ms": 3289,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858212.84,
+            "ms": 924,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858214.265,
+            "ms": 1523,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858216.289,
+            "ms": 1261,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858218.052,
+            "ms": 1076,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858219.629,
+            "ms": 1831,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858221.96,
+            "ms": 4020,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858226.483,
+            "ms": 1210,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858228.192,
+            "ms": 922,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858229.615,
+            "ms": 3488,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858233.603,
+            "ms": 3168,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858237.273,
+            "ms": 1085,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858238.859,
+            "ms": 848,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858240.208,
+            "ms": 1082,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858241.791,
+            "ms": 1255,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858243.548,
+            "ms": 1074,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858245.123,
+            "ms": 1359,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858246.982,
+            "ms": 876,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 1258,
+        "p95_ms": 4020,
+        "min_ms": 848,
+        "max_ms": 9597,
+        "complete": true,
+        "incomplete": null
+      },
+      "direct": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858412.456,
+            "ms": 206,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858413.164,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858413.716,
+            "ms": 53,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858414.271,
+            "ms": 55,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858414.828,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858415.378,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858415.932,
+            "ms": 132,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858416.566,
+            "ms": 67,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858417.135,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858417.692,
+            "ms": 54,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858418.246,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858418.796,
+            "ms": 56,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858419.353,
+            "ms": 49,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858419.902,
+            "ms": 48,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858420.451,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858421.008,
+            "ms": 57,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858421.565,
+            "ms": 54,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858422.123,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858422.673,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858423.224,
+            "ms": 51,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 52,
+        "p95_ms": 132,
+        "min_ms": 48,
+        "max_ms": 206,
+        "complete": true,
+        "incomplete": null
+      }
+    },
+    {
+      "id": "mcp-get_latest_block",
+      "what": "BNB Chain MCP server tool call get_latest_block on BSC testnet (stdio; the server makes the RPC request)",
+      "chain": 97,
+      "skipped": null,
+      "mixnet": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858248.361,
+            "ms": 7999,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858256.863,
+            "ms": 1584,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858258.949,
+            "ms": 2982,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858262.433,
+            "ms": 1266,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858264.2,
+            "ms": 972,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858265.674,
+            "ms": 1213,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858267.393,
+            "ms": 1551,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858269.445,
+            "ms": 1750,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858271.697,
+            "ms": 4057,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858276.256,
+            "ms": 1593,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858278.349,
+            "ms": 2790,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858281.64,
+            "ms": 1166,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858283.309,
+            "ms": 1155,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858284.967,
+            "ms": 1267,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858286.739,
+            "ms": 913,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858288.159,
+            "ms": 2876,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858291.537,
+            "ms": 1087,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858293.124,
+            "ms": 1368,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858294.994,
+            "ms": 1006,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858296.502,
+            "ms": 1403,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 1386,
+        "p95_ms": 4057,
+        "min_ms": 913,
+        "max_ms": 7999,
+        "complete": true,
+        "incomplete": null
+      },
+      "direct": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858423.776,
+            "ms": 471,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858424.749,
+            "ms": 59,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858425.31,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858425.864,
+            "ms": 56,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858426.421,
+            "ms": 147,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858427.073,
+            "ms": 56,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858427.63,
+            "ms": 51,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858428.182,
+            "ms": 63,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858428.747,
+            "ms": 56,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858429.304,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858429.856,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858430.41,
+            "ms": 60,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858430.971,
+            "ms": 49,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858431.526,
+            "ms": 54,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858432.082,
+            "ms": 52,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858432.635,
+            "ms": 49,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858433.19,
+            "ms": 50,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858433.743,
+            "ms": 47,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858434.29,
+            "ms": 126,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858434.918,
+            "ms": 69,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 55,
+        "p95_ms": 147,
+        "min_ms": 47,
+        "max_ms": 471,
+        "complete": true,
+        "incomplete": null
+      }
+    },
+    {
+      "id": "greenfield-status",
+      "what": "Greenfield testnet read: full node /status (gnfd-testnet-fullnode-tendermint-us.bnbchain.org)",
+      "chain": "greenfield_5600-1",
+      "skipped": null,
+      "mixnet": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858298.407,
+            "ms": 10532,
+            "ok": false,
+            "timeout": false,
+            "error": "fetch failed: Connect Timeout Error (attempted addresses: 3.210.29.38:443, timeout: 10000ms)"
+          },
+          {
+            "n": 2,
+            "t": 1797858309.444,
+            "ms": 12257,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858322.2,
+            "ms": 1376,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858324.076,
+            "ms": 1118,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858325.697,
+            "ms": 1548,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858327.751,
+            "ms": 1392,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858329.643,
+            "ms": 1391,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858331.535,
+            "ms": 1416,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858333.455,
+            "ms": 1350,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858335.31,
+            "ms": 1245,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858337.064,
+            "ms": 2761,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858340.326,
+            "ms": 1875,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858342.707,
+            "ms": 1149,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858344.356,
+            "ms": 1324,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858346.182,
+            "ms": 1735,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858348.418,
+            "ms": 1370,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858350.287,
+            "ms": 1530,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858352.318,
+            "ms": 1244,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858354.07,
+            "ms": 1325,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858355.896,
+            "ms": 1466,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 21,
+            "t": 1797858357.864,
+            "ms": 1272,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 21,
+        "successes": 20,
+        "failures": 1,
+        "timeouts": 0,
+        "median_ms": 1384,
+        "p95_ms": 2761,
+        "min_ms": 1118,
+        "max_ms": 12257,
+        "complete": true,
+        "incomplete": null
+      },
+      "direct": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858435.495,
+            "ms": 908,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858436.903,
+            "ms": 210,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858437.619,
+            "ms": 210,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858438.331,
+            "ms": 277,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858439.109,
+            "ms": 234,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858439.846,
+            "ms": 211,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858440.559,
+            "ms": 219,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858441.281,
+            "ms": 211,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858441.993,
+            "ms": 286,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858442.787,
+            "ms": 225,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858443.513,
+            "ms": 211,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858444.225,
+            "ms": 208,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858444.934,
+            "ms": 212,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858445.666,
+            "ms": 288,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858446.46,
+            "ms": 215,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858447.175,
+            "ms": 210,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858447.89,
+            "ms": 214,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858448.605,
+            "ms": 208,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858449.315,
+            "ms": 208,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858450.024,
+            "ms": 208,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 212,
+        "p95_ms": 288,
+        "min_ms": 208,
+        "max_ms": 908,
+        "complete": true,
+        "incomplete": null
+      }
+    },
+    {
+      "id": "signed-tx-97",
+      "what": "signed transaction broadcast (eth_sendRawTransaction of a 0-value self-transfer), BSC testnet",
+      "chain": 97,
+      "skipped": "no key",
+      "mixnet": null,
+      "direct": null
+    },
+    {
+      "id": "dns-lookup",
+      "what": "DNS lookup of a fresh random name under bnbchain.org (an NXDOMAIN answer; no cache can answer it)",
+      "chain": null,
+      "skipped": null,
+      "mixnet": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858359.638,
+            "ms": 1379,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858361.524,
+            "ms": 1169,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858363.194,
+            "ms": 1155,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858364.852,
+            "ms": 1238,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858366.601,
+            "ms": 1226,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858368.335,
+            "ms": 956,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858369.8,
+            "ms": 1175,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858371.481,
+            "ms": 1124,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858373.119,
+            "ms": 1002,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858374.627,
+            "ms": 1253,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858376.388,
+            "ms": 2739,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858379.633,
+            "ms": 4318,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858384.462,
+            "ms": 1356,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858386.321,
+            "ms": 1587,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858388.415,
+            "ms": 1270,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858390.19,
+            "ms": 1111,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858391.812,
+            "ms": 1184,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858393.503,
+            "ms": 1169,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858395.175,
+            "ms": 995,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858396.68,
+            "ms": 1071,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 1180,
+        "p95_ms": 2739,
+        "min_ms": 956,
+        "max_ms": 4318,
+        "complete": true,
+        "incomplete": null
+      },
+      "direct": {
+        "samples": [
+          {
+            "n": 1,
+            "t": 1797858450.738,
+            "ms": 38,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 2,
+            "t": 1797858451.278,
+            "ms": 28,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 3,
+            "t": 1797858451.81,
+            "ms": 35,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 4,
+            "t": 1797858452.346,
+            "ms": 48,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 5,
+            "t": 1797858452.899,
+            "ms": 44,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 6,
+            "t": 1797858453.448,
+            "ms": 27,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 7,
+            "t": 1797858453.98,
+            "ms": 46,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 8,
+            "t": 1797858454.529,
+            "ms": 35,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 9,
+            "t": 1797858455.065,
+            "ms": 33,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 10,
+            "t": 1797858455.599,
+            "ms": 32,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 11,
+            "t": 1797858456.135,
+            "ms": 32,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 12,
+            "t": 1797858456.669,
+            "ms": 35,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 13,
+            "t": 1797858457.218,
+            "ms": 44,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 14,
+            "t": 1797858457.765,
+            "ms": 45,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 15,
+            "t": 1797858458.312,
+            "ms": 61,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 16,
+            "t": 1797858458.874,
+            "ms": 51,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 17,
+            "t": 1797858459.428,
+            "ms": 30,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 18,
+            "t": 1797858459.964,
+            "ms": 33,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 19,
+            "t": 1797858460.502,
+            "ms": 131,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          },
+          {
+            "n": 20,
+            "t": 1797858461.135,
+            "ms": 95,
+            "ok": true,
+            "timeout": false,
+            "error": null
+          }
+        ],
+        "attempts": 20,
+        "successes": 20,
+        "failures": 0,
+        "timeouts": 0,
+        "median_ms": 37,
+        "p95_ms": 95,
+        "min_ms": 27,
+        "max_ms": 131,
+        "complete": true,
+        "incomplete": null
+      }
+    }
+  ],
+  "outer_destinations": {
+    "destinations": [
+      {
+        "address": "185.100.84.191",
+        "class": "nym-gateway",
+        "packets": 55285,
+        "ports": [
+          "tcp/9001"
+        ]
+      },
+      {
+        "address": "92.39.63.14",
+        "class": "nym-api",
+        "packets": 40,
+        "ports": [
+          "tcp/443"
+        ]
+      }
+    ],
+    "by_class": {
+      "nym-gateway": 1,
+      "nym-api": 1,
+      "nym-client-resolver": 0,
+      "other": 0
+    },
+    "other": [],
+    "result": "PASS",
+    "interface": "exit's outer interface, for the whole run"
+  },
+  "seq_from": 1689,
+  "seq_to": 1720,
+  "code_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
+  "code_dirty": false
+}

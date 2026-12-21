@@ -1,0 +1,68 @@
+{
+  "format": "airlock-reproduce/1",
+  "run_id": "20261221-123738",
+  "started": "2026-12-21T12:37:38.481Z",
+  "finished": "2026-12-21T13:08:59.733Z",
+  "key": false,
+  "tunnel_setup": {
+    "setup_ms": 10367,
+    "first_probe_ms": 13112,
+    "total_ms": 23479,
+    "generation": 2,
+    "at": "2026-12-21T12:38:38.780Z"
+  },
+  "stages": {
+    "up": {
+      "status": "done",
+      "started": "2026-12-21T12:37:38.483Z",
+      "seq_from": 1423,
+      "note": "tunnel ready after 23479 ms (build 10367 + first probe 13112), generation 2",
+      "finished": "2026-12-21T12:38:38.780Z",
+      "seq_to": 1422
+    },
+    "escape": {
+      "status": "done",
+      "started": "2026-12-21T12:38:38.782Z",
+      "seq_from": 1423,
+      "note": "PASS; box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+      "finished": "2026-12-21T12:57:42.704Z",
+      "seq_to": 1622
+    },
+    "agent": {
+      "status": "done",
+      "started": "2026-12-21T12:57:42.705Z",
+      "seq_from": 1623,
+      "note": "PASS; ok 2, skipped 3, failed 0",
+      "finished": "2026-12-21T13:02:22.250Z",
+      "seq_to": 1687
+    },
+    "measure": {
+      "status": "done",
+      "started": "2026-12-21T13:02:22.251Z",
+      "seq_from": 1688,
+      "note": "source IP differs; 0 incomplete flow(s)",
+      "finished": "2026-12-21T13:07:44.338Z",
+      "seq_to": 1720
+    },
+    "report": {
+      "status": "done",
+      "started": "2026-12-21T13:08:59.301Z",
+      "seq_from": 1721,
+      "note": "298 flow lines; PASS, PASS, PASS, PASS",
+      "finished": "2026-12-21T13:08:59.607Z",
+      "seq_to": 1720
+    },
+    "evidence": {
+      "status": "skipped",
+      "note": "no key (AIRLOCK_AGENT_PK not set): the agent.json evidence step says the same"
+    },
+    "down": {
+      "status": "done",
+      "started": "2026-12-21T13:08:59.608Z",
+      "seq_from": 1721,
+      "note": "containers removed",
+      "finished": "2026-12-21T13:08:59.733Z",
+      "seq_to": 1720
+    }
+  }
+}
