@@ -513,18 +513,48 @@ describe('relays, attribution, identification and disclosure (review of Tasks 5b
     const m: Manifest = { ...manifest, stages: { ...manifest.stages, report: { status: 'done', started: at } } };
     const call = (ok: boolean) => ({ name: 'x', chain: 97, ok, attempts: [{ n: 1, t: T0, done: T0 + 1, ok, timeout: false, error: ok ? null : 'e' }] });
     const main = { step: 'mcp-reads', status: 'ok', calls: [call(true), call(false)] };
+    const waiting = { step: 'evidence', status: 'skipped', reason: 'no routing report yet', calls: [] };
     const ev = { step: 'evidence', status: 'failed', calls: [call(false), call(false), call(false)] };
-    const before = { ...agent(), summary: { ok: 1, skipped: 1, failed: 0, attempts: 2, failures: 1, timeouts: 0 }, steps: [main] } as unknown as AgentFile;
+    const before = {
+      ...agent(),
+      summary: { ok: 1, skipped: 1, failed: 0, attempts: 2, failures: 1, timeouts: 0 },
+      steps: [main, waiting],
+    } as unknown as AgentFile;
     const after = {
       ...before,
       summary: { ok: 1, skipped: 0, failed: 1, attempts: 5, failures: 4, timeouts: 0 },
       steps: [main, ev],
-      reruns: [{ steps: ['evidence'], started: iso(T0 + 601), finished: iso(T0 + 700), result: 'PASS', reasons: [] }],
+      reruns: [{ steps: ['evidence'], started: iso(T0 + 601), finished: iso(T0 + 700), result: 'PASS', reasons: [], replaced: [waiting] }],
     } as unknown as AgentFile;
     const a = markdown(build(inputs({ manifest: m, agent: before })));
     const b = markdown(build(inputs({ manifest: m, agent: after })));
     expect(b).toBe(a);
     expect(a).toContain("1 of the agent's 2 tries failed");
+    expect(a).toContain('1 ok, 1 skipped, 0 failed');
+  });
+
+  it("no Result covers whether the agent's steps succeeded: Limits says so with their counts at the time of the report", () => {
+    const a = { ...agent(), key: true, summary: { ok: 0, skipped: 1, failed: 4, attempts: 34, failures: 24, timeouts: 12 } } as unknown as AgentFile;
+    const l = build(inputs({ agent: a })).limits.join('; ');
+    expect(l).toContain(
+      "the agent's steps are not judged by any Result in this report (Part 1 covers where their traffic went, not whether a step succeeded): when this report was made, 0 ok, 1 skipped, 4 failed (agent.json)",
+    );
+  });
+
+  it('with a key, Limits says evidence comes after the report, requires only the chain-97 anchor, and the Greenfield upload is not done', () => {
+    const a = { ...agent(), key: true } as unknown as AgentFile;
+    const l = build(inputs({ agent: a })).limits.join('; ');
+    expect(l).toContain('the evidence step runs after this report and anchors its SHA-256 on BSC testnet (97)');
+    expect(l).toContain('the Greenfield upload is not done: the unmodified @bnb-chain/mcp 1.6.0');
+    expect(build(inputs()).limits.join('; ')).not.toContain('the evidence step runs after this report');
+  });
+
+  it("Part 4 says what it covers: time only; its signed-transaction flow is a broadcast it times, not the agent's transactions", () => {
+    const md = markdown(build(inputs()));
+    const part4 = md.slice(md.indexOf('## 4.'));
+    expect(part4).toContain(
+      "Part 4 measures time only: a flow passes with 20 successful samples on both paths. The signed-transaction flow times the broadcast (eth_sendRawTransaction) of a 0-value self-transfer and does not wait for it to be mined; it is not the agent's own transactions, whose outcomes are in agent.json and are not judged by any Result here.",
+    );
   });
 
   it('a resumed run says which tunnel the setup time belongs to', () => {

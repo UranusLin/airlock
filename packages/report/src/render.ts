@@ -87,6 +87,8 @@ export interface ReportJson {
     agent: { attempts: number; failures: number; timeouts: number; client_connect: number } | null;
     latency_mixnet: { attempts: number; failures: number; timeouts: number; client_connect: number } | null;
   };
+  /** The agent's step counts when this report was made, and whether it had a key; no Result covers them. */
+  agent_steps: { ok: number; skipped: number; failed: number; key: boolean } | null;
   /** How agent.json was decided, when it was re-matched after the run. */
   agent_match: {
     reassembled: boolean;
@@ -198,9 +200,9 @@ const MODE_ORDER = ['box', 'guard-strict', 'guard-doc', 'control'] as const;
 /**
  * agent.json as it stood when this report was made. A re-run that started
  * after the report stage began (`reproduce.json`; the evidence step runs
- * after the report and anchors its SHA-256) is dropped, with the steps it
- * wrote and their tries: the report must come out the same from the files
- * after that re-run as before it.
+ * after the report and anchors its SHA-256) is dropped: the steps it wrote
+ * give way to the records they replaced (`replaced`), so the report comes
+ * out the same from the files after that re-run as before it.
  */
 export function agentAtReport(a: AgentFile | null, m: Manifest | null): AgentFile | null {
   const at = m?.stages.report?.started;
@@ -208,7 +210,9 @@ export function agentAtReport(a: AgentFile | null, m: Manifest | null): AgentFil
   const late = a.reruns.filter((r) => Date.parse(r.started) >= Date.parse(at));
   if (!late.length) return a;
   const dropped = new Set(late.flatMap((r) => r.steps));
-  const steps = (a.steps ?? []).filter((s) => !dropped.has(s.step));
+  // The records the first late re-run replaced (kept under `replaced` since that was recorded); without them the step is left out.
+  const before = new Map([...late].reverse().flatMap((r) => (r.replaced ?? []).map((s) => [s.step, s] as const)));
+  const steps = (a.steps ?? []).flatMap((s) => (!dropped.has(s.step) ? [s] : before.has(s.step) ? [before.get(s.step)!] : []));
   const all = steps.flatMap((s) => (s.calls ?? []).flatMap((c) => c.attempts));
   return {
     ...a,
@@ -381,6 +385,9 @@ export function build(input: Inputs): ReportJson {
           )
         : null,
     },
+    agent_steps: i.agent?.summary
+      ? { ok: i.agent.summary.ok, skipped: i.agent.summary.skipped, failed: i.agent.summary.failed, key: i.agent.key === true }
+      : null,
     agent_match: i.agent
       ? {
           reassembled: i.agent.reassembled === true,
@@ -413,6 +420,7 @@ export function limits(r: ReportJson): string[] {
   return [
     `Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([${DIFF_LINK}](../../${DIFF_LINK})); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix`,
     `the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections in the ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'} (${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: ${r.connect.client_connect_timeouts.latency_mixnet ?? 'n/a'} latency attempt(s) and ${r.connect.client_connect_timeouts.agent ?? 'n/a'} agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made${r.tries.agent ? `; ${r.tries.agent.failures} of the agent's ${r.tries.agent.attempts} tries failed (${r.tries.agent.timeouts} timed out${r.tries.agent.client_connect ? `, ${r.tries.agent.client_connect} of them by the client's own connect timeout` : ''}), every try recorded in agent.json` : ''}${r.tries.latency_mixnet ? `; ${r.tries.latency_mixnet.failures} of ${r.tries.latency_mixnet.attempts} latency attempts through the mixnet failed (${r.tries.latency_mixnet.timeouts} timed out${r.tries.latency_mixnet.client_connect ? `, ${r.tries.latency_mixnet.client_connect} of them by the client's own connect timeout` : ''}), counted in Part 4` : ''}`,
+    ...agentLimits(r),
     ...matchLimits(r),
     ...captureLimits(r),
     ...sharedLimits(r),
@@ -424,6 +432,20 @@ export function limits(r: ReportJson): string[] {
     "on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine's address",
     `one machine, one run; samples: ${lat.settings ? `${lat.settings.want} successes per flow and path (at most ${lat.settings.cap} attempts)` : 'latency not measured'}, ${t ? `${t.detect_s.n} tunnel-failure samples` : 'no tunnel-failure samples'}`,
   ];
+}
+
+/** What no Result here covers: whether the agent's steps succeeded, and the evidence step that comes after the report. */
+function agentLimits(r: ReportJson): string[] {
+  const a = r.agent_steps;
+  if (!a) return [];
+  const out = [
+    `the agent's steps are not judged by any Result in this report (Part 1 covers where their traffic went, not whether a step succeeded): when this report was made, ${a.ok} ok, ${a.skipped} skipped, ${a.failed} failed (agent.json)`,
+  ];
+  if (a.key)
+    out.push(
+      'the evidence step runs after this report and anchors its SHA-256 on BSC testnet (97), so its outcome is in agent.json, not here; it requires only that anchor; the opBNB anchor (attempted only when the agent address has a balance on chain 5611) and the Greenfield upload are extras, recorded as not done when they are not; the Greenfield upload is not done: the unmodified @bnb-chain/mcp 1.6.0 fails in gnfd_create_file before any network use (it looks for a module at a path from its own build machine; docs/bnb-stack.md)',
+    );
+  return out;
 }
 
 /** agent.json re-matched after the run, and the agent's later re-runs. */
@@ -683,6 +705,10 @@ export function markdown(r: ReportJson): string {
         x.skipped ? [x.what, `skipped: ${x.skipped}`, '', '', `skipped: ${x.skipped}`, '', ''] : [x.what, ...pathCells(x.mixnet), ...pathCells(x.direct)],
       ),
     ),
+    '',
+  );
+  out.push(
+    `Part 4 measures time only: a flow passes with ${l.settings?.want ?? 20} successful samples on both paths. The signed-transaction flow times the broadcast (eth_sendRawTransaction) of a 0-value self-transfer and does not wait for it to be mined; it is not the agent's own transactions, whose outcomes are in agent.json and are not judged by any Result here.`,
     '',
   );
   out.push(`Result: ${r.latency.result}`, '');
