@@ -67,7 +67,7 @@ function latency(flows = latencyFlows(), o = outer()): LatencyFile {
   };
 }
 
-const agent = (o = outer()): AgentFile => ({ node: 'v24.22.1', outer_destinations: { ...o, classes: {} } }) as unknown as AgentFile;
+const agent = (o = outer()): AgentFile => ({ node: 'v24.22.1', summary: { ok: 2, skipped: 3, failed: 0, attempts: 14, failures: 2, timeouts: 1 }, outer_destinations: { ...o, classes: {} } }) as unknown as AgentFile;
 
 const manifest: Manifest = {
   format: 'airlock-reproduce/1',
@@ -119,13 +119,19 @@ describe('the routing report', () => {
     const md = markdown(build(inputs()));
     const lines = md.split('\n');
     expect(lines[0]).toBe('# Routing Report: Airlock');
-    expect(lines[2]).toMatch(/^Node v24\.22\.1\. Tunnel ready after 14335 ms \(build 8749 ms \+ first probe 5586 ms/);
+    expect(lines[2]).toBe('Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms).');
     expect(lines.filter((l) => /^## [1-4]\. /.test(l)).map((l) => l.slice(0, 6))).toEqual(['## 1. ', '## 2. ', '## 3. ', '## 4. ']);
     expect(results(md)).toHaveLength(4);
     for (const r of results(md)) expect(r).toMatch(/^Result: (PASS|FAIL, )/);
     expect(results(md).every((r) => r.startsWith('Result: PASS'))).toBe(true);
     expect(lines.filter((l) => l.startsWith('Limits: '))).toHaveLength(1);
     expect(md).toContain('## 2. Source IP seen by an echo service (https://api.ipify.org)');
+  });
+
+  it('a tunnel that was not the first build says so, with the wall time of airlock up', () => {
+    const m: Manifest = { ...manifest, tunnel_setup: { ...manifest.tunnel_setup!, generation: 2 }, stages: { ...manifest.stages, up: { status: 'done', started: iso(T0), finished: iso(T0 + 60.3) } } };
+    const md = markdown(build(inputs({ manifest: m })));
+    expect(md.split('\n')[2]).toBe('Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms, tunnel generation 2: 1 earlier build of this exit did not become ready, and `airlock up` took 60.3 s from start to ready).');
   });
 
   it('a destination on the outer interface that is not Nym infrastructure fails Part 1 and Part 3, naming it', () => {
@@ -240,6 +246,8 @@ describe('the routing report', () => {
     // Over the agent and measure stages only (seq 4-9 here): the refused opBNB line is seq 4, the escape-stage lines are excluded.
     expect(l).toContain("in this run's agent and measure stages, 1 of 2 box TCP connections through the tunnel failed to connect (connect_timeout, 50%; the escape suite's blackholes are excluded");
     expect(l).toContain('[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400)');
+    expect(l).toContain("2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json");
+    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (15 timed out), counted in Part 4');
     expect(l).toMatch(/Docker Desktop on macOS only so far; a Linux host is unverified/);
     expect(l).toMatch(/detection window: .*measured 48\.9 s to 62\.3 s/);
     expect(l).toMatch(/UDP other than DNS is refused/);

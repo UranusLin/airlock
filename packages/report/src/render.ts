@@ -59,6 +59,10 @@ export interface ReportJson {
   }>;
   latency: Part<{ flows: FlowResult[]; settings: LatencyFile['settings'] | null; incomplete: string[] }>;
   connect: { connects: number; connect_timeouts: number; stages: string[] };
+  /** Tries that failed in the agent and on the latency mixnet path (all counted, none hidden). */
+  tries: { agent: { attempts: number; failures: number; timeouts: number } | null; latency_mixnet: { attempts: number; failures: number; timeouts: number } | null };
+  /** From the start of `airlock up` to ready (wall clock), when the manifest has it. */
+  up_wall_ms: number | null;
   limits: string[];
 }
 
@@ -175,6 +179,13 @@ export function build(i: Inputs): ReportJson {
     },
     latency: { result: p4, pass: p4.startsWith('PASS'), data: { flows: lat?.flows ?? [], settings: lat?.settings ?? null, incomplete: inc } },
     connect,
+    tries: {
+      agent: i.agent?.summary ? { attempts: i.agent.summary.attempts, failures: i.agent.summary.failures, timeouts: i.agent.summary.timeouts } : null,
+      latency_mixnet: lat
+        ? lat.flows.reduce((a, f) => ({ attempts: a.attempts + (f.mixnet?.attempts ?? 0), failures: a.failures + (f.mixnet?.failures ?? 0), timeouts: a.timeouts + (f.mixnet?.timeouts ?? 0) }), { attempts: 0, failures: 0, timeouts: 0 })
+        : null,
+    },
+    up_wall_ms: i.manifest?.stages.up.started && i.manifest.stages.up.finished && i.manifest.stages.up.status === 'done' ? Date.parse(i.manifest.stages.up.finished) - Date.parse(i.manifest.stages.up.started) : null,
     limits: [],
   };
   r.limits = limits(r);
@@ -189,7 +200,7 @@ export function limits(r: ReportJson): string[] {
   const lat = r.latency.data;
   return [
     `Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([${DIFF_LINK}](../../${DIFF_LINK})); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix`,
-    `the mixnet is lossy: in this run's ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'}, ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections through the tunnel failed to connect (connect_timeout, ${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes are excluded, they cause timeouts on purpose); latency samples that failed or timed out are counted in Part 4`,
+    `the mixnet is lossy: in this run's ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'}, ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections through the tunnel failed to connect (connect_timeout, ${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes are excluded, they cause timeouts on purpose)${r.tries.agent ? `; ${r.tries.agent.failures} of the agent's ${r.tries.agent.attempts} tries failed (${r.tries.agent.timeouts} timed out), every try recorded in agent.json` : ''}${r.tries.latency_mixnet ? `; ${r.tries.latency_mixnet.failures} of ${r.tries.latency_mixnet.attempts} latency attempts through the mixnet failed (${r.tries.latency_mixnet.timeouts} timed out), counted in Part 4` : ''}`,
     'measured on Docker Desktop on macOS only so far; a Linux host is unverified',
     t
       ? `detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above ${fmt(t.detect_limit_s, ' s')}); measured ${fmt(t.detect_s.min, ' s')} to ${fmt(t.detect_s.max, ' s')} over ${t.detect_s.n} samples; until then new connections stall and time out, none leaves`
@@ -227,7 +238,7 @@ export function markdown(r: ReportJson): string {
   const setup = r.tunnel_setup;
   out.push('# Routing Report: Airlock', '');
   out.push(
-    `Node ${r.node ?? 'unknown'}. Tunnel ready after ${setup ? `${setup.total_ms} ms (build ${setup.setup_ms} ms + first probe ${setup.first_probe_ms ?? 0} ms, tunnel generation ${setup.generation} at \`airlock up\`)` : 'an unmeasured time (no setup recorded)'}.`,
+    `Node ${r.node ?? 'unknown'}. Tunnel ready after ${setup ? `${setup.total_ms} ms (build ${setup.setup_ms} ms + first probe ${setup.first_probe_ms ?? 0} ms${setup.generation > 1 ? `, tunnel generation ${setup.generation}: ${setup.generation - 1} earlier build${setup.generation > 2 ? 's' : ''} of this exit did not become ready${r.up_wall_ms !== null ? `, and \`airlock up\` took ${Math.round(r.up_wall_ms / 100) / 10} s from start to ready` : ''}` : ''})` : 'an unmeasured time (no setup recorded)'}.`,
     '',
     `Run \`${r.run_id}\`, code \`${r.code_commit.slice(0, 12)}\`${r.code_dirty ? ' (with uncommitted changes)' : ''}, ${r.machine}. Every program ran unmodified inside the Airlock box; generated from the files in \`runs/${r.run_id}/\` by \`airlock report\`.`,
     '',
