@@ -410,3 +410,38 @@ async fn state_lists_identity_tunnels_and_stop_reaches_them() {
     assert!(alice.exit.wait_ready(Duration::from_secs(2)).await);
     assert!(st.exit.wait_ready(Duration::from_secs(2)).await);
 }
+
+#[tokio::test]
+async fn the_control_endpoint_makes_an_identity_tunnel() {
+    let st = start(Opts::default()).await;
+    let (status, body) = control(st.control, "POST", "/identity/alice").await;
+    assert_eq!(status, 202, "{body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert!(v["state"].is_string() && v["builds"].is_u64(), "{v}");
+    let alice = st.identity("alice").expect("made");
+    assert!(alice.exit.wait_ready(Duration::from_secs(2)).await);
+    // Asking again keeps the same tunnel.
+    let (status, _) = control(st.control, "POST", "/identity/alice").await;
+    assert_eq!(status, 202);
+    assert_eq!(alice.factory.builds(), 1);
+    for bad in [
+        "/identity/Alice",
+        "/identity/",
+        "/identity/default",
+        "/identity/a%20b",
+    ] {
+        let (status, body) = control(st.control, "POST", bad).await;
+        assert_eq!(status, 403, "{bad}: {body}");
+    }
+    for l in ["b", "c", "d"] {
+        assert_eq!(
+            control(st.control, "POST", &format!("/identity/{l}"))
+                .await
+                .0,
+            202
+        );
+    }
+    let (status, body) = control(st.control, "POST", "/identity/e").await;
+    assert_eq!(status, 503);
+    assert!(body.contains("identity_cap"));
+}

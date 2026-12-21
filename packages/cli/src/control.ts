@@ -53,6 +53,31 @@ export interface StateView {
   ipr_source: 'sdk_log' | 'unknown' | null;
   flowlog_failed: boolean;
   last_probe_error: string | null;
+  ready_at?: string | null;
+  failed_at?: string | null;
+  /** Build attempts started, and those that did not go ready. */
+  builds?: number;
+  build_failures?: number;
+  /** One entry per identity tunnel, by label. */
+  identities?: Record<string, IdentityView>;
+}
+
+/** `identities.<label>` in `GET /state`. */
+export interface IdentityView {
+  state: 'connecting' | 'ready' | 'failed';
+  setup_ms: number;
+  first_probe_ms: number | null;
+  error: string | null;
+  generation: number;
+  builds: number;
+  build_failures: number;
+  probes_ok: number;
+  probes_failed: number;
+  last_probe_error: string | null;
+  ipr_connected: string | null;
+  ipr_source: 'sdk_log' | 'unknown' | null;
+  ready_at: string | null;
+  failed_at: string | null;
 }
 
 /** Direct HTTP over the Unix socket. */

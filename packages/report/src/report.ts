@@ -12,6 +12,8 @@ import type { EscapeOut, FlowLine, Io, OuterFile, ScrubContext, TimelineFile } f
 import { isPublic } from '@airlock/escape';
 
 import type { LatencyFile, Manifest, SourceIpFile } from './files.js';
+import type { IdentitiesFile } from './identities.js';
+import { renderIdentities } from './identities.js';
 import { build, markdown } from './render.js';
 import type { ReportJson } from './render.js';
 
@@ -62,7 +64,9 @@ export async function runReport(d: { root: string; now: () => number; io?: Io },
   });
   const md = join(dir, 'routing-report.md');
   const json = join(dir, 'routing-report.json');
-  writeFileSync(md, markdown(report));
+  // The Identities section, only for a run that measured it (older runs render as before).
+  const ids = read<IdentitiesFile>(dir, 'identities.json');
+  writeFileSync(md, ids ? `${markdown(report).trimEnd()}\n\n${renderIdentities(ids)}` : markdown(report));
   writeFileSync(json, `${JSON.stringify(report, null, 2)}\n`);
   return { md, json, report };
 }

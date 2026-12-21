@@ -10,7 +10,8 @@ import { parseArgs, USAGE, UsageError } from './args.js';
 import { redactor, redecideAgent, runAgent } from '@airlock/agent';
 import type { AgentFile } from '@airlock/agent';
 import { EscapeInterrupted, hostDirectFromEcho, runEscape, runIdOf, runRedecide } from '@airlock/escape';
-import { readFlows, runMeasure, runReport, writeFlowSlice } from '@airlock/report';
+import { readFlows, runIdentities, runMeasure, runReport, writeFlowSlice } from '@airlock/report';
+import type { IdentitiesFile } from '@airlock/report';
 import type { TunnelSetup } from '@airlock/report';
 
 import { exitCodeOf, maxSeqOf, reproduce } from './reproduce.js';
@@ -59,6 +60,13 @@ async function escape(deps: Deps, out: string, modes: Parameters<typeof runEscap
   deps.err(`escape: ${r.decided.escape.result}; escaped: ${r.decided.escape.headline}`);
   for (const x of r.decided.escape.reasons) deps.err(`escape: FAIL: ${x}`);
   return r;
+}
+
+/** One line about the identities check, for progress output. */
+function identitiesLine(f: IdentitiesFile): string {
+  const c = f.comparison;
+  const addr = Object.entries(f.addresses).map(([k, v]) => `${k} ${v.join(', ') || 'none'}`).join('; ');
+  return `${c.identities_differ === null ? 'addresses not compared' : c.identities_differ ? 'identity addresses differ' : 'identity addresses the SAME'} (${addr})`;
 }
 
 /** What the agent and measurement stages need from the CLI. */
@@ -141,9 +149,15 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd.kind === 'measure') {
     const out = resolve(root, cmd.out);
-    const { latency, sourceip } = await runMeasure(stageDeps(deps), { out, id: cmd.id ?? runIdOf(deps.now()), want: cmd.want, cap: cmd.cap });
-    deps.err(`measure: source IP: ${sourceip.differ ? 'the IPs differ' : 'NOT different or not measured'}; ${latency.flows.map((f) => `${f.id} ${f.skipped ? `skipped (${f.skipped})` : `${f.mixnet?.successes}/${f.mixnet?.attempts} vs ${f.direct?.successes}/${f.direct?.attempts}`}`).join('; ')}`);
-    deps.out(join(out, latency.run_id, 'latency.json'));
+    const id = cmd.id ?? runIdOf(deps.now());
+    if (cmd.only !== 'identities') {
+      const { latency, sourceip } = await runMeasure(stageDeps(deps), { out, id, want: cmd.want, cap: cmd.cap });
+      deps.err(`measure: source IP: ${sourceip.differ ? 'the IPs differ' : 'NOT different or not measured'}; ${latency.flows.map((f) => `${f.id} ${f.skipped ? `skipped (${f.skipped})` : `${f.mixnet?.successes}/${f.mixnet?.attempts} vs ${f.direct?.successes}/${f.direct?.attempts}`}`).join('; ')}`);
+      deps.out(join(out, id, 'latency.json'));
+    }
+    const ids = await runIdentities(stageDeps(deps), { out, id });
+    deps.err(`measure: identities: ${identitiesLine(ids)}`);
+    deps.out(join(out, id, 'identities.json'));
     return 0;
   }
   if (cmd.kind === 'report') {
@@ -184,7 +198,8 @@ async function main(argv: string[]): Promise<number> {
           },
           measure: async (rid, setup) => {
             const { latency, sourceip } = await runMeasure(sd, { out, id: rid, tunnelSetup: setup });
-            return `source IP ${sourceip.differ ? 'differs' : 'NOT different'}; ${latency.flows.filter((f) => !f.skipped && (!f.mixnet?.complete || !f.direct?.complete)).length} incomplete flow(s)`;
+            const ids = await runIdentities(sd, { out, id: rid });
+            return `source IP ${sourceip.differ ? 'differs' : 'NOT different'}; ${latency.flows.filter((f) => !f.skipped && (!f.mixnet?.complete || !f.direct?.complete)).length} incomplete flow(s); identities: ${identitiesLine(ids)}`;
           },
           report: async (rid, from, to) => {
             const pk = process.env['AIRLOCK_AGENT_PK']?.trim();

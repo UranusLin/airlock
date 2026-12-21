@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { parseArgs, UsageError } from '../src/args.js';
-import { down, DockerError, EX_DOCKER, EX_NOT_READY, exitCodeFor, flows, Interrupted, NotReadyError, run, status, up, socketPath } from '../src/commands.js';
+import { dispatch, down, DockerError, EX_DOCKER, EX_NOT_READY, exitCodeFor, flows, Interrupted, NotReadyError, run, status, up, socketPath } from '../src/commands.js';
 import type { Deps } from '../src/commands.js';
 import { HELPER_IMAGE } from '../src/compose.js';
 import type { Invocation } from '../src/compose.js';
@@ -160,6 +160,50 @@ describe('argument parsing', () => {
     expect(() => parseArgs(['escape', '--redecide', 'x', '--modes', 'box'])).toThrow(/--redecide takes no other/);
     // Removed: it could not work as shipped (the exit listens on the inner network only).
     expect(() => parseArgs(['run', '--proxy-env', '--', 'node'])).toThrow(/unknown argument --proxy-env/);
+  });
+});
+
+describe('airlock run --identity', () => {
+  it('parses a label, from the flag only for the box', () => {
+    expect(parseArgs(['run', '--identity', 'alice', '--', 'curl', 'x'])).toEqual({ kind: 'run', mode: 'box', argv: ['curl', 'x'], identity: 'alice' });
+    expect(() => parseArgs(['run', '--identity', 'Alice', '--', 'x'])).toThrow(/label/);
+    expect(() => parseArgs(['run', '--identity', 'default', '--', 'x'])).toThrow(/default/);
+    expect(() => parseArgs(['run', '--identity', 'a'.repeat(33), '--', 'x'])).toThrow(/label/);
+    expect(() => parseArgs(['run', '--identity', 'a', '--control', '--', 'x'])).toThrow(/box only/);
+  });
+
+  it('asks exit for the identity tunnel, waits until it is ready, and passes the identity to the box', async () => {
+    const r = new FakeRunner(true);
+    let polls = 0;
+    const c = new FakeControl((method, path) => {
+      if (method === 'POST' && path === '/identity/alice') return { status: 202, body: '{}' };
+      polls++;
+      const id = { state: polls < 3 ? 'connecting' : 'ready', setup_ms: 20000, first_probe_ms: 3000, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: 'k.e@G2', ipr_source: 'sdk_log', ready_at: null, failed_at: null };
+      return json({ ...state(), identities: { alice: id } } as StateView);
+    });
+    const d = deps({ control: c, runner: r });
+    expect(await dispatch(d, { kind: 'run', mode: 'box', argv: ['curl', 'x'], identity: 'alice' })).toBe(0);
+    expect(c.log).toContain('POST /identity/alice');
+    const a = r.find('run')[0]!.args;
+    expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_IDENTITY=alice']));
+    expect(d.errLines.join('\n')).toMatch(/identity alice: ready/);
+    expect(d.outLines).toEqual([]);
+  });
+
+  it('takes AIRLOCK_IDENTITY from the environment, and a refusal by exit means no box', async () => {
+    const r = new FakeRunner(true);
+    const c = new FakeControl((method, path) => (method === 'POST' && path === '/identity/e5' ? { status: 503, body: '{"error":"identity_cap"}' } : json(state())));
+    const d = deps({ control: c, runner: r, env: { AIRLOCK_IDENTITY: 'e5' } });
+    await expect(dispatch(d, { kind: 'run', mode: 'box', argv: ['true'] })).rejects.toThrow(/identity_cap/);
+    expect(r.find('run')).toHaveLength(0);
+    expect(exitCodeFor(new NotReadyError('x'))).toBe(EX_NOT_READY);
+  });
+
+  it('without an identity the box gets no identity setting (unchanged)', async () => {
+    const r = new FakeRunner(true);
+    const d = deps({ control: new FakeControl(() => json(state())), runner: r });
+    await dispatch(d, { kind: 'run', mode: 'box', argv: ['true'] });
+    expect(r.find('run')[0]!.args.join(' ')).not.toContain('AIRLOCK_IDENTITY');
   });
 });
 

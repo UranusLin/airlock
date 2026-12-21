@@ -14,11 +14,11 @@ export type Command =
   | { kind: 'down' }
   | { kind: 'status' }
   | { kind: 'flows'; since: number; follow: boolean }
-  | { kind: 'run'; mode: Mode; argv: string[] }
+  | { kind: 'run'; mode: Mode; argv: string[]; identity?: string }
   | { kind: 'escape'; modes: EscapeMode[]; out: string; samples: number }
   | { kind: 'redecide'; id: string; out: string }
   | { kind: 'agent'; out: string; id?: string; steps?: AgentStep[]; redecide?: boolean }
-  | { kind: 'measure'; out: string; id?: string; want: number; cap: number }
+  | { kind: 'measure'; out: string; id?: string; want: number; cap: number; only?: 'identities' }
   | { kind: 'report'; out: string; id?: string }
   | { kind: 'reproduce'; out: string; id?: string; from?: ReproduceStage; samples: number }
   | {
@@ -59,6 +59,10 @@ export const USAGE = `usage: airlock <command>
                                     control container (NOT tunnelled), or in a guard container
                                     (NOT tunnelled; doc: Nym's documented Node bypass check,
                                     detects only; strict: Airlock's enforcing port of the guard)
+  run --identity <label> -- <cmd...>
+                                    run in the box on identity <label>'s own tunnel (also
+                                    AIRLOCK_IDENTITY): waits until that tunnel is ready; the box gets
+                                    proxy settings for it and no default route (docs/exit.md)
   escape [--modes control,guard-doc,guard-strict,box] [--samples <n>] [--out <dir>]
                                     run the escape suite in each mode, decided by packet capture;
                                     writes runs/<id>/escape.json, observations.json and, for the box,
@@ -78,7 +82,11 @@ export const USAGE = `usage: airlock <command>
                                     container (direct) until n successes (default 20, at most --cap 60
                                     attempts), and the echo service's view of both paths; writes
                                     runs/<id>/latency.json and sourceip.json (only 203.0.113.7 is written
-                                    for the direct address)
+                                    for the direct address); then the identities check (below)
+  measure --identities [--run <id>] [--out <dir>]
+                                    only the identities check: two identities, each on its own tunnel,
+                                    ask an echo service and a BSC testnet RPC host; writes
+                                    runs/<id>/identities.json and identities.md
   report [--run <id>] [--out <dir>]
                                     the routing report in Nym's format from a run's files: writes
                                     runs/<id>/routing-report.md and routing-report.json (default run:
@@ -105,6 +113,16 @@ function int(flag: string, v: string | undefined, min: number): number {
     throw new UsageError(`${flag} must be at least ${min}`);
   }
   return n;
+}
+
+/** An identity label: [a-z0-9_-]{1,32} (exit refuses anything else). */
+export const IDENTITY_LABEL = /^[a-z0-9_-]{1,32}$/;
+
+export function label(v: string): string {
+  if (!IDENTITY_LABEL.test(v) || v === 'default') {
+    throw new UsageError(`--identity needs a label of 1 to 32 characters from a-z, 0-9, _ and - (not "default", which is the default tunnel), not ${JSON.stringify(v)}`);
+  }
+  return v;
 }
 
 function value(flag: string, v: string | undefined): string {
@@ -155,9 +173,11 @@ export function parseArgs(argv: string[]): Command {
       const command = rest.slice(sep + 1);
       if (command.length === 0) throw new UsageError('run: no command after --');
       const modes: Mode[] = [];
+      let identity: string | undefined;
       for (let i = 0; i < flags.length; i++) {
         const f = flags[i];
-        if (f === '--control') modes.push('control');
+        if (f === '--identity') identity = label(value(f, flags[++i]));
+        else if (f === '--control') modes.push('control');
         else if (f === '--guard') {
           const v = flags[++i];
           if (v !== 'doc' && v !== 'strict') throw new UsageError('run: --guard needs doc or strict');
@@ -165,7 +185,8 @@ export function parseArgs(argv: string[]): Command {
         } else throw new UsageError(`run: unknown argument ${f}`);
       }
       if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard doc, --guard strict');
-      return { kind: 'run', mode: modes[0] ?? 'box', argv: command };
+      if (identity !== undefined && modes.length > 0) throw new UsageError('run: --identity is for the box only (the other modes are not tunnelled)');
+      return identity === undefined ? { kind: 'run', mode: modes[0] ?? 'box', argv: command } : { kind: 'run', mode: 'box', argv: command, identity };
     }
     case 'escape': {
       const all = ESCAPE_MODES;
@@ -226,9 +247,11 @@ export function parseArgs(argv: string[]): Command {
       let cap = 60;
       let samples = 3;
       let from: ReproduceStage | undefined;
+      let only: 'identities' | undefined;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--run') id = runId(a, rest[++i]);
+        else if (cmd === 'measure' && a === '--identities') only = 'identities';
         else if (a === '--out') out = value(a, rest[++i]);
         else if (cmd === 'measure' && a === '--want') want = int(a, rest[++i], 1);
         else if (cmd === 'measure' && a === '--cap') cap = int(a, rest[++i], 1);
@@ -242,7 +265,7 @@ export function parseArgs(argv: string[]): Command {
       const idPart = id === undefined ? {} : { id };
       if (cmd === 'measure') {
         if (cap < want) throw new UsageError('measure: --cap must be at least --want');
-        return { kind: 'measure', out, want, cap, ...idPart };
+        return { kind: 'measure', out, want, cap, ...idPart, ...(only ? { only } : {}) };
       }
       if (cmd === 'report') return { kind: 'report', out, ...idPart };
       if (from !== undefined && id === undefined) throw new UsageError('reproduce: --from needs --run <id> (the run to resume)');

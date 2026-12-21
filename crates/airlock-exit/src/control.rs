@@ -9,6 +9,9 @@
 //!   relays end), returns state
 //! - `POST /tunnel/start` → starts a build of each of them that is not
 //!   ready (a build in progress is replaced), 202
+//! - `POST /identity/<label>` → makes identity `label`'s tunnel if it has
+//!   none (its build starts; this is the identity's first use), 202 + its
+//!   `identities.<label>` view; 403 `bad_identity`, 503 `identity_cap`
 //! - `POST /probe` → one probe through the ready tunnel now:
 //!   `{"ok":bool,"ms":n,"generation":n,"error":string|null}` (the error
 //!   names the failed stage), or 409 when no tunnel is ready
@@ -130,6 +133,28 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
             }
             None => respond(&mut s, "409 Conflict", JSON, &state_json(&exit)).await,
         },
+        ("POST", p) if p.starts_with("/identity/") => {
+            let raw = &p["/identity/".len()..];
+            let res = match crate::identity::parse_label(raw.as_bytes()) {
+                Ok(Some(label)) => exit.identity(&label).map(|(e, _)| e.view()),
+                Ok(None) | Err(_) => Err(crate::identity::BAD_IDENTITY),
+            };
+            match res {
+                Ok(view) => {
+                    let body = serde_json::to_string(&view).unwrap_or_default();
+                    respond(&mut s, "202 Accepted", JSON, &body).await
+                }
+                Err(reason) => {
+                    let status = if reason == crate::identity::IDENTITY_CAP {
+                        "503 Service Unavailable"
+                    } else {
+                        "403 Forbidden"
+                    };
+                    let body = serde_json::json!({ "error": reason }).to_string();
+                    respond(&mut s, status, JSON, &body).await
+                }
+            }
+        }
         ("POST", "/tunnel/stop") => {
             exit.stop_all("tunnel_stopped").await;
             respond(&mut s, "200 OK", JSON, &state_json(&exit)).await

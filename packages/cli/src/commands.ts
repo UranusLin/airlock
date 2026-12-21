@@ -12,11 +12,12 @@ import { existsSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 
+import { label } from './args.js';
 import type { Command, Mode } from './args.js';
 import { downAll, ESCAPE_NETWORK, escapeNetwork, exitRunning, runBox, runControl, runGuard, upExit } from './compose.js';
 import type { Invocation, Where } from './compose.js';
 import { getState, liveness } from './control.js';
-import type { Control, StateView } from './control.js';
+import type { Control, IdentityView, StateView } from './control.js';
 import { SpawnError } from './proc.js';
 import type { Runner, RunResult } from './proc.js';
 
@@ -260,8 +261,43 @@ export const GUARD_BANNER: Record<'guard-doc' | 'guard-strict', string> = {
     'Still not covered: child processes that are not Node (curl, Python, Go) and UDP.',
 };
 
+/**
+ * Makes identity `label`'s tunnel if it has none (`POST /identity/<label>`)
+ * and waits until it is ready. Progress on stderr. Throws NotReadyError on
+ * a refusal (`bad_identity`, `identity_cap`) or a timeout.
+ */
+export async function waitIdentity(d: Deps, label: string, timeoutMs: number): Promise<IdentityView> {
+  const r = await d.control.request('POST', `/identity/${label}`);
+  if (r.status !== 202) {
+    let why = r.body.trim();
+    try {
+      why = (JSON.parse(r.body) as { error?: string }).error ?? why;
+    } catch {
+      // not JSON: keep the text
+    }
+    throw new NotReadyError(`exit refused identity ${label}: ${why} (HTTP ${r.status})`);
+  }
+  const deadline = d.now() + timeoutMs;
+  let last = '';
+  let v: IdentityView | undefined;
+  while (d.now() < deadline) {
+    v = (await getState(d.control))?.identities?.[label];
+    if (v) {
+      const line = `identity ${label}: ${v.state}${v.error ? ` (${v.error})` : ''}, build ${v.builds}`;
+      if (line !== last) {
+        d.err(line);
+        last = line;
+      }
+      if (v.state === 'ready') return v;
+    }
+    await d.sleep(2000);
+  }
+  const why = v ? `${v.state}${v.error ? `, ${v.error}` : ''}` : 'not listed in /state';
+  throw new NotReadyError(`identity ${label}'s tunnel not ready after ${Math.round(timeoutMs / 1000)} s (${why})`);
+}
+
 /** `airlock run`: the command's exit code. */
-export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> {
+export async function run(d: Deps, mode: Mode, argv: string[], identity?: string): Promise<number> {
   switch (mode) {
     case 'guard-doc':
     case 'guard-strict': {
@@ -291,7 +327,16 @@ export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> 
           return EX_NOT_READY;
         }
       }
-      const r = await docker(d, runBox(where(d), argv, d.tty), 'inherit');
+      const extra: string[] = [];
+      if (identity !== undefined) {
+        const v = await waitIdentity(d, identity, upTimeoutMs(d));
+        d.err(
+          `airlock: identity ${identity}: its own tunnel, exit ${v.ipr_connected ?? 'unknown'}; the box gets proxy settings for it ` +
+            'and no default route (a program that ignores them cannot connect; DNS through the box resolver uses the default tunnel)',
+        );
+        extra.push('-e', `AIRLOCK_IDENTITY=${identity}`);
+      }
+      const r = await docker(d, runBox(where(d), argv, d.tty, extra), 'inherit');
       return r.code;
     }
   }
@@ -308,7 +353,11 @@ export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | {
       return status(d);
     case 'flows':
       return flows(d, c.since, c.follow);
-    case 'run':
-      return run(d, c.mode, c.argv);
+    case 'run': {
+      let identity = c.identity;
+      const fromEnv = d.env['AIRLOCK_IDENTITY'];
+      if (identity === undefined && c.mode === 'box' && fromEnv) identity = label(fromEnv);
+      return run(d, c.mode, c.argv, identity);
+    }
   }
 }
