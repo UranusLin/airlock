@@ -3,22 +3,38 @@
 // (`eth_sendRawTransaction`; a lost broadcast is never blindly resent: the
 // hash is known before sending, so the receipt is looked up by it), then the
 // receipt is polled (each poll recorded; "not mined yet" is pending, not a
-// failure). Every request carries `retryCount: 0`, so viem never retries on
-// its own.
+// failure) until RECEIPT_WAIT_MS has passed. Every request carries
+// `retryCount: 0`, so viem never retries on its own. Reads and chain-id checks
+// get READ_ATTEMPTS tries with growing pauses, within the step's time budget
+// (attempts.ts); the broadcast gets one.
 
 import { createPublicClient, defineChain, http, keccak256 } from 'viem';
 import type { Abi, Hex, PublicClient, TransactionReceipt } from 'viem';
 
-import { tryAttempts } from './attempts.ts';
+import { READ_ATTEMPTS, READ_PAUSES_MS, stoppedNote, tryAttempts } from './attempts.ts';
 import type { Attempt } from './attempts.ts';
 import { TESTNET_IDS } from './chains.ts';
 import type { EvmChain } from './chains.ts';
 import type { AgentCtx, Artifact, Call } from './steps.ts';
 
+/** One RPC try: the slowest successful mixnet sample in the latency.json of runs 20261221-151340 and 20261221-195149 took 19.1 s. */
 export const RPC_TIMEOUT_MS = 30_000;
-export const RPC_ATTEMPTS = 3;
-export const RECEIPT_POLLS = 40;
+/** Reads and chain-id checks (attempts.ts: READ_ATTEMPTS, READ_PAUSES_MS). */
+export const RPC_ATTEMPTS = READ_ATTEMPTS;
+/** How long a broadcast transaction's receipt is waited for, polled every RECEIPT_EVERY_MS (the poll is a read; the transaction is never sent again). */
+export const RECEIPT_WAIT_MS = 180_000;
 export const RECEIPT_EVERY_MS = 3_000;
+
+/** The options every read shares: READ_ATTEMPTS tries, growing pauses, the step's deadline. */
+export function readOpts(ctx: AgentCtx): { max: number; timeoutMs: number; pauseMs: readonly number[]; clock: AgentCtx['clock']; deadline?: number } {
+  return {
+    max: RPC_ATTEMPTS,
+    timeoutMs: RPC_TIMEOUT_MS,
+    pauseMs: READ_PAUSES_MS,
+    clock: ctx.clock,
+    ...(ctx.deadline !== undefined ? { deadline: ctx.deadline } : {}),
+  };
+}
 
 export function clientFor(chain: EvmChain): PublicClient {
   const c = defineChain({
@@ -47,14 +63,12 @@ export async function checkChain(ctx: AgentCtx, client: PublicClient, chain: Evm
       return id;
     },
     {
-      max: RPC_ATTEMPTS,
-      timeoutMs: RPC_TIMEOUT_MS,
-      clock: ctx.clock,
+      ...readOpts(ctx),
       retryIf: (e) => !(e instanceof Refused),
       ...(ctx.signer ? { redact: ctx.signer.redact } : {}),
     },
   );
-  return { name: 'eth_chainId', chain: chain.id, ok: r.ok, attempts: r.attempts };
+  return { name: 'eth_chainId', chain: chain.id, ok: r.ok, attempts: r.attempts, ...stoppedNote(r, RPC_ATTEMPTS) };
 }
 
 export interface Sent {
@@ -89,17 +103,18 @@ export async function sendOnce(
         value: req.value ?? 0n,
         type: 'legacy',
       }),
-    { ...opts, max: RPC_ATTEMPTS },
+    { ...readOpts(ctx), redact },
   );
   attempts.push(...prep.attempts);
-  if (!prep.ok) return { call: { name, chain: chain.id, ok: false, attempts, tx: null }, receipt: null, hash: null };
+  if (!prep.ok) return { call: { name, chain: chain.id, ok: false, attempts, tx: null, ...stoppedNote(prep, RPC_ATTEMPTS) }, receipt: null, hash: null };
   const signed = await signer.account.signTransaction(prep.value as Parameters<typeof signer.account.signTransaction>[0]);
   const hash = keccak256(signed);
   const sent = await tryAttempts(() => client.sendRawTransaction({ serializedTransaction: signed }), { ...opts, max: 1 });
   attempts.push(...sent.attempts.map((a) => ({ ...a, n: attempts.length + a.n })));
   // Sent or not, the hash is known: look the receipt up by it (a broadcast whose answer was lost may still have landed).
   let receipt: TransactionReceipt | null = null;
-  for (let i = 1; i <= RECEIPT_POLLS; i++) {
+  const waitFrom = ctx.clock.now();
+  for (let i = 1; ; i++) {
     const t = ctx.clock.now() / 1000;
     try {
       receipt = await Promise.race([
@@ -122,6 +137,7 @@ export async function sendOnce(
       });
       if (!sent.ok && i >= 5 && notYet) break; // the broadcast failed and nothing landed after five polls
     }
+    if (ctx.clock.now() - waitFrom + RECEIPT_EVERY_MS > RECEIPT_WAIT_MS) break;
     await ctx.clock.sleep(RECEIPT_EVERY_MS);
   }
   const ok = receipt !== null && receipt.status === 'success';
@@ -161,14 +177,12 @@ export async function ensureDeployed(
         return code;
       },
       {
-        max: RPC_ATTEMPTS,
-        timeoutMs: RPC_TIMEOUT_MS,
-        clock: ctx.clock,
+        ...readOpts(ctx),
         retryIf: (e) => !(e instanceof Refused),
         ...(ctx.signer ? { redact: ctx.signer.redact } : {}),
       },
     );
-    const check: Call = { name: `eth_getCode ${label}`, chain: chain.id, ok: r.ok, attempts: r.attempts };
+    const check: Call = { name: `eth_getCode ${label}`, chain: chain.id, ok: r.ok, attempts: r.attempts, ...stoppedNote(r, RPC_ATTEMPTS) };
     const last = r.attempts[r.attempts.length - 1]?.error ?? '';
     return r.ok
       ? { address: known as Hex, deploy: check, reason: null }

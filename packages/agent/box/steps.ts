@@ -15,6 +15,8 @@ export interface Call {
   /** What it returned (short, no key). */
   result?: unknown;
   tx?: string | null;
+  /** Set when tries were left but the step's time budget ran out ("stopped after 2 of 5 tries: …"). */
+  stopped?: string;
 }
 
 /** What a step's implementation returns. */
@@ -73,6 +75,8 @@ export interface AgentCtx {
   mcp?: { cmd: string; args: string[] };
   /** The environment the agent started with (key already removed). */
   env?: Record<string, string | undefined>;
+  /** Clock time (ms) after which the current step starts no new try (set per step by runSteps from STEP_BUDGET_MS). */
+  deadline?: number;
 }
 
 export const hostOf = (url: string): string => {

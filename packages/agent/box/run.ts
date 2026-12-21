@@ -18,6 +18,21 @@ import type { AgentCtx, Artifact, StepImpl, StepName, StepRecord } from './steps
 import { subscribe, subscribeDestinations } from './subscribe.ts';
 
 export const ORDER: readonly StepName[] = ['identity', 'mcp-reads', 'subscribe', 'pay', 'evidence'];
+/**
+ * Each step's time budget: after it, the step starts no new try (a try
+ * already running keeps its timeout; waiting for a broadcast transaction's
+ * receipt and for a first registration are not cut, see tx.ts and
+ * identity.ts). identity, mcp-reads, subscribe and pay, the agent stage of
+ * `pnpm reproduce`, add up to 10 minutes; evidence is a stage of its own.
+ */
+export const STEP_BUDGET_MS: Readonly<Record<StepName, number>> = {
+  identity: 150_000,
+  'mcp-reads': 180_000,
+  subscribe: 120_000,
+  pay: 150_000,
+  evidence: 300_000,
+};
+
 /** Steps that sign: skipped without a key. */
 export const SIGNING: ReadonlySet<StepName> = new Set(['identity', 'pay', 'evidence']);
 
@@ -70,7 +85,7 @@ export async function runSteps(ctx: AgentCtx, steps: readonly StepName[], onStep
     } else {
       ctx.say(`agent: ${step}`);
       try {
-        const o = await (ctx.impl?.[step] ?? IMPL[step])(ctx);
+        const o = await (ctx.impl?.[step] ?? IMPL[step])({ ...ctx, deadline: t0 + STEP_BUDGET_MS[step] });
         const all = o.calls.flatMap((c) => c.attempts);
         rec = {
           ...base,

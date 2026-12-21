@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { CHAINS } from '../box/chains.ts';
 import { loadKey } from '../box/key.ts';
 import { judgeToolResult } from '../box/mcp.ts';
-import { mcpReads, plannedCalls } from '../box/reads.ts';
+import { MCP_ATTEMPTS, mcpReads, plannedCalls } from '../box/reads.ts';
 import type { AgentCtx } from '../box/steps.ts';
 
 const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -91,5 +91,27 @@ describe('what counts as a failed tool call', () => {
     expect(judgeToolResult({ content: [{ type: 'text', text: '{"status":"success","data":{"note":"error"}}' }] }).isError).toBe(false);
     expect(judgeToolResult({ content: [{ type: 'text', text: '{"number":"1"}' }] }).isError).toBe(false);
     expect(judgeToolResult({ content: [{ type: 'text', text: '[{"status":"error"}]' }] }).isError).toBe(false);
+  });
+});
+
+describe('patience within a budget', () => {
+  it('the calls run side by side, each with its own tries, so one slow call does not hold up the rest', async () => {
+    const t = Date.now();
+    const o = await mcpReads(ctx({ FAKE_DELAY_MS: '300' }));
+    expect(o.status).toBe('ok');
+    // Ten calls answered after 300 ms each: one after another would take 3 s.
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(o.calls.slice(1).map((c) => c.name)).toEqual(plannedCalls(ctx({})).map((p) => p.name));
+  });
+
+  it('a call that keeps failing is tried up to MCP_ATTEMPTS times, and no try starts after the step deadline (recorded as stopped)', async () => {
+    const all = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }));
+    expect(all.calls.find((x) => x.name === 'gnfd_get_all_sps')?.attempts).toHaveLength(MCP_ATTEMPTS);
+    expect(MCP_ATTEMPTS).toBeGreaterThanOrEqual(4);
+    const o = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }, { deadline: Date.now() }));
+    const c = o.calls.find((x) => x.name === 'gnfd_get_all_sps')!;
+    expect(c.attempts).toHaveLength(1);
+    expect(c.stopped).toMatch(/time budget/);
+    expect(o.reason).toMatch(/gnfd_get_all_sps/);
   });
 });

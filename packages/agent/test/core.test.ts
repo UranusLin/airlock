@@ -8,7 +8,7 @@ import type { Clock } from '../box/attempts.ts';
 import { assertTestnets, CHAINS, MainnetRefused } from '../box/chains.ts';
 import { childEnv, loadKey, redactor } from '../box/key.ts';
 import { gasPaidBy } from '../box/identity.ts';
-import { ORDER, runSteps } from '../box/run.ts';
+import { ORDER, runSteps, STEP_BUDGET_MS } from '../box/run.ts';
 import type { AgentCtx } from '../box/steps.ts';
 
 // A well-known test key (anvil's account 0); never a real one.
@@ -84,6 +84,35 @@ describe('attempts', () => {
     );
     expect(n).toBe(1);
     expect(r.attempts).toHaveLength(1);
+  });
+
+  it('waits longer before each later try (the pauses grow), and records every try', async () => {
+    const clock = fakeClock();
+    const t0 = clock.t / 1000;
+    const r = await tryAttempts(async () => Promise.reject(new Error('fetch failed')), {
+      max: 5,
+      timeoutMs: 1000,
+      pauseMs: [2000, 5000, 10000, 20000],
+      clock,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.attempts.map((a) => a.t - t0)).toEqual([0, 2, 7, 17, 37]);
+  });
+
+  it('starts no new try once the deadline has passed, and says it stopped early', async () => {
+    const clock = fakeClock();
+    const r = await tryAttempts(async () => Promise.reject(new Error('fetch failed')), {
+      max: 5,
+      timeoutMs: 1000,
+      pauseMs: [2000, 5000],
+      deadline: clock.t + 6000,
+      clock,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.attempts).toHaveLength(2);
+    expect(r.ok === false && r.stopped).toBe(true);
+    const all = await tryAttempts(async () => Promise.reject(new Error('x')), { max: 2, timeoutMs: 1000, pauseMs: 0, clock: fakeClock() });
+    expect(all.ok === false && all.stopped).toBe(false);
   });
 
   it('error text passes through the redactor', async () => {
@@ -230,6 +259,34 @@ describe('steps', () => {
     expect(out[0]?.reason).toContain('[redacted]');
     expect(JSON.stringify(out)).not.toContain(DUMMY.slice(2));
     expect(out[1]?.status).toBe('ok');
+  });
+
+  it('each step gets its own time budget: the deadline its tries may not start after', async () => {
+    const clock = fakeClock();
+    const seen: Record<string, number | undefined> = {};
+    const record = (name: string) => async (c: AgentCtx) => {
+      seen[name] = c.deadline === undefined ? undefined : c.deadline - clock.t;
+      return { status: 'ok' as const, reason: null, calls: [], detail: {} };
+    };
+    await runSteps(
+      {
+        ...ctx(),
+        clock,
+        signer: loadKey({ AIRLOCK_AGENT_PK: DUMMY }),
+        reportPath: '/x',
+        impl: {
+          identity: record('identity'),
+          'mcp-reads': record('mcp-reads'),
+          subscribe: record('subscribe'),
+          pay: record('pay'),
+          evidence: record('evidence'),
+        },
+      },
+      ORDER,
+    );
+    expect(seen).toEqual(STEP_BUDGET_MS);
+    const agentStage = STEP_BUDGET_MS.identity + STEP_BUDGET_MS['mcp-reads'] + STEP_BUDGET_MS.subscribe + STEP_BUDGET_MS.pay;
+    expect(agentStage).toBeLessThanOrEqual(10 * 60_000);
   });
 
   it('totals the attempts of every call in a step', async () => {

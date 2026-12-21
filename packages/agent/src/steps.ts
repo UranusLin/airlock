@@ -22,6 +22,7 @@ export interface Call {
   attempts: Attempt[];
   result?: unknown;
   tx?: string | null;
+  stopped?: string;
 }
 
 export interface StepRecord {

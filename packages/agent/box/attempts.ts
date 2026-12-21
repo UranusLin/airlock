@@ -32,8 +32,10 @@ export class AttemptTimeout extends Error {
 export interface AttemptOpts {
   max: number;
   timeoutMs: number;
-  /** Pause between tries (default 2000 ms). */
-  pauseMs?: number;
+  /** Pause before each later try (default 2000 ms); a list gives the pause after try 1, 2, … (its last value repeats). */
+  pauseMs?: number | readonly number[];
+  /** Clock time (ms) after which no new try starts; a try already running keeps its own timeout. The first try always runs. */
+  deadline?: number;
   clock: Clock;
   redact?: (s: string) => string;
   /** An error message that is itself a timeout (e.g. the MCP server's own "took too long to respond"). */
@@ -42,7 +44,29 @@ export interface AttemptOpts {
   retryIf?: (e: unknown) => boolean;
 }
 
-export type Attempted<T> = { ok: true; value: T; attempts: Attempt[] } | { ok: false; attempts: Attempt[] };
+export type Attempted<T> =
+  | { ok: true; value: T; attempts: Attempt[] }
+  /** `stopped`: tries were left, but the deadline came first. */
+  | { ok: false; attempts: Attempt[]; stopped: boolean };
+
+/**
+ * How patient the safe operations are (reads, chain-id checks, a socket that
+ * can be reopened). Values chosen from the latency.json of runs
+ * 20261221-151340 and 20261221-195149 (docs/bnb-stack.md, "Patience"): a
+ * failed mixnet sample was followed by a success within 5.5 to 30.5 s
+ * (streaks of 1 to 3 failures), and most failures were Node's 10 s connect
+ * timeout, so three tries 2 s apart (about 36 s) could all fall inside one
+ * bad patch. Five tries with pauses of 2, 5, 10 and 20 s spread over a minute
+ * or more. A transaction broadcast is never retried.
+ */
+export const READ_ATTEMPTS = 5;
+export const READ_PAUSES_MS: readonly number[] = [2_000, 5_000, 10_000, 20_000];
+
+const pauseAfter = (p: AttemptOpts['pauseMs'], n: number): number => {
+  if (p === undefined) return 2000;
+  if (typeof p === 'number') return p;
+  return p[Math.min(n - 1, p.length - 1)] ?? 2000;
+};
 
 function message(e: unknown): string {
   if (e instanceof Error) {
@@ -57,7 +81,12 @@ function message(e: unknown): string {
 export async function tryAttempts<T>(fn: (signal: AbortSignal) => Promise<T>, o: AttemptOpts): Promise<Attempted<T>> {
   const attempts: Attempt[] = [];
   const redact = o.redact ?? ((s: string) => s);
+  let stopped = false;
   for (let n = 1; n <= o.max; n++) {
+    if (n > 1 && o.deadline !== undefined && o.clock.now() >= o.deadline) {
+      stopped = true;
+      break;
+    }
     const ac = new AbortController();
     const t = o.clock.now() / 1000;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -77,12 +106,24 @@ export async function tryAttempts<T>(fn: (signal: AbortSignal) => Promise<T>, o:
       const isTimeout = e instanceof AttemptTimeout || ac.signal.reason instanceof AttemptTimeout || (o.timeoutText?.test(text) ?? false);
       attempts.push({ n, t, done: o.clock.now() / 1000, ok: false, timeout: isTimeout, error: redact(text).slice(0, 500) });
       if (o.retryIf && !o.retryIf(e)) break;
-      if (n < o.max) await o.clock.sleep(o.pauseMs ?? 2000);
+      if (n < o.max) {
+        const pause = pauseAfter(o.pauseMs, n);
+        if (o.deadline !== undefined && o.clock.now() + pause >= o.deadline) {
+          stopped = true;
+          break;
+        }
+        await o.clock.sleep(pause);
+      }
     } finally {
       clearTimeout(timer);
     }
   }
-  return { ok: false, attempts };
+  return { ok: false, attempts, stopped };
+}
+
+/** What a Call records when its tries were cut short by the step's time budget. */
+export function stoppedNote(r: { ok: boolean; attempts: Attempt[]; stopped?: boolean }, max: number): { stopped: string } | Record<string, never> {
+  return !r.ok && r.stopped ? { stopped: `stopped after ${r.attempts.length} of ${max} tries: the step's time budget ran out` } : {};
 }
 
 export function tally(attempts: readonly Attempt[]): { attempts: number; failures: number; timeouts: number } {

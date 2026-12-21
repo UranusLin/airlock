@@ -7,7 +7,7 @@
 // given to the server: `privateKey: ""` makes its balance tool read the
 // address passed instead (1.6.0's schema requires the field).
 
-import { tryAttempts } from './attempts.ts';
+import { READ_PAUSES_MS, stoppedNote, tryAttempts } from './attempts.ts';
 import type { Attempted } from './attempts.ts';
 import { childEnv } from './key.ts';
 import { MCP_DEFAULT, McpClient } from './mcp.ts';
@@ -23,7 +23,13 @@ export const WBNB_5611 = '0x4200000000000000000000000000000000000006';
 const ERC721_NAME = [{ type: 'function', name: 'name', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'string' }] }];
 const ERC20_SYMBOL = [{ type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'string' }] }];
 
-export const MCP_ATTEMPTS = 3;
+/**
+ * Up to four tries per read, with the growing pauses of every read
+ * (attempts.ts), within the step's time budget. One try may take 60 s: the
+ * server's own timeout answered at about 41 s in run 20261221-195149, and its
+ * slowest successful answer through the mixnet took 19.1 s.
+ */
+export const MCP_ATTEMPTS = 4;
 export const MCP_TIMEOUT_MS = 60_000;
 
 export function readsDestinations(ctx: AgentCtx): string[] {
@@ -92,7 +98,7 @@ export function summarise(text: string): unknown {
   }
 }
 
-/** One MCP tool call, tried up to MCP_ATTEMPTS times; an error answer counts as a failed try. */
+/** One MCP tool call, tried up to `max` times (within the step's deadline); an error answer counts as a failed try. */
 export async function mcpCall(ctx: AgentCtx, mcp: McpClient, p: Planned, max = MCP_ATTEMPTS): Promise<Call> {
   const redact = ctx.signer?.redact ?? ((s: string) => s);
   const r: Attempted<ToolResult> = await tryAttempts(
@@ -103,9 +109,17 @@ export async function mcpCall(ctx: AgentCtx, mcp: McpClient, p: Planned, max = M
       if (bad) throw new Error(bad);
       return res;
     },
-    { max, timeoutMs: MCP_TIMEOUT_MS, clock: ctx.clock, redact, timeoutText: /took too long to respond|timed out|timeout/i },
+    {
+      max,
+      timeoutMs: MCP_TIMEOUT_MS,
+      pauseMs: READ_PAUSES_MS,
+      clock: ctx.clock,
+      redact,
+      timeoutText: /took too long to respond|timed out|timeout/i,
+      ...(ctx.deadline !== undefined ? { deadline: ctx.deadline } : {}),
+    },
   );
-  return { name: p.name, chain: p.chain, ok: r.ok, attempts: r.attempts, ...(r.ok ? { result: summarise(redact(r.value.text)) } : {}) };
+  return { name: p.name, chain: p.chain, ok: r.ok, attempts: r.attempts, ...(r.ok ? { result: summarise(redact(r.value.text)) } : stoppedNote(r, max)) };
 }
 
 export async function mcpReads(ctx: AgentCtx): Promise<StepOutcome> {
@@ -117,10 +131,15 @@ export async function mcpReads(ctx: AgentCtx): Promise<StepOutcome> {
     calls.push({ name: 'initialize', chain: null, ok: init.ok, attempts: init.attempts });
     if (!init.ok) return { status: 'failed', reason: `the MCP server did not start: ${mcp.stderr().slice(-300)}`, calls, detail: {} };
     server = init.value.serverInfo ?? null;
-    for (const p of plannedCalls(ctx)) {
-      ctx.say(`agent: mcp-reads: ${p.name} (chain ${p.chain})`);
-      calls.push(await mcpCall(ctx, mcp, p));
-    }
+    // Side by side (the server answers requests by id): through the mixnet one answer can take tens of
+    // seconds, and one after another the reads took 13 minutes in run 20261221-195149.
+    const done = await Promise.all(
+      plannedCalls(ctx).map(async (p) => {
+        ctx.say(`agent: mcp-reads: ${p.name} (chain ${p.chain})`);
+        return mcpCall(ctx, mcp, p);
+      }),
+    );
+    calls.push(...done);
   } finally {
     mcp.close();
   }

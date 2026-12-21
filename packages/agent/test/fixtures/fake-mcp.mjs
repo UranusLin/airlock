@@ -5,7 +5,8 @@
 // operation: an ordinary (not isError) result whose text is JSON with
 // `"status": "error"`. get_chain_info reports the chain id of the network
 // asked for, and whether the server saw a key; gnfd_get_account_balance
-// reports FAKE_GNFD_BALANCE (default "0").
+// reports FAKE_GNFD_BALANCE (default "0"). FAKE_DELAY_MS delays every tool
+// answer; FAKE_CALLS_FILE gets one line per tool call.
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -22,6 +23,12 @@ createInterface({ input: process.stdin }).on('line', (l) => {
   if (m.method !== 'tools/call') return;
   const { name, arguments: a } = m.params;
   if (calls) appendFileSync(calls, `${name}\n`);
+  const delay = Number(process.env.FAKE_DELAY_MS ?? 0);
+  if (delay > 0) return void setTimeout(() => answer(m, name, a), delay);
+  answer(m, name, a);
+});
+
+function answer(m, name, a) {
   if (name === hang) return;
   if (statusError.has(name))
     return send({
@@ -47,4 +54,4 @@ createInterface({ input: process.stdin }).on('line', (l) => {
         ? JSON.stringify({ denom: 'BNB', amount: process.env.FAKE_GNFD_BALANCE ?? '0' }, null, 2)
         : JSON.stringify({ tool: name, network: a.network ?? null, keySeen: key });
   send({ id: m.id, result: { content: [{ type: 'text', text }] } });
-});
+}
