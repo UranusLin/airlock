@@ -73,6 +73,9 @@ pub struct ExitOptions {
     /// Delays before each rebuild attempt after a failure; the last one
     /// repeats. Empty: no automatic rebuild.
     pub backoff: Vec<Duration>,
+    /// Limit for one automatic rebuild; a build that takes longer is
+    /// abandoned and the next attempt follows the backoff.
+    pub build_timeout: Duration,
 }
 
 impl ExitOptions {
@@ -84,13 +87,15 @@ impl ExitOptions {
             probe_target: SocketAddrV4::new([9, 9, 9, 9].into(), 443),
             probe_failures: 2,
             backoff: Vec::new(),
+            build_timeout: Duration::from_secs(120),
         }
     }
 }
 
 impl Default for ExitOptions {
     /// Probe `9.9.9.9:443` every 30 s with a 10 s limit; two failures fail the
-    /// tunnel; rebuild after 5 s, 15 s, 60 s, then every 60 s.
+    /// tunnel; rebuild after 5 s, 15 s, 60 s, then every 60 s, each rebuild
+    /// limited to 120 s.
     fn default() -> Self {
         ExitOptions {
             probe_interval: Some(Duration::from_secs(30)),
@@ -358,7 +363,15 @@ impl Exit {
                 generation = inner.generation;
             }
             tracing::info!(generation, attempt = attempt + 1, "rebuilding tunnel");
-            let tunnel = match self.factory.build().await {
+            let built = tokio::time::timeout(self.opts.build_timeout, self.factory.build())
+                .await
+                .unwrap_or_else(|_| {
+                    Err(format!(
+                        "build took longer than {} s",
+                        self.opts.build_timeout.as_secs()
+                    ))
+                });
+            let tunnel = match built {
                 Ok(t) => t,
                 Err(e) => {
                     tracing::error!(generation, error = %e, "tunnel rebuild failed");

@@ -138,6 +138,7 @@ async fn hold_open(far: tokio::io::DuplexStream, greeting: Option<&'static [u8]>
 pub struct FakeFactory {
     shared: Arc<Shared>,
     gate: watch::Sender<bool>,
+    attempts: AtomicUsize,
     builds: AtomicUsize,
     current: Mutex<Option<Arc<FakeTunnel>>>,
 }
@@ -147,6 +148,7 @@ impl FakeFactory {
         FakeFactory {
             shared: Arc::default(),
             gate: watch::channel(gate_open).0,
+            attempts: AtomicUsize::new(0),
             builds: AtomicUsize::new(0),
             current: Mutex::new(None),
         }
@@ -154,6 +156,16 @@ impl FakeFactory {
 
     pub fn open_gate(&self) {
         self.gate.send_replace(true);
+    }
+
+    /// Later builds wait (hang) until [`FakeFactory::open_gate`].
+    pub fn close_gate(&self) {
+        self.gate.send_replace(false);
+    }
+
+    /// Builds started, including those still waiting at the gate.
+    pub fn attempts(&self) -> usize {
+        self.attempts.load(Ordering::SeqCst)
     }
 
     pub fn set_behavior(&self, addr: SocketAddrV4, b: Behavior) {
@@ -178,6 +190,7 @@ impl FakeFactory {
 impl TunnelFactory for FakeFactory {
     fn build(&self) -> BoxFuture<'_, Result<Arc<dyn Tunnel>, String>> {
         Box::pin(async move {
+            self.attempts.fetch_add(1, Ordering::SeqCst);
             let mut rx = self.gate.subscribe();
             let _ = rx.wait_for(|open| *open).await;
             self.builds.fetch_add(1, Ordering::SeqCst);

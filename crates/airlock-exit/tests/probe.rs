@@ -25,6 +25,7 @@ fn probing(interval: u64) -> Opts {
             probe_target: PROBE.parse().unwrap(),
             probe_failures: 2,
             backoff: vec![ms(50), ms(100)],
+            build_timeout: ms(200),
         },
         ..Opts::default()
     }
@@ -161,4 +162,27 @@ async fn stop_is_not_followed_by_a_rebuild() {
     let v: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["state"], "failed");
     assert_eq!(v["error"], "stopped");
+}
+
+#[tokio::test]
+async fn a_rebuild_that_hangs_is_abandoned_and_retried() {
+    let st = start(probing(40)).await;
+    st.factory.close_gate();
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    let first = st.factory.attempts();
+    // Each attempt hangs at the gate; the build limit (200 ms) abandons it and
+    // the backoff (100 ms) starts the next one.
+    tokio::time::sleep(ms(1000)).await;
+    assert!(
+        st.factory.attempts() >= first + 2,
+        "hung rebuild never abandoned: {} attempts",
+        st.factory.attempts()
+    );
+    assert_eq!(st.exit.snapshot().state, "failed");
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
 }
