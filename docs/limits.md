@@ -139,18 +139,26 @@ is.
   keeps it off command lines but not out of the container: anyone who can
   run `docker inspect` on the box container, or read the box process
   environment on the host, can read it (`docs/bnb-stack.md`).
-- No key has been supplied yet: the signing steps and the signed-transaction
-  latency flow have only run against local chains, and no transaction hash
-  exists.
+- One keyed run so far, `runs/20261221-191415` (the agent alone, steps
+  `pay` and `evidence`): `pay` deployed `AirlockTestToken` on BSC testnet
+  (97) and sent one transfer, both hashes in its `agent.json` and the
+  README. That run has `agent.json` only, no `flows.jsonl`, so its flow ids
+  cannot be re-checked from committed files. `identity` and `evidence`
+  (`EvidenceAnchor`, the Greenfield upload) have not run with a key; they,
+  and the signed-transaction latency flow, have only run against local
+  chains.
 
 ## What has been verified where
 
-- **Docker Desktop on macOS only, so far.** Every committed run was made on
-  one machine, Docker Desktop on macOS (the containers run in its Linux VM).
-  A Linux host (macvlan on a real kernel, bind-mount ownership, direct use
-  of the control socket) has not been run; `.github/workflows/ci.yml` has a
-  Linux job for the parts that need no mixnet, and it has not run yet either
-  (the repository is not on GitHub).
+- **Docker Desktop on macOS, plus one CI check on Linux.** Every committed
+  run was made on one machine, Docker Desktop on macOS (the containers run
+  in its Linux VM). Linux with Docker Engine is expected to work, but no
+  full run (mixnet, escape suite, agent, report) has been made on a Linux
+  host. What has run on Linux: the CI job in `.github/workflows/ci.yml` that
+  builds both images and runs `scripts/fail-closed-smoke.sh` (macvlan on a
+  real kernel, the box sealed, nothing leaving with the tunnel stopped; no
+  mixnet), on a GitHub Actions Ubuntu 24.04 runner, which passed in run
+  50879429043 (commit `8a37e66`, 2026-12-21).
 - **One machine, one run each.** The figures are from single runs; sample
   sizes are in each file.
 - **MCP hosts** (Claude Code, Cursor): the recipes in `examples/` were

@@ -5,7 +5,8 @@ The agent and any tool it starts (the unmodified BNB Chain MCP server, a child
 `curl`, a Python or Go program that ignores proxy settings) run in a container
 with no route out. The only exit is a second container, `exit`, that carries
 TCP through a Nym mixnet tunnel (a separate one per identity, if asked),
-answers DNS through DNS-over-HTTPS inside the tunnel, and logs every flow.
+answers DNS through DNS-over-HTTPS inside the tunnel, and logs every
+connection it carries or refuses.
 Testnets only.
 
 In the committed run `runs/20261221-151340` (no key, Docker Desktop on
@@ -19,15 +20,19 @@ exit, the box, the `airlock` command, the escape suite (`airlock escape`,
 `docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`), the
 routing report (`airlock report`, `pnpm reproduce`), identities with a tunnel
 each (`airlock run --identity`, measured in `runs/20261221-151340/identities.md`)
-and MCP host recipes (`docs/hosts.md`) work. No testnet key has been supplied
-yet, so the agent's signing steps (identity, pay, evidence) and the
-signed-transaction latency flow have only run against local chains; in the
-committed runs they are `skipped: no key`, and no transaction hash exists
-yet. The web page (`apps/web`, see "Web page" below) is built from
-`runs/latest` and tested; it is not deployed yet. CI
-(`.github/workflows/ci.yml`) is written and its commands were run by hand;
-it has not run on GitHub (the repository is not there yet). What Airlock
-does not hide, and what is not verified: [`docs/limits.md`](docs/limits.md).
+and MCP host recipes (`docs/hosts.md`) work. Of the agent's signing steps,
+only `pay` has run with a testnet key: run `runs/20261221-191415` deployed a
+test token on BSC testnet and sent one transfer through the box (see
+"Transactions and contracts"). `identity` and `evidence` have not run with a
+key yet (only against local chains), and the signed-transaction latency flow
+has not been measured; in the full runs they are `skipped: no key`. The web
+page (`apps/web`, see "Web page" below) is built from `runs/latest` and
+tested; it is not deployed yet. CI (`.github/workflows/ci.yml`) runs on
+GitHub Actions; run
+[50879429043](https://github.com/UranusLin/airlock/actions/runs/50879429043)
+(commit `8a37e66`, 2026-12-21) passed all four jobs, including the
+fail-closed smoke check on an Ubuntu 24.04 runner. What Airlock does not
+hide, and what is not verified: [`docs/limits.md`](docs/limits.md).
 Built with AI coding assistants (see "How AI tools were used").
 
 ## How it fits together
@@ -48,14 +53,22 @@ flowchart LR
 ```
 
 The box has no route of its own: its traffic reaches only `exit`, which
-carries TCP through the tunnel or refuses it, and writes one flow-log line
-for each. Exit's own clearnet traffic is the Nym API, the entry gateway and
-the Nym client's resolver lookups, checked by capture in every run.
+carries TCP through the tunnel or refuses it, and logs every connection and
+every DNS query other than AAAA (repeated refusals are aggregated into
+summary lines; `docs/exit.md`). Exit's own clearnet traffic is the Nym API,
+the entry gateway and the Nym client's resolver lookups, checked by capture
+in every full `pnpm reproduce` run.
 
 ## Prerequisites
 
-- Docker with Compose v2 (Docker Desktop on macOS, or Docker Engine on Linux).
-- Node 22 or later and pnpm, for the `airlock` command.
+Every committed run was made on macOS with Docker Desktop. Linux with Docker
+Engine is expected to work but a full run there has not been made; the CI
+Linux job builds both images and runs `scripts/fail-closed-smoke.sh` (no
+mixnet needed) on an Ubuntu runner, and that passed (`docs/limits.md`). On
+Linux, run that script first.
+
+- Docker with Compose v2 (Docker Desktop on macOS; Docker Engine on Linux, see above).
+- Node 22 or later and pnpm (the version in `package.json` `packageManager`; `corepack enable` provides it), for the `airlock` command.
 - No keys, no funds, no accounts. The Nym mixnet is free to use today.
 - For `pnpm test` only: Foundry's `anvil` and `forge` (the agent's signing paths are tested against local chains; `contracts/` builds with solc 0.8.28).
 
@@ -66,6 +79,13 @@ alias airlock="node $PWD/packages/cli/dist/index.js"   # or: pnpm airlock <comma
 airlock up --build        # first time: builds both images (the Rust build takes several minutes)
 pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see the table below)
 ```
+
+`pnpm reproduce` takes about 32 minutes (32.5 in run `20261221-151340`). It
+writes a new `runs/<id>/` and replaces `runs/latest` (a file holding the id)
+with it, so the committed run is no longer the one `runs/latest` names. Read
+the result in `runs/<id>/routing-report.md` (right after the run:
+`runs/$(cat runs/latest)/routing-report.md`): four `Result: PASS` lines when
+every part passed.
 
 ## Commands
 
@@ -179,8 +199,8 @@ attempted; next section). This section is the earlier escape-only run
 
 `runs/20261221-111958` (`airlock escape`, one run on Docker Desktop, macOS,
 run under rules `task-5-review/2026-12-21` and re-decided from its
-`observations.json` under `task-5b-7-review/2026-12-21` with no verdict
-changed; code and images recorded in each file; `docs/escape.md` explains
+`observations.json` under `task-5b-7-review/2026-12-21` (the rules version
+recorded in each run file) with no verdict changed; code and images recorded in each file; `docs/escape.md` explains
 each attempt and the verdict). Attempts whose
 packets left towards their target outside the mixnet, by packet capture,
 out of the attempts with positive evidence that they were made:
@@ -342,11 +362,28 @@ themselves were not launched. Details: [`docs/hosts.md`](docs/hosts.md).
 
 ## Transactions and contracts
 
-None yet. No testnet key has been supplied, so nothing has been signed or
-deployed on a testnet: no transaction hash and no contract address exist
-for this entry. The two contracts (`EvidenceAnchor`, `AirlockTestToken`)
-are compiled and their artifacts committed (`docs/bnb-stack.md`); the first
-keyed `pnpm reproduce` deploys them and records every hash in `agent.json`.
+One keyed run so far: [`runs/20261221-191415/agent.json`](runs/20261221-191415/agent.json)
+(code `88ffe37`, mode box, result PASS). Its `pay` step, signed in the box
+and sent through the mixnet, on BSC testnet (97):
+
+- deployed `AirlockTestToken` at
+  [`0x06f27dcd5f3d6a17026268569bc89cd94836ff87`](https://testnet.bscscan.com/address/0x06f27dcd5f3d6a17026268569bc89cd94836ff87),
+  tx [`0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4`](https://testnet.bscscan.com/tx/0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4)
+  (block 149822568, status success);
+- transferred 1 ALT to `0x000000000000000000000000000000000000dEaD`,
+  tx [`0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5`](https://testnet.bscscan.com/tx/0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5)
+  (block 149822601, status success).
+
+That run was the agent alone (steps `pay` and `evidence`), not a full
+`pnpm reproduce`: the directory has `agent.json` only, with no
+`flows.jsonl`, so the flow ids it lists (8 flow-log lines, all tunnelled by
+its own record) cannot be re-checked from committed files, and
+`scripts/check-rerender.mjs` skips it. Its `evidence` step was skipped (no
+routing report in that run). `identity` (ERC-8004 registration) and
+`evidence` (`EvidenceAnchor`, the Greenfield upload) have not run with a key
+yet; `EvidenceAnchor` is not deployed. The web page shows `runs/latest`,
+which has no transactions. Both contracts' artifacts are committed
+(`docs/bnb-stack.md`).
 
 ## Web page
 
@@ -396,13 +433,13 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 ## Documentation
 
 - `docs/exit.md`: the exit: listeners, DNS, flow log, control endpoint, configuration.
-- `docs/box-networking.md`: how the box is sealed, with the evidence.
+- `docs/box-networking.md`: how the box is sealed, with the evidence; a dated lab notebook kept as written during the build ("Task N" refers to the plan below).
 - `runs/<id>/routing-report.md`: the routing report; `runs/latest` holds the newest run's id.
 - `docs/bnb-stack.md`: the BNB Chain tools the agent uses, what was checked, what is not confirmed; the two contracts.
 - `docs/escape.md`: the escape suite: each attempt, the four modes, how the verdict is reached, the Nym pages the guards rest on.
 - `docs/hosts.md`: the MCP host recipes and how they were checked.
 - `docs/limits.md`: what the Nym exit, the entry gateway and the RPC provider still see; what is not verified.
-- `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
+- `docs/superpowers/specs/2026-12-21-airlock-design.md` and `docs/superpowers/plans/2026-12-21-airlock.md`: the design and the build plan, as history (this README and the runs are authoritative).
 
 ## How AI tools were used
 
