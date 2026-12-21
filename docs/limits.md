@@ -155,10 +155,13 @@ is.
   in its Linux VM). Linux with Docker Engine is expected to work, but no
   full run (mixnet, escape suite, agent, report) has been made on a Linux
   host. What has run on Linux: the CI job in `.github/workflows/ci.yml` that
-  builds both images and runs `scripts/fail-closed-smoke.sh` (macvlan on a
-  real kernel, the box sealed, nothing leaving with the tunnel stopped; no
+  builds both images and runs `scripts/fail-closed-smoke.sh` (the compose
+  file's `macvlan` inner network on a real kernel, the bind mounts with the
+  runner's uid, and nothing leaving for the box with the tunnel stopped; no
   mixnet), on a GitHub Actions Ubuntu 24.04 runner, which passed in run
-  50879429043 (commit `8a37e66`, 2026-12-21).
+  50879429043 (commit `8a37e66`, 2026-12-21). The script reaches the control
+  socket through the helper container, so direct use of the socket from a
+  Linux host has not been run.
 - **One machine, one run each.** The figures are from single runs; sample
   sizes are in each file.
 - **MCP hosts** (Claude Code, Cursor): the recipes in `examples/` were

@@ -64,11 +64,14 @@ in every full `pnpm reproduce` run.
 Every committed run was made on macOS with Docker Desktop. Linux with Docker
 Engine is expected to work but a full run there has not been made; the CI
 Linux job builds both images and runs `scripts/fail-closed-smoke.sh` (no
-mixnet needed) on an Ubuntu runner, and that passed (`docs/limits.md`). On
-Linux, run that script first.
+mixnet needed) on an Ubuntu runner, and that passed (`docs/limits.md`). To
+run the same check on your Linux host before anything else, with no Airlock
+stack running: `docker compose -f box/compose.yaml build exit box`, then
+`docker compose -f box/compose.yaml -f box/compose.debug.yaml build capture`,
+then `sh scripts/fail-closed-smoke.sh`.
 
 - Docker with Compose v2 (Docker Desktop on macOS; Docker Engine on Linux, see above).
-- Node 22 or later and pnpm (the version in `package.json` `packageManager`; `corepack enable` provides it), for the `airlock` command.
+- Node 22 or later and pnpm 12.21 (per `packageManager` in `package.json`), for the `airlock` command.
 - No keys, no funds, no accounts. The Nym mixnet is free to use today.
 - For `pnpm test` only: Foundry's `anvil` and `forge` (the agent's signing paths are tested against local chains; `contracts/` builds with solc 0.8.28).
 
