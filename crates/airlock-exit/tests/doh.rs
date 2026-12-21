@@ -172,3 +172,46 @@ async fn an_http_error_status_counts_as_a_failed_attempt() {
     let a = ask(&c, "a.test").await.unwrap();
     assert_eq!(a.rcode, 0);
 }
+
+#[tokio::test]
+async fn a_refused_or_servfail_answer_moves_on_to_the_next_upstream() {
+    fn refused(query: &[u8]) -> Vec<u8> {
+        let q = dnsmsg::parse_query(query).unwrap();
+        dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_REFUSED, &[], 0)
+    }
+    fn servfail(query: &[u8]) -> Vec<u8> {
+        let q = dnsmsg::parse_query(query).unwrap();
+        dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_SERVFAIL, &[], 0)
+    }
+    for bad in [refused as fn(&[u8]) -> Vec<u8>, servfail] {
+        let st = start(Opts::default()).await;
+        st.factory
+            .set_behavior(A.parse().unwrap(), Behavior::DohH2(bad));
+        st.factory
+            .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+        let c = client(&st, &[A, B], quick());
+        let a = ask(&c, "a.test").await.unwrap();
+        assert_eq!(a.rcode, 0);
+        assert_eq!(a.addrs.len(), 1);
+        // The upstream that answered properly is preferred afterwards.
+        ask(&c, "b.test").await.unwrap();
+        assert_eq!(st.factory.doh_requests(), 3, "A once, then B twice");
+    }
+}
+
+#[tokio::test]
+async fn nxdomain_is_an_answer_not_a_failure() {
+    fn nx(query: &[u8]) -> Vec<u8> {
+        let q = dnsmsg::parse_query(query).unwrap();
+        dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_NXDOMAIN, &[], 0)
+    }
+    let st = start(Opts::default()).await;
+    st.factory
+        .set_behavior(A.parse().unwrap(), Behavior::DohH2(nx));
+    st.factory
+        .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+    let c = client(&st, &[A, B], quick());
+    let a = ask(&c, "a.test").await.unwrap();
+    assert_eq!(a.rcode, dnsmsg::RCODE_NXDOMAIN);
+    assert_eq!(st.factory.doh_requests(), 1);
+}

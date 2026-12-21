@@ -8,6 +8,10 @@
 //! `505 HTTP Version Not Supported` (checked 2026-12-21); both default
 //! upstreams speak HTTP/2, and one connection carries concurrent queries.
 //!
+//! An upstream that answers REFUSED or SERVFAIL counts as a failed attempt
+//! (one upstream refused queries arriving from one Nym exit in a live run);
+//! NXDOMAIN is an answer.
+//!
 //! The mixnet drops connections, so a query is tried on the upstream that
 //! last answered, then the others, round-robin, each attempt limited to
 //! [`DohOptions::attempt_timeout`] and all of them to [`DohOptions::budget`].
@@ -30,8 +34,11 @@ use crate::dns::Upstream;
 use crate::state::{Exit, Lease, Phase};
 use crate::tunnel::{BoxFuture, BoxStream, DialError};
 
-/// Quad9, then Cloudflare: two independent providers, by IP literal.
-pub const DEFAULT_SERVERS: &str = "9.9.9.9:443=dns.quad9.net,1.1.1.1:443=cloudflare-dns.com";
+/// Quad9, then Cloudflare: two independent providers, by IP literal. Quad9's
+/// unfiltered service (`9.9.9.10`, `dns10.quad9.net`): its filtered one
+/// (`9.9.9.9`) answered NXDOMAIN for `bsc-testnet-rpc.publicnode.com` on
+/// 2026-12-21 while the unfiltered one and Cloudflare resolved it.
+pub const DEFAULT_SERVERS: &str = "9.9.9.10:443=dns10.quad9.net,1.1.1.1:443=cloudflare-dns.com";
 
 /// One DoH upstream: where to connect (through the tunnel), the TLS server
 /// name and HTTP authority, and the path.
@@ -346,6 +353,18 @@ impl Upstream for DohClient {
                     _ = lease.cut.cancelled() => return Err(lease.cut.reason().to_string()),
                 };
                 match result {
+                    // An upstream that refuses this exit's address (seen
+                    // live: REFUSED from one upstream through one Nym exit)
+                    // or fails the query: try the next one, keep the
+                    // connection.
+                    Ok(Ok(resp)) if matches!(resp.get(3).map(|b| b & 0x0f), Some(2 | 5)) => {
+                        let rcode = resp[3] & 0x0f;
+                        last = if rcode == 5 {
+                            "answered REFUSED".into()
+                        } else {
+                            "answered SERVFAIL".into()
+                        };
+                    }
                     Ok(Ok(resp)) => {
                         self.preferred.store(i, Ordering::Relaxed);
                         return Ok(resp);
@@ -372,8 +391,8 @@ mod tests {
     fn parses_upstreams() {
         let s = parse_servers(DEFAULT_SERVERS).unwrap();
         assert_eq!(s.len(), 2);
-        assert_eq!(s[0].addr, "9.9.9.9:443".parse().unwrap());
-        assert_eq!(s[0].name, "dns.quad9.net");
+        assert_eq!(s[0].addr, "9.9.9.10:443".parse().unwrap());
+        assert_eq!(s[0].name, "dns10.quad9.net");
         assert_eq!(s[0].path, "/dns-query");
         assert_eq!(s[1].name, "cloudflare-dns.com");
         let s: DohServer = "149.112.112.112=dns.quad9.net/q".parse().unwrap();

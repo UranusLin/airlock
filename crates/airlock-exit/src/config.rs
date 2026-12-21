@@ -18,7 +18,7 @@
 //! | `AIRLOCK_IDLE_TIMEOUT_MS` (no bytes either way) | `300000` |
 //! | `AIRLOCK_DNS_PORT` (DNS listener, UDP and TCP; the firewall redirects box port 53 here) | `15053` |
 //! | `AIRLOCK_UDP_SINK_PORT` (other box UDP is redirected here, refused and logged) | `15054` |
-//! | `AIRLOCK_DOH_UPSTREAMS` (`ip[:port]=tls-name[/path]`, comma-separated, public IPv4 literals) | `9.9.9.9:443=dns.quad9.net,1.1.1.1:443=cloudflare-dns.com` |
+//! | `AIRLOCK_DOH_UPSTREAMS` (`ip[:port]=tls-name[/path]`, comma-separated, public IPv4 literals) | `9.9.9.10:443=dns10.quad9.net,1.1.1.1:443=cloudflare-dns.com` |
 //! | `AIRLOCK_DOH_TIMEOUT_MS` (one attempt on one upstream) | `5000` |
 //! | `AIRLOCK_DNS_CACHE` (names cached) | `4096` |
 
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(c.dns_listen, "10.77.0.2:15053".parse().unwrap());
         assert_eq!(c.udp_sink_listen, "10.77.0.2:15054".parse().unwrap());
         assert_eq!(c.doh_servers.len(), 2);
-        assert_eq!(c.doh_servers[0].name, "dns.quad9.net");
+        assert_eq!(c.doh_servers[0].name, "dns10.quad9.net");
         assert_eq!(c.doh_servers[1].addr, "1.1.1.1:443".parse().unwrap());
         assert_eq!(c.doh_timeout, Duration::from_secs(5));
         assert_eq!(c.dns_cache, 4096);

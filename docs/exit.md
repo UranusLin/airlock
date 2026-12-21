@@ -3,23 +3,107 @@
 `airlock-exit` runs in the `exit` container. It is the only process with a real
 network connection, and box traffic leaves only through its Nym mixnet tunnel
 (`nym-smolmix`). It never dials or resolves a name on the host for the box;
-`tests/no_direct_dial.rs` enforces this.
+`tests/no_direct_dial.rs` enforces this. The box's names are answered by the
+exit itself, through DNS over HTTPS inside the tunnel.
 
 ## Listeners (inner address `10.77.0.2` only)
 
 | port | what | reaches it |
 | --- | --- | --- |
 | 15001 | transparent: the firewall redirects the box's TCP here; the original destination comes from `SO_ORIGINAL_DST` | any TCP from the box not addressed to exit itself |
-| 15002 | HTTP CONNECT (IPv4 literal or name; names need the resolver, Task 3) | `10.77.0.2:15002` |
+| 15002 | HTTP CONNECT (IPv4 literal or name; names go to the resolver below) | `10.77.0.2:15002` |
 | 15003 | SOCKS5, no auth, CONNECT only, ATYP 1 and 3 | `10.77.0.2:15003` |
-| 15053 | DNS (Task 3; until then nothing listens, so queries are refused) | UDP/TCP port 53 from the box, to any address (the firewall redirects it) |
+| 15053 | DNS, UDP and TCP (below) | UDP/TCP port 53 from the box, to any address (the firewall redirects it) |
+| 15054 | UDP sink: refused and logged, never answered | every other UDP datagram from the box, to any address (redirected) |
 
 All three TCP listeners end in the same path: refuse non-public destinations
 (`destination_not_public`), take a lease on the ready tunnel (otherwise
 `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`), `tcp_connect` through
 the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay, write one flow-log line.
 
-### Limits on box connections
+## Names (DNS)
+
+The firewall redirects every port-53 packet from the box, UDP and TCP, to any
+address (`dig @9.9.9.9`, `dig +tcp @8.8.8.8`, the resolver in
+`/etc/resolv.conf`), to `AIRLOCK_DNS_PORT` (15053) on the inner address. The
+listener runs as the unprivileged user and answers every query itself. It
+never forwards a query to its original destination, and it never asks the
+exit container's resolver (`/etc/resolv.conf` in exit is unused) or the host.
+
+- **A queries** are resolved by DNS over HTTPS (RFC 8484, POST
+  `application/dns-message`) sent inside the tunnel: `Tunnel::tcp_connect` to
+  the upstream's IP literal, TLS with the upstream's real server name (rustls,
+  aws-lc-rs provider, post-quantum hybrid key exchange preferred, Mozilla's
+  root certificates compiled in), HTTP/2. Defaults: `9.9.9.10:443`
+  (`dns10.quad9.net`, Quad9 without its blocklist: the filtered `9.9.9.9`
+  answered NXDOMAIN for `bsc-testnet-rpc.publicnode.com`), then `1.1.1.1:443`
+  (`cloudflare-dns.com`);
+  `AIRLOCK_DOH_UPSTREAMS` changes them (public IPv4 literals only). HTTP/2
+  because Quad9 refuses DoH over HTTP/1.1 (`505`). The exit builds its own
+  query (ID 0, the name, type A, no EDNS options): nothing from the box's
+  packet except the name goes upstream.
+- **Other types** (AAAA, HTTPS/SVCB, MX, TXT, …) get an empty NOERROR answer
+  at once, without crossing the mixnet, logged `refused` /
+  `type_not_carried`. A name with only IPv6 addresses therefore gets an empty
+  answer to both A and AAAA: a clean "no address" for the program.
+- **Not ready:** while the tunnel is not `ready`, every A query is answered
+  SERVFAIL at once (no wait, even for a cached name) and logged `refused` with
+  `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`.
+- **Lossy mixnet:** an attempt is limited to `AIRLOCK_DOH_TIMEOUT_MS` (5 s)
+  and a query to 12 s. It starts with the upstream that last answered and goes
+  round the list twice. One warm HTTP/2 connection per upstream is reused for
+  every query; it is opened as soon as the tunnel becomes ready (first build,
+  start, rebuild), belongs to that tunnel, and is cut with the tunnel's relays,
+  after which the next query reconnects through the new tunnel.
+- **Cache:** by name, TTL clamped to 5..300 s; NXDOMAIN and empty answers
+  too (SOA-derived TTL, else 5 s). Failures are not cached. At most
+  `AIRLOCK_DNS_CACHE` (4096) names. Identical queries in flight share one
+  upstream query.
+- **Answers to the box:** the box's ID and question, A records under the
+  queried name (CNAME chains flattened), at most 12, TTL = what is left in the
+  cache. Upstream SERVFAIL or failure → SERVFAIL; NXDOMAIN → NXDOMAIN.
+- **Limits:** 256 UDP queries in progress (beyond: SERVFAIL, `too_many_queries`),
+  64 DNS-over-TCP connections, 10 s idle per TCP connection.
+- **The same resolver serves CONNECT and SOCKS5 names.** The address it
+  returns is policy-checked like any other, so a public name that resolves to
+  a private, loopback or inner address is refused (`destination_not_public`).
+  Those lookups write no DNS line of their own; the connection's line has the
+  `host`.
+- **Transparent `host`:** the transparent listener logs the name that most
+  recently resolved to the destination address (4096 addresses remembered).
+
+### DNS flow-log lines
+
+Every query from the box writes one line: `proto:"dns"`, `via:"dns"`, `host` =
+the queried name, `ip` = the first address answered (or null), `port` 53,
+`bytes_up`/`bytes_down` = query and answer sizes, `ms_connect` = time to
+answer, and:
+
+| verdict | reason | when |
+| --- | --- | --- |
+| `tunnelled` | null | answered from the upstream |
+| `tunnelled` | `cache` | answered from the cache (it crossed the mixnet earlier) |
+| `tunnelled` | `nxdomain` / `no_a_record` | the upstream said no such name / no A record |
+| `refused` | `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped` | SERVFAIL, tunnel not ready |
+| `refused` | `upstream_failed` | SERVFAIL, every DoH attempt failed |
+| `refused` | `type_not_carried` | empty NOERROR for a non-A query |
+| `refused` | `bad_query` / `class_not_carried` / `opcode_not_supported` / `too_many_queries` | FORMERR / REFUSED / NOTIMP / SERVFAIL |
+
+## Other UDP
+
+Every other UDP datagram from the box (QUIC, NTP, a datagram to `8.8.4.4:443`)
+is redirected to `AIRLOCK_UDP_SINK_PORT` (15054), dropped and logged
+`proto:"udp"`, `via:"transparent"`, `refused`, `udp_not_carried`, with
+`bytes_up` = its size. Nothing is answered and nothing is sent on.
+
+The line has `ip: null` and `port: 0`: after a REDIRECT, the original
+destination of a UDP datagram cannot be read by an unprivileged process
+(`SO_ORIGINAL_DST` works for TCP only; TPROXY and NFLOG need capabilities that
+`airlock-exit` does not have). The inner-interface capture shows the
+destination. At most 20 such lines are written per second; the rest are
+counted in the exit's own log.
+
+## Limits on box connections
 
 - **Cap.** At most `AIRLOCK_MAX_CONNS` (256) connections are open across the
   three TCP listeners. Beyond it a listener accepts and closes at once and logs
@@ -36,7 +120,7 @@ the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay, write one flow-log line.
   socket for the relay; a client that half-closes before the dial completes
   counts as gone.
 
-### Destination policy
+## Destination policy
 
 Never carried: the inner subnet, `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`,
 `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`,
@@ -193,13 +277,19 @@ plus `seq`:
 | `AIRLOCK_PROBE_INTERVAL_MS` | `30000` |
 | `AIRLOCK_LINGER_MS` | `10000` |
 | `AIRLOCK_IDLE_TIMEOUT_MS` | `300000` |
+| `AIRLOCK_DNS_PORT` (DNS listener, UDP and TCP) | `15053` |
+| `AIRLOCK_UDP_SINK_PORT` | `15054` |
+| `AIRLOCK_DOH_UPSTREAMS` (`ip[:port]=tls-name[/path]`, comma-separated) | `9.9.9.10:443=dns10.quad9.net,1.1.1.1:443=cloudflare-dns.com` |
+| `AIRLOCK_DOH_TIMEOUT_MS` (one attempt) | `5000` |
+| `AIRLOCK_DNS_CACHE` (names) | `4096` |
 
 These are read by `box/exit-entry.sh`, not by the binary:
 
 | variable | default |
 | --- | --- |
 | `AIRLOCK_UID` / `AIRLOCK_GID` (who airlock-exit runs as) | `10001` |
-| `AIRLOCK_DNS_PORT` (where box DNS is redirected) | `15053` |
+| `AIRLOCK_DNS_PORT` (where box DNS is redirected; also read by the binary) | `15053` |
+| `AIRLOCK_UDP_SINK_PORT` (where other box UDP is redirected; also read by the binary) | `15054` |
 
 ## Privileges
 
@@ -209,5 +299,6 @@ writable. Then it `exec`s `airlock-exit` through `setpriv` as `AIRLOCK_UID`, wit
 no capabilities in any set and `no_new_privs`. The container also runs with
 `no-new-privileges`, a read-only root filesystem and a pids limit.
 
-The DNS port is `15053`, above 1024: the firewall redirects the box's port-53
-traffic there, so `airlock-exit` binds it with no capability.
+The DNS port is `15053` and the UDP sink `15054`, both above 1024: the
+firewall redirects the box's traffic there, so `airlock-exit` binds them with
+no capability.

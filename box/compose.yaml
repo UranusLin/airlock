@@ -40,7 +40,7 @@ services:
       AIRLOCK_SOCKS_PORT: "15003"
       AIRLOCK_DNS_PORT: "15053"
       AIRLOCK_UDP_SINK_PORT: "15054"
-      # DNS over HTTPS through the tunnel; empty: Quad9 then Cloudflare.
+      # DNS over HTTPS through the tunnel; empty: Quad9 (unfiltered) then Cloudflare.
       AIRLOCK_DOH_UPSTREAMS: ${AIRLOCK_DOH_UPSTREAMS:-}
       AIRLOCK_INNER_SUBNET: 10.77.0.0/24
       AIRLOCK_CONTROL: unix:/run/airlock/control.sock
@@ -60,9 +60,11 @@ services:
       test:
         - CMD-SHELL
         - setpriv --reuid="$${AIRLOCK_UID:-10001}" --regid="$${AIRLOCK_UID:-10001}" --clear-groups airlock-exit health
-      interval: 10s
-      timeout: 6s
-      retries: 3
+      # One failed check marks it unhealthy, so the status follows a stop or
+      # a watchdog failure within about one interval.
+      interval: 5s
+      timeout: 4s
+      retries: 1
       start_period: 300s
       start_interval: 2s
     networks:
