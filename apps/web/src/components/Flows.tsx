@@ -3,9 +3,10 @@ import { n, shortCommit, utc } from '../format.ts';
 import { Ip, Missing, Text } from './Text.tsx';
 import { StepMark } from './StatusMark.tsx';
 
+/** Block explorers of the two testnets; links are plain navigation (the page's CSP governs fetches, not links). */
 const EXPLORER: Record<number, string> = {
-  97: 'https://testnet.bscscan.com/tx/',
-  5611: 'https://testnet.opbnbscan.com/tx/',
+  97: 'https://testnet.bscscan.com',
+  5611: 'https://testnet.opbnbscan.com',
 };
 
 export function Flows({ flows, known }: { flows: FlowsView | null; known: ReadonlySet<string> }) {
@@ -114,6 +115,11 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
   if (!agent) return <Missing file="agent.json" />;
   return (
     <div className="agent" data-testid="agent">
+      <p className="result-line" data-testid="agent-result">
+        <span className="result-key">Routing {agent.result ?? 'not recorded'}:</span> where the agent's traffic went (through the mixnet, or refused by exit;
+        and each step that ran has its flow-log lines). It does not say whether the steps succeeded: {n(agent.summary['ok'] ?? null)} ok,{' '}
+        {n(agent.summary['failed'] ?? null)} failed, {n(agent.summary['skipped'] ?? null)} skipped.
+      </p>
       <p>
         {agent.key === false ? 'This run had no testnet key, so the steps that sign were skipped and say so. ' : ''}
         {agent.flowsTotal !== null
@@ -127,7 +133,7 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
             <thead>
               <tr>
                 <th scope="col">Decision</th>
-                <th scope="col">Result</th>
+                <th scope="col">Routing result</th>
                 <th scope="col">When, code</th>
               </tr>
             </thead>
@@ -186,20 +192,30 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
                 {n(s.ms !== null ? s.ms / 1000 : null, ' s')}; {s.flowLines} flow-log lines through the mixnet{s.refused ? `, ${s.refused} refused` : ''}
               </p>
             ) : null}
-            {s.txs.length ? (
+            {s.parts.length ? (
+              <ul className="step-parts">
+                {s.parts.map((p) => (
+                  <li key={p.id} data-testid={`extra-${p.id}`} className={p.done ? 'part-done' : 'part-not-done'}>
+                    <span className="part-label">{p.label}:</span> <Text text={p.text} known={known} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {s.refs.length ? (
               <ul className="txs">
-                {s.txs.map((t) => {
-                  const base = t.chain !== null ? EXPLORER[t.chain] : undefined;
+                {s.refs.map((r) => {
+                  const base = r.chain !== null ? EXPLORER[r.chain] : undefined;
                   return (
-                    <li key={t.hash}>
+                    <li key={`${r.kind}:${r.value}`}>
+                      <span className="dim">{r.label}</span>{' '}
                       {base ? (
-                        <a href={`${base}${t.hash}`} rel="noreferrer">
-                          <code>{t.hash}</code>
+                        <a href={`${base}/${r.kind}/${r.value}`} rel="noreferrer">
+                          <code>{r.value}</code>
                         </a>
                       ) : (
-                        <code>{t.hash}</code>
+                        <code>{r.value}</code>
                       )}{' '}
-                      {t.chain !== null ? <span className="dim">chain {t.chain}</span> : null}
+                      {r.chain !== null ? <span className="dim">chain {r.chain}</span> : null}
                     </li>
                   );
                 })}
@@ -253,7 +269,7 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
           </li>
         ))}
       </ol>
-      <p className="fine">No explorer links appear for steps without a transaction hash.</p>
+      <p className="fine">Explorer links (BSC testnet, opBNB testnet) appear only for transaction hashes and contract addresses recorded in agent.json.</p>
     </div>
   );
 }

@@ -11,6 +11,8 @@ import {
   type AgentCall,
   type AgentStep,
   type AgentView,
+  type ChainRef,
+  type StepPart,
   type AttemptRow,
   type Cell,
   type ClearnetRow,
@@ -551,18 +553,89 @@ function buildLatency(lat: J | null, known: Set<string>): LatencyView | null {
 }
 
 const TX = /^0x[0-9a-fA-F]{64}$/;
+const ADDR = /^0x[0-9a-fA-F]{40}$/;
 
-function txsOf(v: unknown, chain: number | null): { hash: string; chain: number | null }[] {
-  if (typeof v === 'string') return TX.test(v) ? [{ hash: v, chain }] : [];
-  if (Array.isArray(v)) return v.flatMap((x) => txsOf(x, chain));
-  const o = obj(v);
-  if (o) {
-    const h = str(o.hash) ?? str(o.tx);
-    const c = num(o.chain) ?? chain;
-    if (h && TX.test(h)) return [{ hash: h, chain: c }];
-    return Object.values(o).flatMap((x) => txsOf(x, chain));
+/** Transactions and addresses of one step: its calls, its detail (anchors, registry, token, recorded registration) and its own tx, each once. */
+function refsOf(s: J, chain: number | null): ChainRef[] {
+  const out: ChainRef[] = [];
+  const seen = new Set<string>();
+  const add = (kind: ChainRef['kind'], value: unknown, c: number | null, label: string) => {
+    if (typeof value !== 'string' || !(kind === 'tx' ? TX : ADDR).test(value)) return;
+    const k = `${kind}:${value.toLowerCase()}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ kind, value, chain: c, label });
+  };
+  for (const cv of arr(s.calls)) {
+    const c = obj(cv);
+    if (c) add('tx', c.tx, num(c.chain) ?? chain, str(c.name) ?? 'transaction');
   }
-  return [];
+  const d = obj(s.detail) ?? {};
+  for (const [id, av] of Object.entries(obj(d.anchors) ?? {})) {
+    const a = obj(av);
+    if (!a) continue;
+    add('tx', a.deploy_tx, Number(id), `EvidenceAnchor deployment on ${id}`);
+    add('tx', a.tx, Number(id), `anchor on ${id}`);
+    add('address', a.contract, Number(id), `EvidenceAnchor on ${id}`);
+  }
+  add('tx', d.registered_tx, 97, 'registration (recorded)');
+  add('address', d.registry, 97, 'ERC-8004 Identity Registry');
+  add('address', d.token, chain, 'AirlockTestToken');
+  add('tx', s.tx, chain, 'transaction');
+  return out;
+}
+
+/** A tool answer that is itself an error: an "Error …" text, or JSON whose status is "error" or "failed". */
+function errorAnswer(result: unknown): string | null {
+  if (typeof result === 'string') return /^\s*(error|failed)\b/i.test(result) ? result : null;
+  const o = obj(result);
+  const st = str(o?.status);
+  return st && /^(error|failed|failure)$/i.test(st) ? (str(o?.message) ?? st) : null;
+}
+
+const firstLine = (e: string | null | undefined): string => (e ?? '').split('\n')[0]!.slice(0, 200);
+
+/**
+ * The evidence step's parts: the anchor on 97 (required), the anchor on 5611
+ * and the Greenfield upload (extras). Judged from the calls as well as the
+ * detail: an upload counts as done only if gnfd_create_file answered without
+ * an error (run 20261221-195149 recorded `uploaded: true` for an error answer).
+ */
+function partsOf(s: J, known: Set<string>): StepPart[] {
+  if (str(s.step) !== 'evidence' || str(s.status) === 'skipped') return [];
+  const d = obj(s.detail) ?? {};
+  const calls = arr(s.calls)
+    .map(obj)
+    .filter((c): c is J => !!c);
+  const out: StepPart[] = [];
+  for (const [id, av] of Object.entries(obj(d.anchors) ?? {})) {
+    const a = obj(av) ?? {};
+    const done = typeof a.done === 'boolean' ? a.done : TX.test(str(a.tx) ?? '');
+    const label = id === '97' ? 'Anchor on BSC testnet (97), required' : id === '5611' ? 'Anchor on opBNB testnet (5611), extra' : `Anchor on ${id}`;
+    let why = str(a.reason);
+    if (!done && !why) {
+      const bad = [...calls].reverse().find((c) => String(c.chain) === id && c.ok === false);
+      const err = bad ? firstLine(str(obj(arr(bad.attempts).at(-1))?.error)) : '';
+      why = bad ? `${str(bad.name)} failed${err ? `: ${err}` : ''}` : 'not recorded why';
+    }
+    out.push({ id: `anchor-${id}`, label, done, text: done ? 'done' : `not done: ${redact(why ?? '', known)}` });
+  }
+  const g = obj(d.greenfield);
+  if (g) {
+    const file = calls.find((c) => str(c.name) === 'gnfd_create_file');
+    const answerErr = file ? errorAnswer(file.result) : null;
+    const done = !!file && file.ok === true && answerErr === null;
+    let text: string;
+    if (done) text = `done (bucket ${str(g.bucket) ?? '?'}, object ${str(g.object) ?? '?'})`;
+    else {
+      const fileErr = file ? (answerErr ?? firstLine(str(obj(arr(file.attempts).at(-1))?.error))) : null;
+      const why = str(g.reason) ?? (fileErr ? `gnfd_create_file answered an error: ${fileErr}` : 'not attempted');
+      text = `not done: ${redact(why, known)}`;
+      if (g.uploaded === true) text += ". agent.json says uploaded: true; that is wrong: the tool's answer was an error (the run's CORRECTIONS.md)";
+    }
+    out.push({ id: 'greenfield', label: 'Greenfield upload, extra', done, text });
+  }
+  return out;
 }
 
 function buildAgent(ag: J | null, known: Set<string>, limits: string[]): AgentView | null {
@@ -594,13 +667,17 @@ function buildAgent(ag: J | null, known: Set<string>, limits: string[]): AgentVi
       });
     const detail: Record<string, string> = {};
     for (const [k, v] of Object.entries(obj(s.detail) ?? {})) {
-      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') detail[k] = redact(String(v), known);
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        const t = redact(String(v), known);
+        detail[k] = t.length > 160 ? `${t.slice(0, 160)}… (${t.length} characters in agent.json)` : t;
+      }
     }
     steps.push({
       step,
       status: st === 'ok' || st === 'skipped' || st === 'failed' ? st : 'unknown',
       reason: str(s.reason) ?? str(s.skipped),
-      txs: txsOf(s.tx, chain),
+      refs: refsOf(s, chain),
+      parts: partsOf(s, known),
       chain,
       ms: num(s.ms),
       attempts: num(s.attempts),

@@ -175,6 +175,10 @@ export function App({ data }: { data: RunData }) {
         <Section id="latency" n="4" title="What the mixnet costs in time">
           <Latency latency={data.latency} />
           <PartResult data={data} n={4} known={known} />
+          <p className="fine" data-testid="latency-covers">
+            Part 4 measures time only: a flow passes with its successful samples on both paths. The signed-transaction flow times a broadcast and does not wait
+            for it to be mined; it is not the agent's own transactions, which are in section 5 and are not judged by any Part.
+          </p>
         </Section>
 
         <Section id="agent" n="5" title="The agent on BNB testnets">
@@ -204,30 +208,35 @@ export function App({ data }: { data: RunData }) {
             <code>{REPRODUCE}</code>
           </pre>
           {data.reproduce ? (
-            <table className="stack-table stages">
-              <caption>
-                How this run was made: {utc(data.reproduce.started, true)} to {utc(data.reproduce.finished)}
-                {minutes(data.reproduce.started, data.reproduce.finished)}, {data.reproduce.key ? 'with a key' : 'no key'}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Stage</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.reproduce.stages.map((st) => (
-                  <tr key={st.name}>
-                    <th scope="row" data-label="Stage">
-                      <code>{st.name}</code>
-                    </th>
-                    <td data-label="State">{st.status}</td>
-                    <td data-label="Note">{st.note ? <Text text={st.note} known={known} /> : ''}</td>
+            <>
+              <table className="stack-table stages">
+                <caption>
+                  How this run was made: {utc(data.reproduce.started, true)} to {utc(data.reproduce.finished)}
+                  {minutes(data.reproduce.started, data.reproduce.finished)}, {data.reproduce.key ? 'with a key' : 'no key'}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Stage</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Note</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.reproduce.stages.map((st) => (
+                    <tr key={st.name}>
+                      <th scope="row" data-label="Stage">
+                        <code>{st.name}</code>
+                      </th>
+                      <td data-label="State">{st.status}</td>
+                      <td data-label="Note">{st.note ? <Text text={st.note} known={known} /> : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="fine" data-testid="stages-note">
+                The agent stage's PASS or FAIL is its routing verdict (where its traffic went), not whether its steps succeeded: those are in section 5.
+              </p>
+            </>
           ) : (
             <Missing file="reproduce.json" />
           )}

@@ -1206,6 +1206,33 @@ td {
   font-family: var(--mono);
   font-size: 12.5px;
   padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.step-parts {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 8px;
+  font-size: 14px;
+  max-width: var(--measure);
+}
+
+.step-parts li {
+  padding-left: 12px;
+  border-left: 3px solid var(--hair);
+  margin-bottom: 4px;
+}
+
+.step-parts .part-done {
+  border-left-color: var(--held);
+}
+
+.step-parts .part-not-done {
+  border-left-color: var(--alarm);
+}
+
+.part-label {
+  font-weight: 600;
 }
 
 /* ---------- live check ---------- */

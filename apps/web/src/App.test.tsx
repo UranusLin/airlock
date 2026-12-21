@@ -95,7 +95,8 @@ describe('replay', () => {
 
 describe('round 2: re-decided run', () => {
   it('calls a cut relay an open connection cut and shows its byte counts and flow id', () => {
-    const data = loadLatest(RUNS);
+    // A run with a relay cut by the watchdog (runs/latest may have none).
+    const data = loadRunDir('20261221-123738', join(RUNS, '20261221-123738'));
     render(<App data={data} />);
     const t = screen.getByTestId('timeline');
     const sample = data.timeline!.samples.find((s) => s.relays.length > 0);
@@ -217,6 +218,67 @@ describe('evidence', () => {
   });
 });
 
+/** Removes every transaction hash from an agent.json (steps, calls, details). */
+function noTx(j: any): void {
+  const walk = (v: any): void => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object')
+      for (const k of Object.keys(v)) {
+        if (['tx', 'deploy_tx', 'registered_tx'].includes(k)) v[k] = null;
+        else walk(v[k]);
+      }
+  };
+  walk(j.steps);
+}
+
+const KEYED = '20261221-195149';
+const keyed = () => loadRunDir(KEYED, join(RUNS, KEYED));
+
+describe('agent, keyed run', () => {
+  it("says the agent's PASS is a routing verdict, with the step counts beside it", () => {
+    const data = keyed();
+    render(<App data={data} />);
+    const el = screen.getByTestId('agent-result');
+    expect(el.textContent).toContain('Routing PASS');
+    expect(el.textContent).toContain('does not say whether the steps succeeded');
+    expect(el.textContent).toContain('0 ok, 5 failed, 0 skipped');
+    expect(screen.getByTestId('stages-note').textContent).toMatch(/routing verdict/);
+  });
+
+  it('links every transaction and contract address of the run to the BSC testnet explorer', () => {
+    render(<App data={keyed()} />);
+    const ev = screen.getByTestId('agent-evidence');
+    const hrefs = [...ev.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('https://testnet.bscscan.com/tx/0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e');
+    expect(hrefs).toContain('https://testnet.bscscan.com/tx/0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df');
+    expect(hrefs).toContain('https://testnet.bscscan.com/address/0xfcf1aa287b0e1b964f4c292554feda435d50c073');
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    const id = screen.getByTestId('agent-identity');
+    expect([...id.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain(
+      'https://testnet.bscscan.com/address/0x8004A818BFB912233c491871b3d84c89A494BD9e',
+    );
+    for (const a of document.querySelectorAll('a[href^="https://testnet."]')) expect(a.getAttribute('rel')).toContain('noreferrer');
+  });
+
+  it('shows the evidence extras as not done, in plain words, and never takes uploaded: true for an upload', () => {
+    render(<App data={keyed()} />);
+    const ev = screen.getByTestId('agent-evidence');
+    const gf = within(ev).getByTestId('extra-greenfield');
+    expect(gf.textContent).toMatch(/Greenfield upload.*not done/);
+    expect(gf.textContent).toContain('Cannot find module');
+    expect(gf.textContent).toMatch(/uploaded: true.*wrong/);
+    const op = within(ev).getByTestId('extra-anchor-5611');
+    expect(op.textContent).toMatch(/opBNB.*not done/);
+    expect(within(ev).getByTestId('extra-anchor-97').textContent).toMatch(/BSC testnet \(97\), required: done/);
+    expect(ev.textContent).not.toMatch(/uploaded\s*true/);
+  });
+
+  it('Part 4 is said to be time only', () => {
+    render(<App data={keyed()} />);
+    expect(screen.getByTestId('latency-covers').textContent).toMatch(/time only.*not the agent's own transactions/);
+  });
+});
+
 describe('agent', () => {
   it('renders skipped steps as skipped with the reason', () => {
     // forced in a fixture, so the test holds for a run made with a key too
@@ -245,7 +307,7 @@ describe('agent', () => {
     const hash = '0x' + 'ab'.repeat(32);
     const dir = fixture((d) =>
       editJson(d, 'agent.json', (j) => {
-        for (const s of j.steps) s.tx = null;
+        noTx(j);
         j.steps.push({ step: 'pay-fixture', status: 'ok', reason: null, tx: hash, chain: 97, ms: 10, flow_ids: [] });
       }),
     );
@@ -258,11 +320,7 @@ describe('agent', () => {
       rmSync(dir, { recursive: true, force: true });
     }
     cleanup();
-    const empty = fixture((d) =>
-      editJson(d, 'agent.json', (j) => {
-        for (const s of j.steps) s.tx = null;
-      }),
-    );
+    const empty = fixture((d) => editJson(d, 'agent.json', noTx));
     try {
       render(<App data={loadRunDir('fixture', empty)} />);
       expect(screen.getByTestId('agent')).toBeTruthy();

@@ -207,11 +207,29 @@ export interface AgentCall {
   errors: string[];
 }
 
+/** A transaction or an address on chain, with what it is. */
+export interface ChainRef {
+  kind: 'tx' | 'address';
+  value: string;
+  chain: number | null;
+  label: string;
+}
+
+/** One part of a step's outcome that the step records separately (evidence: the required anchor and the extras). */
+export interface StepPart {
+  id: string;
+  label: string;
+  done: boolean;
+  text: string;
+}
+
 export interface AgentStep {
   step: string;
   status: 'ok' | 'skipped' | 'failed' | 'unknown';
   reason: string | null;
-  txs: { hash: string; chain: number | null }[];
+  /** Transactions and addresses from the step, its calls and its detail, each once. */
+  refs: ChainRef[];
+  parts: StepPart[];
   chain: number | null;
   ms: number | null;
   attempts: number | null;
