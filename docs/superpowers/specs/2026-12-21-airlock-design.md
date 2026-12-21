@@ -1,18 +1,21 @@
 # Airlock: design
 
-Working name. Entry for the Nym track of the BNB Privacy Hackathon (HackQuest).
+> Design history, written on 2026-12-21 before the build. Where it differs
+> from what shipped, the README, `docs/limits.md` and the committed runs
+> under `runs/` are authoritative.
+
+Entry for the Nym track of the BNB Privacy Hackathon (HackQuest).
 Deadline to plan against: 2027-01-16 06:59 Taipei (2027-01-15 22:59 UTC).
-Status: approved by the owner on 2026-12-21 (approach A, depth over breadth, one staged demonstration).
+Status: design approved on 2026-12-21 (approach A, depth over breadth, one staged demonstration).
 
 ## The problem, in one picture
 
 An agent on BNB Chain talks to an RPC provider all day. The provider sees the
 agent's IP address next to every wallet it watches and every transaction it
-sends. Every Nym entry so far fixes this the same way: it swaps `fetch` inside
-its own program for a mixnet version. That protects the code the author wrote.
-It does not protect a child process, a dependency that opens its own socket, a
-DNS lookup, or any tool the author did not write. The entries say so in their
-own limits sections.
+sends. A common fix is to swap `fetch` inside one's own program for a mixnet
+version. That protects the code the author wrote. It does not protect a child
+process, a dependency that opens its own socket, a DNS lookup, or any tool the
+author did not write.
 
 Airlock takes the other route. The agent runs in a box that has no network. The
 only way out of the box is one process that sends everything through the Nym
@@ -43,8 +46,7 @@ the runtime it lives in. README, page and submission text lead with the agent.
   on-chain address privacy as out of scope.
 - MEV-sensitive swaps, grid trading, bulk uploads, B402 merchant-to-facilitator
   traffic. The track lists these as out of scope.
-- Mainnet. The owner does not buy mainnet tokens. All transactions are on BSC
-  testnet (97) and opBNB testnet (5611).
+- Mainnet. All transactions are on BSC testnet (97) and opBNB testnet (5611).
 
 ## Anti-goals
 
@@ -66,11 +68,6 @@ the runtime it lives in. README, page and submission text lead with the agent.
   the mixnet. First call 3.8 s, later calls about 0.9 to 1.0 s. That spike
   resolved names locally, which is a leak; the real build resolves through the
   tunnel.
-- Ten competing repositories were read by sub-agents (not re-verified by the
-  author). All use in-process `fetch` replacement. Nobody enforces at the
-  operating-system level, nobody runs the official BNB MCP server or Agent SDK
-  through Nym, nobody uses Greenfield, and the one paymaster attempt has no
-  transaction.
 
 ## Approaches considered
 
@@ -78,10 +75,9 @@ the runtime it lives in. README, page and submission text lead with the agent.
 |---|---|---|---|
 | Enforcement | Network layer; nothing inside can opt out | Leak guard + CSP | Wrapped modules + socket monitor |
 | Unmodified third-party tools | Yes | No | No |
-| Already done well by | nobody | nymlane | Ripyu, veilverify |
-| Main risk | Rust proxy and container networking | Little left to add | Little left to add |
+| Main risk | Rust proxy and container networking | Covers only the browser | Covers only code that goes through the wrapped modules |
 
-The owner picked A on 2026-12-21.
+A was chosen on 2026-12-21.
 
 ## Parts
 
@@ -94,8 +90,9 @@ One binary, the only process with a real network connection.
 - Accepts connections from the box three ways:
   - transparent: TCP redirected by the box's firewall rules, original
     destination read from the socket (covers programs that ignore proxies);
-  - HTTP CONNECT and SOCKS5 with remote name resolution (for use outside a
-    container);
+  - HTTP CONNECT and SOCKS5 with remote name resolution (as designed, also for
+    use outside a container; as shipped they listen only on the box's inner
+    network and serve `airlock run --identity`);
   - DNS on port 53 (UDP and TCP) inside the box, answered by DNS-over-HTTPS sent
     through the tunnel. No name is resolved on the host.
 - Refuses everything until the tunnel is ready. If the tunnel fails, open
@@ -105,7 +102,7 @@ One binary, the only process with a real network connection.
   verdict (tunnelled, refused). The routing report is built from this log.
 - UDP other than DNS is refused and logged (QUIC falls back to TCP).
 - IPv6 inside the box is off.
-- Watchdog (added 2026-12-21, owner asked for it to be a shown feature). The
+- Watchdog (added 2026-12-21, to be a shown feature). The
   Nym client gives no health signal, so a tunnel can die without the exit
   noticing. The exit probes through the tunnel every 30 s; two failures in a
   row mark the tunnel failed, drop every open relay, refuse new connections and
@@ -123,9 +120,8 @@ One binary, the only process with a real network connection.
   `airlock run -- npx @bnb-chain/mcp`.
 - A prebuilt image carries Node and the BNB tools, because installing packages
   through a 100 KB/s mixnet link at run time is too slow.
-- Without Docker (plain macOS), `airlock run --proxy-env` sets proxy variables
-  for the child. This mode is labelled "cooperative": it does not stop a program
-  that ignores the variables, and the report says which mode produced it.
+- A cooperative `airlock run --proxy-env` mode (proxy variables for a program
+  on the host) was planned here and dropped before release; see the README.
 
 ### 3. The agent (what runs inside)
 
@@ -167,7 +163,7 @@ A `Limits:` line states what is not covered.
 
 Programs that try to get out, run three ways: in an ordinary container (the
 control), in an ordinary container protected by the in-process guard that Nym's
-documentation describes (what the other entries do), and in the box. A packet
+documentation describes, and in the box. A packet
 capture decides whether an attempt left outside the mixnet. Expected: all leave
 in the control, none in the box, and some get past the in-process guard. Those
 are the point of the entry.
@@ -219,7 +215,7 @@ into evidence, not decoration.
 
 ## Extensions
 
-Decided with the owner on 2026-12-21: depth over breadth. Two extensions, both
+Decided on 2026-12-21: depth over breadth. Two extensions, both
 of which add to scored items, built only after parts 1 to 6 work end to end.
 
 1. Circuit isolation (flow coverage): a separate tunnel to a separate exit per
@@ -232,17 +228,9 @@ of which add to scored items, built only after parts 1 to 6 work end to end.
    Chain MCP server under Airlock from Claude Code, Cursor and similar hosts.
 
 Kept as optional, off by default: the agent's LLM planning step through the box,
-with a committed recording. Dropped: the cross-provider response check (a
-competitor has it and the rubric does not score it) and Greenfield storage for
-every run (the first run's upload is enough).
-
-## What the owner must do
-
-- Register on HackQuest (the form asks for first and last name).
-- Start Docker Desktop when the box is tested locally.
-- Approve the X post and the video before they go out. ElevenLabs narration was
-  approved on 2026-12-21 for this video.
-- Decide later whether to supply an LLM API key for the optional LLM step.
+with a committed recording. Dropped: the cross-provider response check (the
+rubric does not score it) and Greenfield storage for every run (the first
+run's upload is enough).
 
 ## Risks
 
@@ -254,7 +242,7 @@ every run (the first run's upload is enough).
 | The BNB MCP server or SDK needs a host that the exit policy blocks | Listed in the report as refused; pick another endpoint. |
 | Mixnet free use ends ("currently" in Nym's docs) | Out of our control; noted in limits. |
 | Testnet faucet limits (0.3 tBNB per day) | Start collecting on day 1. |
-| Judges without Docker | Committed run files and the web page show the same evidence; `--proxy-env` mode runs anywhere. |
+| Judges without Docker | Committed run files and the web page show the same evidence. (A `--proxy-env` mode was planned for this and dropped.) |
 
 ## Left to the builder
 
