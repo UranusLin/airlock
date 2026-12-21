@@ -508,6 +508,25 @@ describe('relays, attribution, identification and disclosure (review of Tasks 5b
     );
   });
 
+  it('a re-run that started after the report stage (evidence, which anchors this report) changes nothing in it: neither its tries nor a re-runs clause', () => {
+    const at = iso(T0 + 600);
+    const m: Manifest = { ...manifest, stages: { ...manifest.stages, report: { status: 'done', started: at } } };
+    const call = (ok: boolean) => ({ name: 'x', chain: 97, ok, attempts: [{ n: 1, t: T0, done: T0 + 1, ok, timeout: false, error: ok ? null : 'e' }] });
+    const main = { step: 'mcp-reads', status: 'ok', calls: [call(true), call(false)] };
+    const ev = { step: 'evidence', status: 'failed', calls: [call(false), call(false), call(false)] };
+    const before = { ...agent(), summary: { ok: 1, skipped: 1, failed: 0, attempts: 2, failures: 1, timeouts: 0 }, steps: [main] } as unknown as AgentFile;
+    const after = {
+      ...before,
+      summary: { ok: 1, skipped: 0, failed: 1, attempts: 5, failures: 4, timeouts: 0 },
+      steps: [main, ev],
+      reruns: [{ steps: ['evidence'], started: iso(T0 + 601), finished: iso(T0 + 700), result: 'PASS', reasons: [] }],
+    } as unknown as AgentFile;
+    const a = markdown(build(inputs({ manifest: m, agent: before })));
+    const b = markdown(build(inputs({ manifest: m, agent: after })));
+    expect(b).toBe(a);
+    expect(a).toContain("1 of the agent's 2 tries failed");
+  });
+
   it('a resumed run says which tunnel the setup time belongs to', () => {
     const m: Manifest = { ...manifest, resumes: [{ from: 'agent', at: iso(T0 + 100), previous_tunnel_setup: { ...manifest.tunnel_setup!, total_ms: 20000 } }] };
     const md = markdown(build(inputs({ manifest: m })));

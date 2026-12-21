@@ -195,7 +195,38 @@ function sharedNotes(sources: OuterSource[]): SharedNote[] {
 
 const MODE_ORDER = ['box', 'guard-strict', 'guard-doc', 'control'] as const;
 
-export function build(i: Inputs): ReportJson {
+/**
+ * agent.json as it stood when this report was made. A re-run that started
+ * after the report stage began (`reproduce.json`; the evidence step runs
+ * after the report and anchors its SHA-256) is dropped, with the steps it
+ * wrote and their tries: the report must come out the same from the files
+ * after that re-run as before it.
+ */
+export function agentAtReport(a: AgentFile | null, m: Manifest | null): AgentFile | null {
+  const at = m?.stages.report?.started;
+  if (!a || !at || !a.reruns?.length) return a;
+  const late = a.reruns.filter((r) => Date.parse(r.started) >= Date.parse(at));
+  if (!late.length) return a;
+  const dropped = new Set(late.flatMap((r) => r.steps));
+  const steps = (a.steps ?? []).filter((s) => !dropped.has(s.step));
+  const all = steps.flatMap((s) => (s.calls ?? []).flatMap((c) => c.attempts));
+  return {
+    ...a,
+    steps,
+    reruns: a.reruns.filter((r) => !late.includes(r)),
+    summary: {
+      ok: steps.filter((s) => s.status === 'ok').length,
+      skipped: steps.filter((s) => s.status === 'skipped').length,
+      failed: steps.filter((s) => s.status === 'failed').length,
+      attempts: all.length,
+      failures: all.filter((x) => !x.ok && !x.pending).length,
+      timeouts: all.filter((x) => x.timeout).length,
+    },
+  };
+}
+
+export function build(input: Inputs): ReportJson {
+  const i: Inputs = { ...input, agent: agentAtReport(input.agent, input.manifest) };
   const st = ranges(i.manifest);
   const { sources, unmeasured, captures } = outerSources(i);
   const clear = clearRows(sources);
