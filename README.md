@@ -369,6 +369,11 @@ pnpm --filter @airlock/web test:e2e   # Chromium, against the build; LIVE=1 adds
 `VITE_LIVE_CHECK=off` at build time replaces the live check with a note that
 it is unavailable.
 
+`vercel.json` lets a Vercel project rooted at this repository build the page
+(`pnpm --filter @airlock/web build`, output `apps/web/dist`) and serve the
+same headers as `_headers`; a unit test (`apps/web/src/vercel.test.ts`) keeps
+the two identical. The page has not been deployed from it yet.
+
 ## Patched Nym SDK
 
 Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we
