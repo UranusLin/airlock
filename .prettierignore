@@ -1,0 +1,35 @@
+# Prettier also skips what .gitignore lists (node_modules, dist, target, .env*,
+# .superpowers, .airlock, .vercel); the build outputs are repeated here so the
+# list stands on its own.
+node_modules
+dist
+target
+apps/web/test-results
+pnpm-lock.yaml
+box/tools/package-lock.json
+
+# Rust, formatted by cargo fmt; the vendored Nym SDK is not ours to format.
+vendor/
+crates/
+
+# Foundry output and the exported artifacts (written by export-artifacts.mjs).
+contracts/out
+contracts/cache
+contracts/artifacts
+
+# Committed run evidence: must stay byte-identical.
+runs/
+
+.superpowers
+.airlock
+.vercel
+
+# Design records.
+docs/superpowers
+
+# README.md and docs/*.md hold figures and tables checked by hand.
+*.md
+
+# Its header values must stay byte-identical to apps/web/src/csp.ts
+# (apps/web/src/vercel.test.ts compares them).
+vercel.json

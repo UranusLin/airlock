@@ -74,6 +74,7 @@ then `sh scripts/fail-closed-smoke.sh`.
 - Node 22 or later and pnpm 12.21 (per `packageManager` in `package.json`), for the `airlock` command.
 - No keys, no funds, no accounts. The Nym mixnet is free to use today.
 - For `pnpm test` only: Foundry's `anvil` and `forge` (the agent's signing paths are tested against local chains; `contracts/` builds with solc 0.8.28).
+- Before a commit: `pnpm lint` (ESLint) and `pnpm format:check` (Prettier; `pnpm format` rewrites); CI runs both.
 
 ```sh
 pnpm install

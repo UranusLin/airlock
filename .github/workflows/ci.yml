@@ -65,6 +65,10 @@ jobs:
         with:
           version: v1.10.0
       - run: pnpm install --frozen-lockfile
+      # ESLint and Prettier at the workspace root (eslint.config.js,
+      # .prettierrc.json); neither needs a build.
+      - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm -r run build
       - run: pnpm -r run typecheck
       - run: pnpm -r run test
