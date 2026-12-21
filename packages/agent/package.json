@@ -1,0 +1,34 @@
+{
+  "name": "@airlock/agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The payout agent on BNB testnets. box/ runs inside the Airlock box (the unmodified BNB Chain MCP server over stdio, viem, the BNB Agent SDK); src/ runs it from the host, captures exit's outer interface, matches flow-log lines and writes runs/<id>/agent.json.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.box.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@airlock/escape": "workspace:*"
+  },
+  "devDependencies": {
+    "@bnbagent/sdk": "0.6.2",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "viem": "2.58.14",
+    "vitest": "5.1.2"
+  }
+}

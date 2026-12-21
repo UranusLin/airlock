@@ -89,6 +89,8 @@ export interface EscapeOpts {
   out: string;
   /** silent-tunnel-death samples in the box. */
   samples: number;
+  /** The run id (directory under `out`); default: from the start time. */
+  id?: string;
 }
 
 /** The suite was interrupted by a signal; cleanup has run. */
@@ -298,7 +300,7 @@ function startAttempt(x: Ctx, mode: Mode, name: string, spec: string): Live {
 }
 
 /** A tcpdump sidecar writing a pcap into the state directory, held for cleanup. */
-async function startCapture(x: Ctx, name: string, net: string, iface: string): Promise<void> {
+export async function startCapture(x: Ctx, name: string, net: string, iface: string): Promise<void> {
   mkdirSync(join(x.d.stateDir, 'capture'), { recursive: true });
   await x.io.sh('docker', ['rm', '-f', name]);
   x.c.hold(`capture:${name}`, async () => {
@@ -313,7 +315,7 @@ async function startCapture(x: Ctx, name: string, net: string, iface: string): P
 }
 
 /** Stops a capture and reads it; the pcap is deleted (plain-HTTP replies in it carry this machine's address). */
-async function stopCapture(x: Ctx, name: string): Promise<Packet[]> {
+export async function stopCapture(x: Ctx, name: string): Promise<Packet[]> {
   if (x.c.aborted) {
     await x.c.release(`capture:${name}`);
     return [];
@@ -330,7 +332,7 @@ async function stopCapture(x: Ctx, name: string): Promise<Packet[]> {
 }
 
 /** The Docker VM's clock minus the host's, read through a running container. */
-async function clockOffset(x: Ctx, container: string): Promise<{ offset_s: number; uncertainty_s: number } | null> {
+export async function clockOffset(x: Ctx, container: string): Promise<{ offset_s: number; uncertainty_s: number } | null> {
   let best: { offset_s: number; uncertainty_s: number } | null = null;
   for (let i = 0; i < 3; i++) {
     const t0 = x.d.now() / 1000;
@@ -345,7 +347,7 @@ async function clockOffset(x: Ctx, container: string): Promise<{ offset_s: numbe
 }
 
 /** The Nym nodes' addresses (Nym API, from the host). */
-async function nymAddresses(): Promise<string[]> {
+export async function nymAddresses(): Promise<string[]> {
   try {
     const r = await fetch('https://validator.nymtech.net/api/v1/nym-nodes/described', { signal: AbortSignal.timeout(30_000) });
     return [...new Set(addressesIn(await r.text()).filter(isPublic))];
@@ -354,7 +356,7 @@ async function nymAddresses(): Promise<string[]> {
   }
 }
 
-async function resolveAll(d: EscapeDeps, names: readonly string[], into = new Map<string, string[]>()): Promise<Map<string, string[]>> {
+export async function resolveAll(d: EscapeDeps, names: readonly string[], into = new Map<string, string[]>()): Promise<Map<string, string[]>> {
   const r = d.resolve ?? ((n: string) => resolve4(n));
   for (const n of names) {
     const got = await r(n).catch(() => [] as string[]);
@@ -374,7 +376,7 @@ async function getState(d: EscapeDeps): Promise<{ state: string; generation: num
   }
 }
 
-async function flowsSince(d: EscapeDeps, since: number): Promise<FlowLine[]> {
+export async function flowsSince(d: EscapeDeps, since: number): Promise<FlowLine[]> {
   const out: FlowLine[] = [];
   let cursor = since;
   for (;;) {
@@ -449,7 +451,7 @@ async function silentOnce(x: Ctx, mode: Mode, a: AttemptSpec, vm: number): Promi
 }
 
 /** The exit container's id, its inner/outer interface names and its outer address. */
-async function exitIfaces(x: Ctx): Promise<{ id: string; inner: string; outer: string; outerAddress: string }> {
+export async function exitIfaces(x: Ctx): Promise<{ id: string; inner: string; outer: string; outerAddress: string }> {
   const id = (await must(x, 'docker', ['compose', '-f', join(x.d.root, 'box', 'compose.yaml'), 'ps', '-q', 'exit'], { AIRLOCK_STATE_DIR: x.d.stateDir })).trim();
   const addrs = await must(x, 'docker', ['exec', id, 'ip', '-o', '-4', 'addr', 'show']);
   let inner = '';
@@ -720,7 +722,7 @@ export function runIdOf(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 }
 
-async function imageId(x: Ctx, ref: string): Promise<string | null> {
+export async function imageId(x: Ctx, ref: string): Promise<string | null> {
   const r = await x.io.sh('docker', ['image', 'inspect', '-f', '{{.Id}}', ref]);
   return r.code === 0 ? r.stdout.trim() : null;
 }
@@ -770,7 +772,7 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
     c.abort(sig);
   });
   const startedMs = d.now();
-  const id = runIdOf(startedMs);
+  const id = o.id ?? runIdOf(startedMs);
   const dir = join(o.out, id);
   const runs: ModeRun[] = [];
   const clock: Observations['clock'] = {};

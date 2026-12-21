@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { EscapeInterrupted, runEscape, runRedecide } from '@airlock/escape';
+import { runAgent } from '@airlock/agent';
+import { EscapeInterrupted, runEscape, runIdOf, runRedecide } from '@airlock/escape';
 
 import { dispatch, exitCodeFor, Interrupted, isExitRunning, up, waitReady } from './commands.js';
 import type { Deps } from './commands.js';
@@ -24,6 +25,23 @@ export function findRoot(env: NodeJS.ProcessEnv = process.env): string {
     dir = dirname(dir);
   }
   return process.cwd();
+}
+
+/** What the agent and measurement stages need from the CLI. */
+function stageDeps(deps: Deps) {
+  return {
+    root: deps.root,
+    stateDir: deps.stateDir,
+    control: deps.control,
+    ensureReady: async (ms: number) => {
+      if (!(await isExitRunning(deps))) await up(deps, { build: false }, deps.err);
+      else await waitReady(deps, ms);
+    },
+    err: deps.err,
+    now: deps.now,
+    sleep: deps.sleep,
+    onInterrupt: deps.onInterrupt,
+  };
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -97,6 +115,13 @@ async function main(argv: string[]): Promise<number> {
     for (const r of decided.escape.reasons) deps.err(`escape: FAIL: ${r}`);
     deps.out(join(dir, 'escape.json'));
     return decided.escape.result === 'PASS' ? 0 : 1;
+  }
+  if (cmd.kind === 'agent') {
+    const { file, agent } = await runAgent(stageDeps(deps), { out: resolve(root, cmd.out), id: cmd.id ?? runIdOf(deps.now()), ...(cmd.steps ? { steps: cmd.steps } : {}) });
+    deps.err(`agent: ${agent.result}; steps ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}; ${agent.summary.attempts} attempts (${agent.summary.failures} failed, ${agent.summary.timeouts} timed out)`);
+    for (const r of agent.reasons) deps.err(`agent: FAIL: ${r}`);
+    deps.out(file);
+    return agent.result === 'PASS' ? 0 : 1;
   }
   if (cmd.kind === 'survey') {
     const out = resolve(root, cmd.out);

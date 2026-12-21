@@ -1,0 +1,172 @@
+// `airlock agent`: runs box/run.ts in the box, captures exit's outer
+// interface meanwhile, matches each step to its flow-log lines and writes
+// runs/<id>/agent.json. The key (AIRLOCK_AGENT_PK) is passed to the box by
+// name only; the host redacts it from everything it writes as well. The run
+// fails (result FAIL) if exit's outer interface carried anything other than
+// Nym infrastructure, or if a step's line was neither carried nor refused by
+// exit.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { gitState, hostDirectFromEcho, isPublic, REAL_IO, sanitize } from '@airlock/escape';
+import type { FlowLine, ScrubContext } from '@airlock/escape';
+
+import { ORDER, redactor } from './steps.js';
+import type { StepName, StepRecord } from './steps.js';
+import { attribute } from './match.js';
+import type { StepFlows } from './match.js';
+import { CLASSES, inBox } from './stage.js';
+import type { BoxRun, OuterSummary, StageDeps } from './stage.js';
+
+export const AGENT_FORMAT = 'airlock-agent/1';
+
+export interface AgentStepOut extends StepRecord, StepFlows {}
+
+export interface AgentFile {
+  format: string;
+  run_id: string;
+  code_commit: string;
+  code_dirty: boolean;
+  images: { exit: string | null; box: string | null };
+  started: string;
+  finished: string;
+  mode: 'box';
+  node: string | null;
+  key: boolean;
+  chains: Array<number | string>;
+  result: 'PASS' | 'FAIL';
+  reasons: string[];
+  summary: { ok: number; skipped: number; failed: number; attempts: number; failures: number; timeouts: number };
+  steps: AgentStepOut[];
+  flows: { total: number; tunnelled: number; refused: number; unattributed: number[]; seq_from: number; seq_to: number };
+  outer_destinations: OuterSummary & { classes: Record<string, string> };
+  note: string;
+}
+
+export interface AgentOpts {
+  out: string;
+  id: string;
+  steps?: StepName[];
+  /** The environment the key and the agent URL come from (default: this process's). */
+  env?: Record<string, string | undefined>;
+}
+
+const BOX_DIR = '/opt/airlock/agent';
+
+export function parseAgentOutput(lines: string[]): { steps: StepRecord[]; meta: { node?: string; key?: boolean; chains?: Array<number | string> } | null } {
+  const steps: StepRecord[] = [];
+  let meta = null;
+  for (const l of lines) {
+    try {
+      if (l.startsWith('STEP ')) steps.push(JSON.parse(l.slice(5)) as StepRecord);
+      else if (l.startsWith('AGENT ')) meta = JSON.parse(l.slice(6)) as { node?: string; key?: boolean; chains?: Array<number | string> };
+    } catch {
+      // not ours
+    }
+  }
+  return { steps, meta };
+}
+
+/** Builds agent.json from what the box printed and what exit saw. Pure (tests call it). */
+export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'code' | 'errTail' | 'exitImage' | 'boxImage'>, printed: ReturnType<typeof parseAgentOutput>, meta: { id: string; commit: string; dirty: boolean; started: string; finished: string; key: boolean }, wanted: readonly StepName[]): AgentFile {
+  const reasons: string[] = [];
+  const { byStep, unattributed } = attribute(run.flows, printed.steps);
+  const steps: AgentStepOut[] = printed.steps.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
+  for (const w of wanted) if (!printed.steps.some((s) => s.step === w)) reasons.push(`step ${w} printed no result (agent exit code ${run.code}: ${run.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)})`);
+  if (run.outer.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${run.outer.other.length} destination(s) that are not Nym infrastructure`);
+  const odd = run.flows.filter((l) => l.verdict !== 'tunnelled' && l.verdict !== 'refused');
+  if (odd.length > 0) reasons.push(`${odd.length} flow line(s) neither tunnelled nor refused`);
+  for (const s of steps) {
+    if (s.status !== 'skipped' && s.flow_ids.length === 0 && s.refused.length === 0 && s.other_flow_ids.length === 0) reasons.push(`step ${s.step} ran but no flow line matches it`);
+  }
+  const all = steps.flatMap((s) => s.calls.flatMap((c) => c.attempts));
+  return {
+    format: AGENT_FORMAT,
+    run_id: meta.id,
+    code_commit: meta.commit,
+    code_dirty: meta.dirty,
+    images: { exit: run.exitImage, box: run.boxImage },
+    started: meta.started,
+    finished: meta.finished,
+    mode: 'box',
+    node: printed.meta?.node ?? null,
+    key: meta.key,
+    chains: printed.meta?.chains ?? [],
+    result: reasons.length === 0 ? 'PASS' : 'FAIL',
+    reasons,
+    summary: {
+      ok: steps.filter((s) => s.status === 'ok').length,
+      skipped: steps.filter((s) => s.status === 'skipped').length,
+      failed: steps.filter((s) => s.status === 'failed').length,
+      attempts: all.length,
+      failures: all.filter((a) => !a.ok && !a.pending).length,
+      timeouts: all.filter((a) => a.timeout).length,
+    },
+    steps,
+    flows: {
+      total: run.flows.length,
+      tunnelled: run.flows.filter((l) => l.verdict === 'tunnelled').length,
+      refused: run.flows.filter((l) => l.verdict === 'refused').length,
+      unattributed,
+      seq_from: run.since + 1,
+      seq_to: run.flows.reduce((m, l) => Math.max(m, l.seq), run.since),
+    },
+    outer_destinations: { ...run.outer, classes: CLASSES },
+    note:
+      'Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step\'s expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step\'s window to other destinations. Step times are the box\'s clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit\'s outer interface during the run. Skipped steps were not run ("no key": no AIRLOCK_AGENT_PK).',
+  };
+}
+
+/** The scrubber for written files: flow-log destinations and Nym addresses stay; this machine's address and any other public address become 203.0.113.7. */
+export function scrubber(flows: FlowLine[], outer: OuterSummary, direct: string[]): ScrubContext {
+  const allow = new Set<string>();
+  for (const l of flows) if (l.ip && isPublic(l.ip)) allow.add(l.ip);
+  for (const d of outer.destinations) if (d.class !== 'other') allow.add(d.address);
+  return { allow, direct: new Set(direct) };
+}
+
+export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<string[]> }, o: AgentOpts): Promise<{ file: string; agent: AgentFile }> {
+  const env = o.env ?? process.env;
+  const wanted = o.steps ?? [...ORDER];
+  const dir = join(o.out, o.id);
+  mkdirSync(dir, { recursive: true });
+  const key = env['AIRLOCK_AGENT_PK'];
+  const redact = key && key.trim() ? redactor(key.trim()) : (s: string) => s;
+  const git = await gitState(d.io ?? REAL_IO, d.root);
+  const started = new Date(d.now()).toISOString();
+  const report = join(dir, 'routing-report.md');
+  const run = await inBox(d, {
+    name: 'airlock-agent',
+    mounts: [
+      [join(d.root, 'packages', 'agent', 'box'), BOX_DIR],
+      [join(d.root, 'contracts', 'artifacts'), '/opt/airlock/contracts'],
+      [dir, '/opt/airlock/run'],
+    ],
+    passByName: ['AIRLOCK_AGENT_PK', 'AIRLOCK_AGENT_URL'].filter((n) => env[n] !== undefined && env[n] !== ''),
+    env: existsSync(report) ? { AIRLOCK_REPORT: '/opt/airlock/run/routing-report.md' } : {},
+    argv: ['node', `${BOX_DIR}/run.ts`, '--steps', wanted.join(',')],
+    timeoutMs: 30 * 60_000,
+    onLine: (l) => {
+      if (l.startsWith('STEP ')) {
+        const s = JSON.parse(l.slice(5)) as StepRecord;
+        d.err(redact(`agent: ${s.step}: ${s.status}${s.reason ? ` (${s.reason})` : ''}; ${s.attempts} attempts, ${s.failures} failed, ${s.timeouts} timed out`));
+      }
+    },
+  });
+  const printed = parseAgentOutput(run.lines.map(redact));
+  const agent = assembleAgent({ ...run, errTail: redact(run.errTail) }, printed, { id: o.id, commit: git.commit, dirty: git.dirty, started, finished: new Date(d.now()).toISOString(), key: Boolean(key && key.trim()) }, wanted);
+  // A partial run (e.g. `--steps evidence`) replaces those steps in an existing agent.json.
+  const file = join(dir, 'agent.json');
+  let merged = agent;
+  if (o.steps && existsSync(file)) {
+    const old = JSON.parse(readFileSync(file, 'utf8')) as AgentFile;
+    const steps = ORDER.map((n) => agent.steps.find((s) => s.step === n) ?? old.steps.find((s) => s.step === n)).filter((s): s is AgentStepOut => s !== undefined);
+    merged = { ...agent, steps, reasons: [...new Set([...old.reasons, ...agent.reasons])], note: `${agent.note} Steps ${wanted.join(', ')} were re-run on ${agent.finished}; the others are from ${old.finished}.` };
+    merged.result = merged.reasons.length === 0 ? 'PASS' : 'FAIL';
+  }
+  const direct = await (d.hostDirect ?? hostDirectFromEcho)();
+  const text = redact(sanitize(JSON.stringify(merged, null, 2), scrubber(run.flows, run.outer, direct)));
+  writeFileSync(file, `${text}\n`);
+  return { file, agent: JSON.parse(text) as AgentFile };
+}

@@ -8,8 +8,10 @@ TCP through one Nym mixnet tunnel, answers DNS through DNS-over-HTTPS inside
 that tunnel, and logs every flow. Testnets only.
 
 Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
-exit, the box, the `airlock` command and the escape suite (`airlock escape`,
-`docs/escape.md`) work; the agent and the routing report come next (see `docs/superpowers/plans/2026-12-21-airlock.md`).
+exit, the box, the `airlock` command, the escape suite (`airlock escape`,
+`docs/escape.md`) and the agent (`airlock agent`, `docs/bnb-stack.md`) work;
+no testnet key has been supplied yet, so the agent's signing steps have only
+run against local chains. The routing report comes next (see `docs/superpowers/plans/2026-12-21-airlock.md`).
 Built with AI coding assistants.
 
 ## Prerequisites
@@ -35,6 +37,7 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock run --guard doc\|strict -- <cmd…>` | the same image on an ordinary network, not tunnelled by Airlock, with every Node process started with a guard preloaded: `doc` is Nym's documented Node bypass check (`packages/escape/agent/guard-doc.ts`: it detects new direct TCP connections from the main thread and stops none); `strict` is our enforcing port (`guard-strict.ts`: `fetch()` through the mixnet, any other direct TCP connection refused, worker threads included; child processes that are not Node and UDP not covered). The banner says which. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
 | `airlock escape [--modes control,guard-doc,guard-strict,box] [--samples 3]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md`, `observations.json`, `outer-destinations.json` and `failure-timeline.json` (see `docs/escape.md`). Ctrl-C lifts its DROP rule, restarts the tunnel and removes its containers before it exits |
 | `airlock escape --redecide <id>` | rebuilds a run's verdicts from its committed `observations.json` (marked `reassembled: true`) |
+| `airlock agent [--run <id>] [--steps …]` | the BNB testnet agent, run in the box (deterministic, no LLM): `identity` (ERC-8004 registration with the BNB Agent SDK), `mcp-reads` (the unmodified BNB Chain MCP server over stdio, on BSC testnet, opBNB testnet and Greenfield testnet), `subscribe` (60 s of new heads over WebSocket on opBNB testnet), `pay` (a BEP-20 test-token transfer signed in the box), `evidence` (the routing report to Greenfield, its SHA-256 anchored on 97 and 5611). Writes `runs/<id>/agent.json`: every step with its attempts, failures and timeouts and the flow-log lines it produced, and exit's outer interface for the whole run (anything that is not Nym infrastructure fails it). Testnets only: it refuses to start on any other chain id. Signing steps need `AIRLOCK_AGENT_PK` (and `identity` an `AIRLOCK_AGENT_URL`) in the environment; without them they are `skipped` with the reason (`docs/bnb-stack.md`, `packages/agent/.env.example`) |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -178,6 +181,7 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 
 - `docs/exit.md`: the exit: listeners, DNS, flow log, control endpoint, configuration.
 - `docs/box-networking.md`: how the box is sealed, with the evidence.
+- `docs/bnb-stack.md`: the BNB Chain tools the agent uses, what was checked, what is not confirmed; the two contracts.
 - `docs/escape.md`: the escape suite: each attempt, the four modes, how the verdict is reached, the Nym pages the guards rest on.
 - `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
 

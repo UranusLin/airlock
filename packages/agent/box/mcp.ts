@@ -1,0 +1,96 @@
+// A minimal MCP client over stdio (newline-delimited JSON-RPC 2.0), enough
+// to drive the unmodified BNB Chain MCP server: initialize, tools/call.
+// The server is a child process; its environment never holds the key unless
+// a step passes one on purpose (the Greenfield upload, as PRIVATE_KEY).
+
+import { spawn } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createInterface } from 'node:readline';
+
+export const MCP_DEFAULT = { cmd: 'node', args: ['/opt/airlock/node_modules/@bnb-chain/mcp/dist/index.js'] };
+
+export interface ToolResult {
+  /** The text content, joined. */
+  text: string;
+  /** The server marked it an error, or the text is an error message. */
+  isError: boolean;
+}
+
+export class McpClient {
+  private child: ChildProcessWithoutNullStreams;
+  private next = 1;
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private errTail = '';
+  private exited: string | null = null;
+
+  constructor(cmd: { cmd: string; args: string[] }, env: Record<string, string>) {
+    this.child = spawn(cmd.cmd, cmd.args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    createInterface({ input: this.child.stdout }).on('line', (l) => this.onLine(l));
+    this.child.stderr.on('data', (b: Buffer) => {
+      this.errTail = (this.errTail + b.toString()).slice(-2000);
+    });
+    this.child.on('exit', (code, sig) => {
+      this.exited = `the MCP server exited (${sig ?? code})`;
+      for (const p of this.pending.values()) p.reject(new Error(this.exited));
+      this.pending.clear();
+    });
+    this.child.stdin.on('error', () => {});
+  }
+
+  private onLine(l: string): void {
+    let m: { id?: number; result?: unknown; error?: { message?: string } };
+    try {
+      m = JSON.parse(l) as typeof m;
+    } catch {
+      return;
+    }
+    if (typeof m.id !== 'number') return;
+    const p = this.pending.get(m.id);
+    if (!p) return;
+    this.pending.delete(m.id);
+    if (m.error) p.reject(new Error(m.error.message ?? 'MCP error'));
+    else p.resolve(m.result);
+  }
+
+  request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+    if (this.exited) return Promise.reject(new Error(this.exited));
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      signal?.addEventListener('abort', () => {
+        // The answer, if it ever comes, is dropped; the server goes on.
+        this.pending.delete(id);
+        reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+      });
+      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    });
+  }
+
+  notify(method: string, params?: unknown): void {
+    this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) })}\n`);
+  }
+
+  async initialize(signal?: AbortSignal): Promise<{ serverInfo?: { name?: string; version?: string }; protocolVersion?: string }> {
+    const r = (await this.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'airlock-agent', version: '0.1.0' } }, signal)) as {
+      serverInfo?: { name?: string; version?: string };
+      protocolVersion?: string;
+    };
+    this.notify('notifications/initialized');
+    return r;
+  }
+
+  async callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> {
+    const r = (await this.request('tools/call', { name, arguments: args }, signal)) as { content?: Array<{ type: string; text?: string }>; isError?: boolean };
+    const text = (r.content ?? []).map((c) => c.text ?? '').join('\n');
+    return { text, isError: Boolean(r.isError) || /^\s*(error|failed)\b/i.test(text) };
+  }
+
+  stderr(): string {
+    return this.errTail;
+  }
+
+  close(): void {
+    this.child.stdin.end();
+    this.child.kill('SIGTERM');
+  }
+}

@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@airlock/agent": "workspace:*",
     "@airlock/escape": "workspace:*"
   },
   "devDependencies": {

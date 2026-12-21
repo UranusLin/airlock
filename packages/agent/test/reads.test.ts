@@ -1,0 +1,67 @@
+// mcp-reads against a stand-in MCP server: every planned call is made, a
+// failed answer is a recorded failed try (then tried again), a wrong chain id
+// fails the call, and the server never sees a key.
+
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { REAL_CLOCK } from '../box/attempts.ts';
+import { CHAINS } from '../box/chains.ts';
+import { loadKey } from '../box/key.ts';
+import { mcpReads, plannedCalls } from '../box/reads.ts';
+import type { AgentCtx } from '../box/steps.ts';
+
+const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+const FAKE = { cmd: process.execPath, args: [join(__dirname, 'fixtures', 'fake-mcp.mjs')] };
+const quick = { now: () => Date.now(), sleep: async () => {} };
+
+function ctx(env: Record<string, string>, over: Partial<AgentCtx> = {}): AgentCtx {
+  return {
+    chains: CHAINS,
+    signer: null,
+    clock: quick,
+    reportPath: null,
+    artifacts: { anchor: { abi: [], bytecode: '0x', deployed: {} }, token: { abi: [], bytecode: '0x', deployed: {} } },
+    say: () => {},
+    mcp: FAKE,
+    env: { PATH: process.env['PATH'] ?? '', ...env },
+    ...over,
+  };
+}
+
+describe('mcp-reads', () => {
+  it('makes every planned call on 97, 5611 and Greenfield testnet', async () => {
+    const o = await mcpReads(ctx({}));
+    expect(o.status).toBe('ok');
+    const names = o.calls.map((c) => `${c.name}@${String(c.chain)}`);
+    expect(names[0]).toBe('initialize@null');
+    expect(o.calls).toHaveLength(1 + plannedCalls(ctx({})).length);
+    expect(new Set(o.calls.slice(1).map((c) => c.chain))).toEqual(new Set([97, 5611, 'greenfield_5600-1']));
+    expect(names).toContain('gnfd_get_all_sps@greenfield_5600-1');
+  });
+
+  it('an error answer is a failed try, recorded, and the call is tried again', async () => {
+    const o = await mcpReads(ctx({ FAKE_FAIL_ONCE: 'get_latest_block' }));
+    expect(o.status).toBe('ok');
+    const c = o.calls.find((x) => x.name === 'get_latest_block')!;
+    expect(c.attempts.map((a) => a.ok)).toEqual([false, true]);
+    expect(c.attempts[0]?.error).toMatch(/HTTP request failed/);
+  });
+
+  it('balance reads pass privateKey "" (the 1.6.0 schema requires the field) and the address', () => {
+    const p = plannedCalls(ctx({})).filter((x) => x.tool === 'get_native_balance');
+    expect(p).toHaveLength(2);
+    for (const x of p) expect(x.args).toMatchObject({ privateKey: '', address: '0x8004A818BFB912233c491871b3d84c89A494BD9e' });
+  });
+
+  it('the MCP server is started without the key, even when the agent has one', async () => {
+    const env = { AIRLOCK_AGENT_PK: KEY, PRIVATE_KEY: KEY };
+    const signer = loadKey(env);
+    const o = await mcpReads(ctx(env, { signer, env: { PATH: process.env['PATH'] ?? '', AIRLOCK_AGENT_PK: KEY, PRIVATE_KEY: KEY } }));
+    expect(o.status).toBe('ok');
+    expect(JSON.stringify(o)).toContain('"keySeen":false');
+    expect(JSON.stringify(o)).not.toContain('"keySeen":true');
+    expect(JSON.stringify(o).toLowerCase()).not.toContain(KEY.slice(2));
+  });
+});

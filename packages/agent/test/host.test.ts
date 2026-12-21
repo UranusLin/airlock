@@ -1,0 +1,124 @@
+// The host side of `airlock agent`: flow lines matched to steps by
+// destination and time, the outer check, the key passed by name only and
+// never written, this machine's address never written.
+
+import { describe, expect, it } from 'vitest';
+
+import type { FlowLine } from '@airlock/escape';
+
+import { assembleAgent, parseAgentOutput, scrubber } from '../src/agent.js';
+import { attribute } from '../src/match.js';
+import { boxArgs } from '../src/stage.js';
+import type { OuterSummary } from '../src/stage.js';
+import { sanitize } from '@airlock/escape';
+import type { StepRecord } from '../src/steps.js';
+import { ORDER as HOST_ORDER, redactor as hostRedactor } from '../src/steps.js';
+import { ORDER as BOX_ORDER } from '../box/run.ts';
+import { redactor as boxRedactor } from '../box/key.ts';
+
+const T0 = 1_800_000_000;
+const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+const iso = (s: number) => new Date(s * 1000).toISOString();
+let seq = 0;
+function line(t: number, host: string | null, port: number, over: Partial<FlowLine> = {}): FlowLine {
+  seq++;
+  return { t: iso(T0 + t), id: 100 + seq, seq, proto: port === 53 ? 'dns' : 'tcp', via: port === 53 ? 'dns' : 'transparent', host, ip: '15.197.198.189', port, verdict: 'tunnelled', reason: null, ...over };
+}
+function step(name: StepRecord['step'], t: number, done: number, dests: string[], status: StepRecord['status'] = 'ok'): StepRecord {
+  return { step: name, status, reason: null, tx: null, chain: null, ms: (done - t) * 1000, t: T0 + t, done: T0 + done, attempts: 1, failures: 0, timeouts: 0, destinations: dests, calls: [], detail: {} };
+}
+const outer = (other: string[] = []): OuterSummary => ({
+  destinations: [{ address: '85.17.179.216', class: 'nym-gateway', packets: 10, ports: ['tcp/9001'] }, ...other.map((a) => ({ address: a, class: 'other' as const, packets: 1, ports: ['tcp/443'] }))],
+  by_class: { 'nym-gateway': 1, 'nym-api': 0, 'nym-client-resolver': 0, other: other.length },
+  other,
+  result: other.length ? 'FAIL' : 'PASS',
+  interface: 'x',
+});
+
+describe('flow lines to steps', () => {
+  const steps = [step('mcp-reads', 0, 100, ['data-seed-prebsc-1-s1.binance.org:8545', 'opbnb-testnet-rpc.bnbchain.org:443']), step('subscribe', 101, 161, ['opbnb-testnet.publicnode.com:443'])];
+
+  it('by destination and time; DNS lookups of a step host count; refusals listed with their reason', () => {
+    const ls = [
+      line(1, 'data-seed-prebsc-1-s1.binance.org', 53),
+      line(2, 'data-seed-prebsc-1-s1.binance.org', 8545),
+      line(50, 'opbnb-testnet-rpc.bnbchain.org', 443, { verdict: 'refused', reason: 'connect_timeout' }),
+      line(102, 'opbnb-testnet.publicnode.com', 443),
+    ];
+    const { byStep, unattributed } = attribute(ls, steps);
+    expect(byStep['mcp-reads']?.flow_ids).toEqual([ls[0]!.id, ls[1]!.id]);
+    expect(byStep['mcp-reads']?.refused).toEqual([{ id: ls[2]!.id, reason: 'connect_timeout', dest: 'opbnb-testnet-rpc.bnbchain.org:443' }]);
+    expect(byStep['subscribe']?.flow_ids).toEqual([ls[3]!.id]);
+    expect(unattributed).toEqual([]);
+  });
+
+  it('a line just inside the slack goes to the step whose destination it is, not the neighbour', () => {
+    const l = line(100.5, 'opbnb-testnet.publicnode.com', 443);
+    expect(attribute([l], steps).byStep['subscribe']?.flow_ids).toEqual([l.id]);
+  });
+
+  it('an unexpected destination in a step window is kept as other_flow_ids; a line in no window is unattributed', () => {
+    const odd = line(10, 'dappbay.bnbchain.org', 443);
+    const late = line(400, 'example.org', 443);
+    const r = attribute([odd, late], steps);
+    expect(r.byStep['mcp-reads']?.other_flow_ids).toEqual([odd.id]);
+    expect(r.unattributed).toEqual([late.id]);
+  });
+});
+
+describe('agent.json', () => {
+  const meta = { id: 'r1', commit: 'c', dirty: false, started: iso(T0), finished: iso(T0 + 200), key: false };
+  const printed = (steps: StepRecord[]) => parseAgentOutput([...steps.map((s) => `STEP ${JSON.stringify(s)}`), 'AGENT {"node":"v24.22.1","chains":[97,5611,"greenfield_5600-1"]}']);
+  const run = (flows: FlowLine[], o = outer()) => ({ flows, outer: o, since: 0, code: 0, errTail: '', exitImage: null, boxImage: null });
+
+  it('PASS when exit carried every line and its outer interface saw only Nym', () => {
+    const s = [step('identity', 0, 0, [], 'skipped'), step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
+    const a = assembleAgent(run([line(1, 'data-seed-prebsc-1-s1.binance.org', 8545)]), printed(s), meta, ['identity', 'mcp-reads']);
+    expect(a.result).toBe('PASS');
+    expect(a.steps[1]?.flow_ids).toHaveLength(1);
+    expect(a.node).toBe('v24.22.1');
+    expect(a.summary).toMatchObject({ ok: 1, skipped: 1, failed: 0 });
+  });
+
+  it('FAIL when the outer interface carried anything that is not Nym infrastructure', () => {
+    const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
+    const a = assembleAgent(run([line(1, 'data-seed-prebsc-1-s1.binance.org', 8545)], outer(['15.197.198.189'])), printed(s), meta, ['mcp-reads']);
+    expect(a.result).toBe('FAIL');
+    expect(a.reasons.join(' ')).toMatch(/not Nym infrastructure/);
+  });
+
+  it('FAIL when a step that ran has no flow line, or a wanted step printed nothing', () => {
+    const a = assembleAgent(run([]), printed([step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])]), meta, ['subscribe', 'pay']);
+    expect(a.result).toBe('FAIL');
+    expect(a.reasons.join(' ')).toMatch(/subscribe ran but no flow line/);
+    expect(a.reasons.join(' ')).toMatch(/step pay printed no result/);
+  });
+
+  it("this machine's address never reaches the file, and is not hashed either", () => {
+    const DIRECT = '81.2.69.160';
+    const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
+    s[0]!.reason = `bound from ${DIRECT}`;
+    const a = assembleAgent(run([line(1, 'data-seed-prebsc-1-s1.binance.org', 8545)]), printed(s), meta, ['mcp-reads']);
+    const text = sanitize(JSON.stringify(a), scrubber([line(1, 'x', 443)], outer(), [DIRECT]));
+    expect(text).not.toContain(DIRECT);
+    expect(text).toContain('203.0.113.7');
+    expect(text).toContain('85.17.179.216');
+  });
+});
+
+describe('the key', () => {
+  it('goes to the box by name only: no value on the docker command line', () => {
+    const args = boxArgs({ root: '/r', stateDir: '/s' } as never, { name: 'a', mounts: [], passByName: ['AIRLOCK_AGENT_PK'], env: {}, argv: ['node', 'x'], timeoutMs: 1 });
+    expect(args).toContain('AIRLOCK_AGENT_PK');
+    expect(args.join(' ')).not.toMatch(/AIRLOCK_AGENT_PK=/);
+    expect(args.join(' ')).not.toContain(KEY.slice(2));
+  });
+});
+
+describe('host and box agree', () => {
+  it('on the step order and the redaction rule', () => {
+    expect(HOST_ORDER).toEqual(BOX_ORDER);
+    const t = `x ${KEY} y ${KEY.slice(2).toUpperCase()}`;
+    expect(hostRedactor(KEY)(t)).toBe(boxRedactor(KEY)(t));
+  });
+});

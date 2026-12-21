@@ -17,6 +17,7 @@ export type Command =
   | { kind: 'run'; mode: Mode; argv: string[] }
   | { kind: 'escape'; modes: EscapeMode[]; out: string; samples: number }
   | { kind: 'redecide'; id: string; out: string }
+  | { kind: 'agent'; out: string; id?: string; steps?: AgentStep[] }
   | {
       kind: 'survey';
       builds: number;
@@ -27,7 +28,18 @@ export type Command =
       keep: boolean;
     };
 
+/** The agent's steps, in the order they run. */
+export const AGENT_STEPS = ['identity', 'mcp-reads', 'subscribe', 'pay', 'evidence'] as const;
+export type AgentStep = (typeof AGENT_STEPS)[number];
+
 export class UsageError extends Error {}
+
+const RUN_ID = /^[0-9A-Za-z][0-9A-Za-z._-]*$/;
+function runId(flag: string, v: string | undefined): string {
+  const id = value(flag, v);
+  if (!RUN_ID.test(id)) throw new UsageError(`${flag} needs a run id (a directory name under the output directory), not ${id}`);
+  return id;
+}
 
 export const USAGE = `usage: airlock <command>
 
@@ -46,6 +58,11 @@ export const USAGE = `usage: airlock <command>
                                     outer-destinations.json and failure-timeline.json (n samples, default 3)
   escape --redecide <id> [--out <dir>]
                                     rebuild a run's verdicts from its committed observations.json
+  agent [--run <id>] [--steps identity,mcp-reads,subscribe,pay,evidence] [--out <dir>]
+                                    run the BNB testnet agent in the box (deterministic, no LLM); writes
+                                    runs/<id>/agent.json. Signing steps need AIRLOCK_AGENT_PK in the
+                                    environment (passed to the box by name; never logged) and are
+                                    skipped ("no key") without it
   survey [--builds <n>] [--watch <s>] [--every <s>] [--ipr <address>] [--out <dir>] [--keep]
                                     build tunnels one after another and record how long each lasts
 
@@ -154,6 +171,22 @@ export function parseArgs(argv: string[]): Command {
         return { kind: 'redecide', id: redecide, out };
       }
       return { kind: 'escape', modes, out, samples };
+    }
+    case 'agent': {
+      let out = 'runs';
+      let id: string | undefined;
+      let steps: AgentStep[] | undefined;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--run') id = runId(a, rest[++i]);
+        else if (a === '--out') out = value(a, rest[++i]);
+        else if (a === '--steps') {
+          const want = value(a, rest[++i]).split(',').map((x) => x.trim());
+          for (const w of want) if (!(AGENT_STEPS as readonly string[]).includes(w)) throw new UsageError(`agent: unknown step ${w} (${AGENT_STEPS.join(', ')})`);
+          steps = AGENT_STEPS.filter((x) => want.includes(x));
+        } else throw new UsageError(`agent: unknown argument ${a}`);
+      }
+      return { kind: 'agent', out, ...(id === undefined ? {} : { id }), ...(steps === undefined ? {} : { steps }) };
     }
     case 'survey': {
       let builds = 10;

@@ -151,6 +151,10 @@ describe('argument parsing', () => {
     expect(() => parseArgs(['escape', '--modes', 'box,guard'])).toThrow(/unknown mode guard/);
     expect(() => parseArgs(['escape', '--samples', '0'])).toThrow(/at least 1/);
     expect(parseArgs(['escape', '--redecide', '20261221-102014'])).toEqual({ kind: 'redecide', id: '20261221-102014', out: 'runs' });
+    expect(parseArgs(['agent'])).toEqual({ kind: 'agent', out: 'runs' });
+    expect(parseArgs(['agent', '--run', '20261221-120000', '--steps', 'evidence,mcp-reads'])).toEqual({ kind: 'agent', out: 'runs', id: '20261221-120000', steps: ['mcp-reads', 'evidence'] });
+    expect(() => parseArgs(['agent', '--steps', 'mcp-reads,swap'])).toThrow(/unknown step swap/);
+    expect(() => parseArgs(['agent', '--run', '../x'])).toThrow(/run id/);
     expect(() => parseArgs(['escape', '--redecide', '../etc'])).toThrow(/run id/);
     expect(() => parseArgs(['escape', '--redecide', 'x', '--modes', 'box'])).toThrow(/--redecide takes no other/);
     // Removed: it could not work as shipped (the exit listens on the inner network only).

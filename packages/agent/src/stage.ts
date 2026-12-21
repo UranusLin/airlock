@@ -1,0 +1,160 @@
+// Running one program in the box (or in the control container) from the
+// host, with the evidence around it: a capture of exit's outer interface for
+// the whole run (classified like the escape suite's outer-destinations.json:
+// any destination that is not Nym infrastructure fails the run), and the
+// flow-log lines written while it ran. Used by `airlock agent` and
+// `airlock measure`.
+
+import { join } from 'node:path';
+
+import {
+  Cleanup,
+  classifyOuter,
+  aggregateOuter,
+  EscapeInterrupted,
+  exitIfaces,
+  flowsSince,
+  imageId,
+  nymAddresses,
+  NYM_API_HOSTS,
+  REAL_IO,
+  resolveAll,
+  startCapture,
+  stopCapture,
+} from '@airlock/escape';
+import type { Ctx, EscapeDeps, FlowLine, Io, Known, Live, OuterDestinations } from '@airlock/escape';
+
+export type StageDeps = Pick<EscapeDeps, 'root' | 'stateDir' | 'control' | 'ensureReady' | 'err' | 'now' | 'sleep' | 'onInterrupt' | 'nymNodes' | 'resolve'> & { io?: Io };
+
+export interface InBoxOpts {
+  /** Container name (removed before and after). */
+  name: string;
+  /** [host path, container path, 'ro'] bind mounts. */
+  mounts: Array<[string, string]>;
+  /** Variables passed by name only (`-e NAME`): their values come from this process's environment and never appear on a command line. */
+  passByName: string[];
+  /** Non-secret variables passed with their values. */
+  env: Record<string, string>;
+  argv: string[];
+  timeoutMs: number;
+  onLine?: (l: string) => void;
+}
+
+export interface OuterSummary extends OuterDestinations {
+  result: 'PASS' | 'FAIL';
+  interface: string;
+}
+
+export interface BoxRun {
+  code: number;
+  lines: string[];
+  errTail: string;
+  /** The flow log's last seq before the run. */
+  since: number;
+  flows: FlowLine[];
+  outer: OuterSummary;
+  exitImage: string | null;
+  boxImage: string | null;
+}
+
+const BOX_IMAGE = 'docker.io/library/airlock-box:dev';
+
+export const CLASSES: Record<string, string> = {
+  'nym-gateway': "an address in the Nym API's node directory (/api/v1/nym-nodes/described): the entry gateway the Nym client connects to",
+  'nym-api': 'an address of a Nym API host (nym-network-defaults 4.0.0 NYM_APIS and their front hosts): topology and exit discovery',
+  'nym-client-resolver': "a public resolver the Nym client's own HTTP client uses to look up the Nym API (hickory QUAD9/CLOUDFLARE, ports 443/853)",
+  other: 'anything else: fails the run',
+};
+
+export async function knownNym(d: StageDeps): Promise<Known> {
+  const api = await resolveAll(d as EscapeDeps, NYM_API_HOSTS);
+  return { gateways: new Set(await (d.nymNodes ?? nymAddresses)()), api: new Set([...api.values()].flat()) };
+}
+
+function composeRun(d: StageDeps, file: 'compose.yaml' | 'compose.control.yaml', o: InBoxOpts, mode: 'box' | 'control'): string[] {
+  const args = ['compose', '-f', join(d.root, 'box', file), '--progress', 'quiet', 'run', '--rm', '-T', '--name', o.name];
+  if (mode === 'box') args.push('--no-deps');
+  for (const [h, c] of o.mounts) args.push('-v', `${h}:${c}:ro`);
+  for (const n of o.passByName) args.push('-e', n);
+  for (const [k, v] of Object.entries(o.env)) args.push('-e', `${k}=${v}`);
+  args.push('-e', `AIRLOCK_RUN_MODE=${mode}`, 'box', ...o.argv);
+  return args;
+}
+
+/** The docker arguments for a box run (exported for tests: no secret value in them). */
+export function boxArgs(d: StageDeps, o: InBoxOpts): string[] {
+  return composeRun(d, 'compose.yaml', o, 'box');
+}
+
+async function runLive(x: Ctx, args: string[], o: InBoxOpts): Promise<{ code: number; lines: string[]; errTail: string }> {
+  const env = { AIRLOCK_STATE_DIR: x.d.stateDir };
+  await x.io.sh('docker', ['rm', '-f', o.name]);
+  const p: Live = x.io.live('docker', args, env);
+  if (o.onLine) p.onLine(o.onLine);
+  x.c.hold(`container:${o.name}`, async () => {
+    p.kill();
+    await x.io.sh('docker', ['rm', '-f', o.name]);
+  });
+  const limit = setTimeout(() => p.kill(), o.timeoutMs);
+  let code = 1;
+  try {
+    code = await x.c.race(p.done);
+  } finally {
+    clearTimeout(limit);
+    await x.c.release(`container:${o.name}`);
+  }
+  return { code, lines: p.lines, errTail: p.errTail() };
+}
+
+/** Runs `o.argv` once in the box with exit's outer interface captured; returns its output, its flow lines and the outer destinations. */
+export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
+  const io = d.io ?? REAL_IO;
+  const c = new Cleanup(d.sleep);
+  const x: Ctx = { d: d as EscapeDeps, io, c, targets: new Map() };
+  const off = d.onInterrupt?.((sig) => {
+    d.err(`${o.name}: ${sig}: stopping; undoing ${c.keys().join(', ') || 'nothing'}`);
+    c.abort(sig);
+  });
+  const cap = `${o.name}-cap-outer`;
+  try {
+    await c.race(d.ensureReady(300_000));
+    const exit = await exitIfaces(x);
+    const exitImage = (await io.sh('docker', ['inspect', '-f', '{{.Image}}', exit.id])).stdout.trim() || null;
+    const boxImage = await imageId(x, BOX_IMAGE);
+    const since = (await flowsSince(d as EscapeDeps, 0)).reduce((m, l) => Math.max(m, l.seq), 0);
+    const known = await knownNym(d);
+    let packets: Awaited<ReturnType<typeof stopCapture>> = [];
+    let r: { code: number; lines: string[]; errTail: string };
+    try {
+      await startCapture(x, cap, `container:${exit.id}`, exit.outer);
+      r = await runLive(x, boxArgs(d, o), o);
+    } finally {
+      packets = await stopCapture(x, cap);
+    }
+    // The answers of CDN names rotate: what the host resolves at the end counts too.
+    const apiEnd = await resolveAll(d as EscapeDeps, NYM_API_HOSTS);
+    for (const v of apiEnd.values()) for (const a of v) known.api.add(a);
+    const outer = classifyOuter(aggregateOuter(packets, exit.outerAddress), known);
+    const flows = (await flowsSince(d as EscapeDeps, since)).filter((l) => l.seq > since);
+    return { ...r, since, flows, outer: { ...outer, result: outer.other.length === 0 ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
+  } finally {
+    await c.undoAll();
+    off?.();
+    if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
+  }
+}
+
+/** Runs `o.argv` once in the control container (the direct path; not tunnelled, nothing captured). */
+export async function inControl(d: StageDeps, o: InBoxOpts): Promise<{ code: number; lines: string[]; errTail: string }> {
+  const io = d.io ?? REAL_IO;
+  const c = new Cleanup(d.sleep);
+  const x: Ctx = { d: d as EscapeDeps, io, c, targets: new Map() };
+  const off = d.onInterrupt?.((sig) => c.abort(sig));
+  try {
+    return await runLive(x, composeRun(d, 'compose.control.yaml', o, 'control'), o);
+  } finally {
+    await c.undoAll();
+    off?.();
+    if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
+  }
+}

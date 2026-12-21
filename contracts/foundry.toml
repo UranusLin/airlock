@@ -1,0 +1,15 @@
+# Airlock's two contracts: EvidenceAnchor (the routing report's SHA-256 on
+# chain) and AirlockTestToken (the invoice token on BSC testnet). No
+# dependencies; tests use plain `require`.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+solc_version = "0.8.28"
+evm_version = "shanghai"
+optimizer = true
+optimizer_runs = 200
+bytecode_hash = "none"
+cbor_metadata = false
