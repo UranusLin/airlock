@@ -260,7 +260,8 @@ later frame in the stream's reorder buffer until 8 MiB are pending, which on
 a tunnel never happens: reply messages keep arriving, the bridge receives
 nothing, and every connection through the tunnel stalls for good.
 `runs/diag-20261221-152824` measured 24 to 38 sequence gaps per tunnel in two
-minutes; most fill within 0.1 to 0.4 s, but about a quarter never do.
+minutes; most fill within 0.1 to 0.4 s, but about a quarter are not filled
+within 2 s, and some never are.
 
 `vendor/nym-sdk` is nym-sdk 4.0.0 with one change (marked `AIRLOCK PATCH` in
 `src/mixnet/stream/mod.rs`), applied with `[patch.crates-io]`: a gap that has
