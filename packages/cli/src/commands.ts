@@ -1,21 +1,29 @@
 // The `airlock` commands. Everything they touch (control endpoint, docker,
-// clock, output) comes in through `Deps`, so tests run them against a fake
-// control endpoint and a recording runner.
+// clock, output, signals) comes in through `Deps`, so tests run them against
+// a fake control endpoint and a recording runner.
+//
+// Exit codes: 0 success; a command run in the box (or the control) passes
+// its own code through, or 128+n if a signal ended it; 64 usage; 70 Docker
+// failed (no daemon, compose error, `docker` missing) before the command
+// started; 75 exit is not ready; 128+n `airlock` itself interrupted by
+// signal n (survey); 1 anything else.
 
 import { existsSync, rmSync } from 'node:fs';
+import { constants } from 'node:os';
 import { join } from 'node:path';
 
 import type { Command, Mode } from './args.js';
 import { downAll, exitRunning, runBox, runControl, upExit } from './compose.js';
-import type { Invocation } from './compose.js';
-import { getState } from './control.js';
+import type { Invocation, Where } from './compose.js';
+import { getState, liveness } from './control.js';
 import type { Control, StateView } from './control.js';
-import type { Runner } from './proc.js';
+import { SpawnError } from './proc.js';
+import type { Runner, RunResult } from './proc.js';
 
 export interface Deps {
   /** Repository root (holds box/compose.yaml). */
   root: string;
-  /** Host state directory (default <root>/.airlock): log/ and run/. */
+  /** Host state directory, absolute (default <root>/.airlock): log/ and run/. */
   stateDir: string;
   control: Control;
   runner: Runner;
@@ -25,17 +33,38 @@ export interface Deps {
   err: (line: string) => void;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
-  /** Is stdin a terminal (box commands get a TTY only then). */
+  /** Both stdin and stdout are terminals (box commands get a TTY only then). */
   tty: boolean;
   env: Record<string, string | undefined>;
-  /** Runs a command on the host (`--proxy-env`). */
-  hostRun: (inv: Invocation) => Promise<number>;
   /** An IPv4 address for a name, looked up on the host (survey only). */
   lookup: (name: string) => Promise<string | null>;
+  /** Calls `handler` on SIGINT/SIGTERM until the returned function is called. */
+  onInterrupt: (handler: (sig: NodeJS.Signals) => void) => () => void;
 }
 
 /** Exit code when the box is asked for while the tunnel is not ready. */
 export const EX_NOT_READY = 75;
+/** Exit code when Docker failed before the command could start. */
+export const EX_DOCKER = 70;
+
+/** Docker or compose failed (daemon down, compose error, no `docker`). */
+export class DockerError extends Error {}
+/** exit did not become ready. */
+export class NotReadyError extends Error {}
+/** `airlock` itself was interrupted by a signal. */
+export class Interrupted extends Error {
+  constructor(readonly signal: NodeJS.Signals) {
+    super(`interrupted by ${signal}`);
+  }
+}
+
+/** The process exit code for an error that ended a command. */
+export function exitCodeFor(e: unknown): number {
+  if (e instanceof DockerError || e instanceof SpawnError) return EX_DOCKER;
+  if (e instanceof NotReadyError) return EX_NOT_READY;
+  if (e instanceof Interrupted) return 128 + (constants.signals[e.signal] ?? 0);
+  return 1;
+}
 
 /** Lines per `/flows` page. */
 export const PAGE = 10_000;
@@ -44,9 +73,26 @@ export function socketPath(stateDir: string): string {
   return join(stateDir, 'run', 'control.sock');
 }
 
-async function isExitRunning(d: Deps): Promise<boolean> {
-  const r = await d.runner.run(exitRunning(d.root), 'pipe');
-  return r.code === 0 && r.stdout.trim() !== '';
+export function where(d: Deps): Where {
+  return { root: d.root, stateDir: d.stateDir };
+}
+
+/** Runs a docker command; a failure to start it is a Docker failure. */
+async function docker(d: Deps, inv: Invocation, stdio: 'inherit' | 'pipe'): Promise<RunResult> {
+  try {
+    return await d.runner.run(inv, stdio);
+  } catch (e) {
+    throw new DockerError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Is `exit` running, per compose. A failing `compose ps` is a Docker failure. */
+export async function isExitRunning(d: Deps): Promise<boolean> {
+  const r = await docker(d, exitRunning(where(d)), 'pipe');
+  if (r.code !== 0) {
+    throw new DockerError(`docker compose ps failed (exit ${r.code}): ${r.stderr.trim()}`);
+  }
+  return r.stdout.trim() !== '';
 }
 
 /** "12 s (build 8169 ms + first probe 3200 ms)". */
@@ -57,7 +103,8 @@ export function setupText(s: StateView): string {
 
 /**
  * Waits until `/state` is ready. Progress goes to stderr. With a pinned exit
- * the tunnel must be that exit. Throws on timeout.
+ * the tunnel must be that exit, confirmed by the SDK's message; anything
+ * else fails closed. Throws on timeout.
  */
 export async function waitReady(d: Deps, timeoutMs: number, pin?: string): Promise<StateView> {
   const deadline = d.now() + timeoutMs;
@@ -72,8 +119,13 @@ export async function waitReady(d: Deps, timeoutMs: number, pin?: string): Promi
         last = line;
       }
       if (s.state === 'ready') {
-        if (pin && s.ipr_connected && s.ipr_connected !== pin) {
-          throw new Error(`exit connected to ${s.ipr_connected}, not the pinned ${pin}`);
+        if (pin) {
+          if (s.ipr_source !== 'sdk_log' || !s.ipr_connected) {
+            throw new NotReadyError(`the pinned exit ${pin} could not be confirmed (ipr_source ${s.ipr_source ?? 'null'})`);
+          }
+          if (s.ipr_connected !== pin) {
+            throw new NotReadyError(`exit connected to ${s.ipr_connected}, not the pinned ${pin}`);
+          }
         }
         return s;
       }
@@ -81,7 +133,7 @@ export async function waitReady(d: Deps, timeoutMs: number, pin?: string): Promi
     await d.sleep(2000);
   }
   const why = s ? `${s.state}${s.error ? `, ${s.error}` : ''}` : 'control endpoint not answering';
-  throw new Error(`exit not ready after ${Math.round(timeoutMs / 1000)} s (${why})${pin ? `; the pinned exit ${pin} may be offline` : ''}`);
+  throw new NotReadyError(`exit not ready after ${Math.round(timeoutMs / 1000)} s (${why})${pin ? `; the pinned exit ${pin} may be offline` : ''}`);
 }
 
 function upTimeoutMs(d: Deps): number {
@@ -90,50 +142,76 @@ function upTimeoutMs(d: Deps): number {
 }
 
 /**
+ * Removes the control socket only if nothing listens on it (decided by
+ * connecting, never from compose). If that cannot be told, it is kept.
+ */
+async function clearStaleSocket(d: Deps): Promise<void> {
+  const sock = socketPath(d.stateDir);
+  if (!existsSync(sock)) return;
+  const l = await liveness(d.control);
+  if (l === 'refused') {
+    rmSync(sock, { force: true });
+    d.err(`removed a stale control socket (nothing listens on it): ${sock}`);
+  } else if (l === 'unknown') {
+    d.err(`airlock: could not tell whether ${sock} is stale (the check itself failed); left in place`);
+  }
+}
+
+/**
+ * Starts exit (detached). `recreate` replaces a running exit. Does not
+ * wait for ready.
+ */
+export async function startExit(
+  d: Deps,
+  opts: { build: boolean; ipr?: string; extraEnv?: Record<string, string>; recreate?: boolean },
+): Promise<string> {
+  await clearStaleSocket(d);
+  const pin = opts.ipr ?? d.env['AIRLOCK_IPR'] ?? '';
+  const env: Record<string, string> = { AIRLOCK_IPR: pin, ...opts.extraEnv };
+  const r = await docker(d, upExit(where(d), { build: opts.build, recreate: opts.recreate ?? false, env }), 'inherit');
+  if (r.code !== 0) {
+    throw new DockerError(`docker compose up failed (exit ${r.code})`);
+  }
+  return pin;
+}
+
+/**
  * `airlock up`: start exit alone (removing a stale control socket first,
- * never the socket of a running exit), wait for ready, report the setup
- * time. `say` is where the report goes (stdout for `up`, stderr when `run`
- * starts exit, since stdout belongs to the command).
+ * never one that answers), wait for ready, report the setup time. `say` is
+ * where the report goes (stdout for `up`, stderr when `run` starts exit,
+ * since stdout belongs to the command).
  */
 export async function up(
   d: Deps,
   opts: { build: boolean; ipr?: string; extraEnv?: Record<string, string>; recreate?: boolean },
   say: (line: string) => void,
 ): Promise<StateView> {
-  const sock = socketPath(d.stateDir);
-  const running = await isExitRunning(d);
-  if (!running && existsSync(sock)) {
-    rmSync(sock, { force: true });
-    d.err(`removed a stale control socket: ${sock}`);
-  }
-  const pin = opts.ipr ?? d.env['AIRLOCK_IPR'] ?? '';
-  const env: Record<string, string> = { AIRLOCK_IPR: pin, ...opts.extraEnv };
-  if (d.env['AIRLOCK_STATE_DIR'] === undefined) env['AIRLOCK_STATE_DIR'] = d.stateDir;
   const started = d.now();
-  const r = await d.runner.run(
-    upExit(d.root, { build: opts.build, recreate: opts.recreate ?? false, env }),
-    'inherit',
-  );
-  if (r.code !== 0) {
-    throw new Error(`docker compose up failed (exit ${r.code})`);
-  }
+  const pin = await startExit(d, opts);
   const s = await waitReady(d, upTimeoutMs(d), pin || undefined);
   say(`ready in ${Math.round((d.now() - started) / 1000)} s; tunnel setup ${setupText(s)}`);
   say(`exit: ${s.ipr_connected ?? 'not reported'}${pin ? ' (pinned)' : ' (chosen by the Nym client)'}`);
   if (s.flowlog_full) {
     d.err('warning: the flow log is full; exit refuses box traffic (flowlog_full) until .airlock/log/flows.jsonl is moved away and exit restarted');
   }
+  if (s.flowlog_failed) {
+    d.err('warning: the flow log cannot be written; exit refuses all box traffic (flowlog_failed)');
+  }
   return s;
 }
 
+/** Stops both projects; the socket is removed only if that worked. */
 export async function down(d: Deps): Promise<number> {
   let code = 0;
-  for (const inv of downAll(d.root)) {
-    const r = await d.runner.run(inv, 'inherit');
+  for (const inv of downAll(where(d))) {
+    const r = await docker(d, inv, 'inherit');
     if (r.code !== 0) code = r.code;
   }
-  // The containers are gone, so a socket left behind is stale.
-  rmSync(socketPath(d.stateDir), { force: true });
+  if (code === 0) {
+    rmSync(socketPath(d.stateDir), { force: true });
+  } else {
+    d.err(`airlock: docker compose down failed (exit ${code}); the control socket is kept`);
+  }
   return code;
 }
 
@@ -168,36 +246,15 @@ export async function flows(d: Deps, since: number, follow: boolean): Promise<nu
   }
 }
 
-/** Proxy variables for `--proxy-env` (cooperative mode). */
-export function proxyEnv(proxy: string): Record<string, string> {
-  return {
-    HTTP_PROXY: proxy,
-    HTTPS_PROXY: proxy,
-    ALL_PROXY: proxy,
-    http_proxy: proxy,
-    https_proxy: proxy,
-    all_proxy: proxy,
-    NO_PROXY: '',
-    no_proxy: '',
-    NODE_USE_ENV_PROXY: '1',
-    AIRLOCK_RUN_MODE: 'proxy-env',
-  };
-}
-
 /** `airlock run`: the command's exit code. */
 export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> {
   switch (mode) {
     case 'guard':
-      d.err('airlock run --guard: the in-process guard (wrapped fetch/http/net and a socket monitor) is built in Task 5; not available yet');
+      d.err('airlock run --guard: not available yet');
       return 2;
-    case 'proxy-env': {
-      const proxy = d.env['AIRLOCK_PROXY'] ?? 'http://127.0.0.1:15002';
-      d.err(`airlock: cooperative mode: proxy variables point at ${proxy}; a program that ignores them is not stopped`);
-      d.err('airlock: needs an airlock-exit CONNECT listener there (the Docker exit listens on the inner address only)');
-      return d.hostRun({ cmd: argv[0] as string, args: argv.slice(1), env: proxyEnv(proxy) });
-    }
     case 'control': {
-      const r = await d.runner.run(runControl(d.root, argv, d.tty), 'inherit');
+      d.err('airlock: CONTROL RUN: this command is NOT tunnelled; it uses the ordinary network directly');
+      const r = await docker(d, runControl(where(d), argv, d.tty), 'inherit');
       return r.code;
     }
     case 'box': {
@@ -212,10 +269,7 @@ export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> 
           return EX_NOT_READY;
         }
       }
-      const env: Record<string, string> = {};
-      if (d.env['AIRLOCK_STATE_DIR'] === undefined) env['AIRLOCK_STATE_DIR'] = d.stateDir;
-      const inv = runBox(d.root, argv, d.tty);
-      const r = await d.runner.run({ ...inv, env }, 'inherit');
+      const r = await docker(d, runBox(where(d), argv, d.tty), 'inherit');
       return r.code;
     }
   }

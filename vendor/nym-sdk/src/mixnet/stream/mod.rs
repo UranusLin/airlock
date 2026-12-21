@@ -112,9 +112,10 @@ struct StreamEntry {
     pending: BTreeMap<u32, Vec<u8>>,
     /// Total payload bytes in `pending`; makes the overflow check O(1).
     pending_bytes: usize,
-    /// AIRLOCK PATCH: since when frames have waited behind a missing
-    /// `next_seq` (see [`GAP_SKIP_AFTER`]).
-    gap_since: Option<Instant>,
+    /// AIRLOCK PATCH: when each frame in `pending` arrived; a gap is
+    /// skipped once a frame waiting behind it has waited
+    /// [`GAP_SKIP_AFTER`] (see `send_to_stream`).
+    arrived: BTreeMap<u32, Instant>,
 
     /// Flips to true when the peer acknowledges the stream (or, for
     /// inbound streams, when we accept it ourselves).
@@ -153,6 +154,8 @@ impl StreamEntry {
     fn drain_ready(&mut self) -> bool {
         while let Some(msg) = self.pending.remove(&self.next_seq) {
             self.pending_bytes -= msg.len();
+            // AIRLOCK PATCH: the frame no longer waits.
+            self.arrived.remove(&self.next_seq);
             if self.sender.send(Ok(msg)).is_err() {
                 return true;
             }
@@ -279,13 +282,16 @@ impl StreamMap {
             .map(|orphan| orphan.pending)
             .unwrap_or_default();
         let pending_bytes = pending.values().map(Vec::len).sum();
+        // AIRLOCK PATCH: orphan frames start waiting at registration.
+        let now = Instant::now();
+        let arrived = pending.keys().map(|&seq| (seq, now)).collect();
         let mut entry = StreamEntry {
             sender: tx,
             last_activity: Instant::now(),
             next_seq: 0,
             pending,
             pending_bytes,
-            gap_since: None,
+            arrived,
             established_tx,
             peer,
             armed: false,
@@ -387,6 +393,9 @@ impl StreamMap {
             if let Some(replaced) = entry.pending.insert(seq, data) {
                 // Duplicate seq: the replaced payload leaves the buffer.
                 entry.pending_bytes -= replaced.len();
+            } else {
+                // AIRLOCK PATCH: when this frame started to wait.
+                entry.arrived.insert(seq, Instant::now());
             }
         }
 
@@ -414,30 +423,29 @@ impl StreamMap {
             }
         }
 
-        let before = entry.next_seq;
-        // AIRLOCK PATCH: skip a gap that has held later frames too long.
-        if let (Some(since), Some(&lowest)) = (entry.gap_since, entry.pending.keys().next()) {
-            if lowest > entry.next_seq && since.elapsed() >= GAP_SKIP_AFTER {
-                warn!(
-                    "Stream {stream_id}: seq {} missing for {} ms, skipping to {lowest} ({} frames waiting)",
-                    entry.next_seq,
-                    since.elapsed().as_millis(),
-                    entry.pending.len()
-                );
-                let _ = entry.sender.send(Err(StreamFailure::DataLoss));
-                entry.next_seq = lowest;
+        let mut receiver_dropped = entry.drain_ready();
+        // AIRLOCK PATCH: skip every gap that has held a later frame for
+        // GAP_SKIP_AFTER. A gap's deadline counts from when the oldest frame
+        // waiting behind it arrived, not from when the previous gap was
+        // skipped, so after a long silence every overdue gap goes at once.
+        while !receiver_dropped {
+            let (Some(&lowest), Some(&oldest)) =
+                (entry.pending.keys().next(), entry.arrived.values().min())
+            else {
+                break;
+            };
+            if lowest <= entry.next_seq || oldest.elapsed() < GAP_SKIP_AFTER {
+                break;
             }
-        }
-
-        let receiver_dropped = entry.drain_ready();
-        // AIRLOCK PATCH: a gap starts when frames wait behind a missing
-        // seq and ends when nothing does; a new gap restarts the clock.
-        let waiting = !entry.pending.is_empty();
-        match (waiting, entry.gap_since) {
-            (false, _) => entry.gap_since = None,
-            (true, None) => entry.gap_since = Some(Instant::now()),
-            (true, Some(_)) if entry.next_seq != before => entry.gap_since = Some(Instant::now()),
-            (true, Some(_)) => {}
+            warn!(
+                "Stream {stream_id}: seq {} missing while a later frame waited {} ms, skipping to {lowest} ({} frames waiting)",
+                entry.next_seq,
+                oldest.elapsed().as_millis(),
+                entry.pending.len()
+            );
+            let _ = entry.sender.send(Err(StreamFailure::DataLoss));
+            entry.next_seq = lowest;
+            receiver_dropped = entry.drain_ready();
         }
         if receiver_dropped {
             inner.streams.remove(stream_id);
@@ -1292,6 +1300,52 @@ mod tests {
             rx.try_recv().is_err(),
             "the new gap inherited the old clock"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn airlock_overdue_gaps_after_a_silence_are_skipped_together() {
+        let map = StreamMap::new();
+        let id = StreamId::random();
+        let mut rx = register(&map, id).await;
+
+        // 1, 3 and 5 are lost; 2, 4 and 6 wait behind them.
+        map.send_to_stream(&id, 0, vec![0]).await;
+        for seq in [2u32, 4, 6] {
+            map.send_to_stream(&id, seq, vec![seq as u8]).await;
+        }
+        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![0]);
+        assert!(rx.try_recv().is_err());
+
+        // A long silence, then one frame with a new gap (7 lost).
+        tokio::time::advance(GAP_SKIP_AFTER * 3).await;
+        map.send_to_stream(&id, 8, vec![8]).await;
+
+        // Every gap whose later frame has waited past the limit goes at
+        // once, not one per limit.
+        let mut got = Vec::new();
+        let mut losses = 0;
+        while let Ok(m) = rx.try_recv() {
+            match m {
+                Ok(v) => got.push(v[0]),
+                Err(StreamFailure::DataLoss) => losses += 1,
+                Err(e) => panic!("unexpected {e:?}"),
+            }
+        }
+        assert_eq!(got, vec![2, 4, 6], "overdue frames delivered together");
+        assert_eq!(losses, 3, "one loss per skipped gap");
+        // 8 arrived just now: its gap (7) has its own full limit.
+        tokio::time::advance(GAP_SKIP_AFTER / 2).await;
+        map.send_to_stream(&id, 9, vec![9]).await;
+        assert!(rx.try_recv().is_err(), "a fresh gap skipped early");
+        tokio::time::advance(GAP_SKIP_AFTER).await;
+        map.send_to_stream(&id, 10, vec![10]).await;
+        assert!(matches!(
+            rx.try_recv().unwrap(),
+            Err(StreamFailure::DataLoss)
+        ));
+        for want in 8..=10u8 {
+            assert_eq!(rx.try_recv().unwrap().unwrap(), vec![want]);
+        }
     }
 
     #[tokio::test(start_paused = true)]

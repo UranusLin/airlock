@@ -2,7 +2,7 @@
   "name": "airlock-box-tools",
   "private": true,
   "description": "The BNB Chain tools preinstalled in the box image, at pinned versions, so nothing is fetched through the mixnet at run time.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "dependencies": {
     "@bnb-chain/greenfield-js-sdk": "2.2.2",
     "@bnb-chain/mcp": "1.6.0",

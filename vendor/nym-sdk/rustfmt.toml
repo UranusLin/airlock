@@ -1,0 +1,2 @@
+# The vendored crate keeps its upstream formatting: root `cargo fmt` leaves it alone.
+disable_all_formatting = true

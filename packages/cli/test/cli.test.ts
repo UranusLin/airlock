@@ -2,7 +2,7 @@
 // socket in a temporary directory, like exit's) and a runner that records the
 // docker commands instead of running them.
 
-import { mkdtempSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -11,11 +11,13 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { parseArgs, UsageError } from '../src/args.js';
-import { EX_NOT_READY, flows, proxyEnv, run, status, up, socketPath } from '../src/commands.js';
+import { down, DockerError, EX_DOCKER, EX_NOT_READY, exitCodeFor, flows, Interrupted, NotReadyError, run, status, up, socketPath } from '../src/commands.js';
 import type { Deps } from '../src/commands.js';
+import { HELPER_IMAGE } from '../src/compose.js';
 import type { Invocation } from '../src/compose.js';
-import { HelperControl, SocketControl } from '../src/control.js';
+import { ControlError, HelperControl, SocketControl } from '../src/control.js';
 import type { Control, StateView } from '../src/control.js';
+import { codeFromExit, ttyFor } from '../src/proc.js';
 import type { Runner } from '../src/proc.js';
 import { finishRow, markdown, neutralResult, runId, survey } from '../src/survey.js';
 import type { SurveyRow } from '../src/survey.js';
@@ -38,6 +40,8 @@ function state(over: Partial<StateView> = {}): StateView {
     suppressed: {},
     aaaa_empty: 0,
     ipr_connected: 'Cli.Key@GatewayOne',
+    ipr_source: 'sdk_log',
+    flowlog_failed: false,
     last_probe_error: null,
     ...over,
   };
@@ -94,8 +98,8 @@ function deps(over: Partial<Deps> & { control: Control; runner: Runner }): Deps 
     now: () => clock,
     tty: false,
     env: {},
-    hostRun: async () => 0,
     lookup: async () => null,
+    onInterrupt: () => () => {},
     outLines,
     errLines,
     ...over,
@@ -120,7 +124,7 @@ describe('argument parsing', () => {
       mode: 'control',
       argv: ['sh', '-c', 'echo --guard'],
     });
-    expect(parseArgs(['run', '--proxy-env', '--', 'node']).kind).toBe('run');
+    expect(parseArgs(['run', '--guard', '--', 'node', 'a.js'])).toEqual({ kind: 'run', mode: 'guard', argv: ['node', 'a.js'] });
     expect(parseArgs(['survey', '--builds', '12', '--watch', '60', '--every', '5'])).toEqual({
       kind: 'survey',
       builds: 12,
@@ -139,6 +143,8 @@ describe('argument parsing', () => {
     expect(() => parseArgs(['survey', '--builds', '0'])).toThrow(/at least 1/);
     expect(() => parseArgs(['up', '--ipr'])).toThrow(/needs a value/);
     expect(() => parseArgs(['frobnicate'])).toThrow(/unknown command/);
+    // Removed: it could not work as shipped (the exit listens on the inner network only).
+    expect(() => parseArgs(['run', '--proxy-env', '--', 'node'])).toThrow(/unknown argument --proxy-env/);
   });
 });
 
@@ -156,6 +162,39 @@ describe('airlock run', () => {
     expect(a.slice(-4)).toEqual(['box', 'curl', '-s', 'https://api.ipify.org']);
     expect(r.calls.some((c) => c.args.includes('exec'))).toBe(false);
     expect(d.outLines, 'stdout belongs to the command').toEqual([]);
+    // Every compose call gets the absolute state directory.
+    for (const c of r.calls) expect(c.env?.['AIRLOCK_STATE_DIR']).toBe(d.stateDir);
+  });
+
+  it('passes the command\'s exit code through, and a Docker failure is 70', async () => {
+    const r = new FakeRunner(true);
+    const real = r.run.bind(r);
+    r.run = async (inv) => (inv.args.includes('run') ? { code: 42, stdout: '', stderr: '' } : real(inv));
+    const d = deps({ control: new FakeControl(() => json(state())), runner: r });
+    expect(await run(d, 'box', ['sh', '-c', 'exit 42'])).toBe(42);
+    const broken = new FakeRunner(true);
+    broken.run = async (inv) => {
+      broken.calls.push(inv);
+      return { code: 1, stdout: '', stderr: 'Cannot connect to the Docker daemon' };
+    };
+    const d2 = deps({ control: new FakeControl(() => json(state())), runner: broken });
+    await expect(run(d2, 'box', ['true'])).rejects.toBeInstanceOf(DockerError);
+    expect(exitCodeFor(new DockerError('x'))).toBe(EX_DOCKER);
+    expect(EX_DOCKER).toBe(70);
+    expect(exitCodeFor(new NotReadyError('x'))).toBe(EX_NOT_READY);
+    expect(exitCodeFor(new Interrupted('SIGINT'))).toBe(130);
+    expect(exitCodeFor(new Interrupted('SIGTERM'))).toBe(143);
+    expect(exitCodeFor(new Error('x'))).toBe(1);
+  });
+
+  it('maps a child killed by a signal to 128+n and asks for a TTY only with both ends on one', () => {
+    expect(codeFromExit(3, null)).toBe(3);
+    expect(codeFromExit(null, 'SIGINT')).toBe(130);
+    expect(codeFromExit(null, 'SIGKILL')).toBe(137);
+    expect(codeFromExit(null, 'SIGTERM')).toBe(143);
+    expect(ttyFor(true, true)).toBe(true);
+    expect(ttyFor(true, false)).toBe(false);
+    expect(ttyFor(false, true)).toBe(false);
   });
 
   it('refuses to start the box while the tunnel is not ready', async () => {
@@ -186,42 +225,18 @@ describe('airlock run', () => {
     expect(a).toContain('AIRLOCK_RUN_MODE=control');
     expect(a).not.toContain('--no-deps');
     expect(r.find('up'), 'the control needs no exit').toHaveLength(0);
-  });
-
-  it('--guard is a clear stub until Task 5', async () => {
-    const r = new FakeRunner(true);
-    const d = deps({ control: new FakeControl(() => json(state())), runner: r });
-    expect(await run(d, 'guard', ['true'])).toBe(2);
-    expect(d.errLines.join('\n')).toMatch(/Task 5/);
-    expect(r.calls).toHaveLength(0);
-  });
-
-  it('--proxy-env runs on the host with the proxy variables and its mode', async () => {
-    const seen: Invocation[] = [];
-    const r = new FakeRunner(true);
-    const d = deps({
-      control: new FakeControl(() => json(state())),
-      runner: r,
-      env: { AIRLOCK_PROXY: 'http://127.0.0.1:25002' },
-      hostRun: async (inv) => {
-        seen.push(inv);
-        return 7;
-      },
-    });
-    expect(await run(d, 'proxy-env', ['node', 'agent.js'])).toBe(7);
-    expect(seen[0]!.cmd).toBe('node');
-    expect(seen[0]!.env).toMatchObject({ HTTPS_PROXY: 'http://127.0.0.1:25002', AIRLOCK_RUN_MODE: 'proxy-env', NODE_USE_ENV_PROXY: '1' });
-    expect(proxyEnv('p').ALL_PROXY).toBe('p');
+    expect(d.errLines.join('\n'), 'a banner says the run is not tunnelled').toMatch(/NOT tunnelled/);
   });
 });
 
 describe('airlock up', () => {
-  it('removes a stale control socket, waits for ready and prints the setup time', async () => {
+  it('removes a control socket that refuses connections, waits for ready and prints the setup time', async () => {
     const r = new FakeRunner(false);
     let polls = 0;
     const c = new FakeControl(() => {
       polls++;
-      return polls < 3 ? json(state({ state: 'connecting' })) : json(state());
+      if (polls === 1) throw new ControlError('refused', 'connection refused');
+      return polls < 4 ? json(state({ state: 'connecting' })) : json(state());
     });
     const d = deps({ control: c, runner: r });
     writeFileSync(socketPath(d.stateDir), '');
@@ -232,12 +247,29 @@ describe('airlock up', () => {
     expect(d.outLines.join('\n')).toMatch(/Cli.Key@GatewayOne/);
   });
 
-  it('never removes the socket of a running exit', async () => {
-    const r = new FakeRunner(true);
+  it('never removes a socket that answers, even when compose says exit is not running', async () => {
+    const r = new FakeRunner(false);
     const d = deps({ control: new FakeControl(() => json(state())), runner: r });
     writeFileSync(socketPath(d.stateDir), '');
     await up(d, { build: false }, d.out);
     expect(existsSync(socketPath(d.stateDir))).toBe(true);
+  });
+
+  it('keeps the socket when it cannot tell (the helper container itself failed)', async () => {
+    const r = new FakeRunner(true);
+    let first = true;
+    const c = new FakeControl(() => {
+      if (first) {
+        first = false;
+        throw new ControlError('unknown', 'docker: image not found');
+      }
+      return json(state());
+    });
+    const d = deps({ control: c, runner: r });
+    writeFileSync(socketPath(d.stateDir), '');
+    await up(d, { build: false }, d.out);
+    expect(existsSync(socketPath(d.stateDir))).toBe(true);
+    expect(d.errLines.join('\n')).toMatch(/could not tell/);
   });
 
   it('passes a pinned exit and fails if it never becomes ready', async () => {
@@ -248,11 +280,38 @@ describe('airlock up', () => {
     expect(r.find('up')[0]!.env).toMatchObject({ AIRLOCK_IPR: 'pin.key@gw' });
   });
 
-  it('a pinned exit must be the one connected', async () => {
+  it('a pinned exit must be the one connected, and confirmed', async () => {
     const r = new FakeRunner(false);
     const c = new FakeControl(() => json(state({ ipr_connected: 'other.key@gw2' })));
     const d = deps({ control: c, runner: r });
     await expect(up(d, { build: false, ipr: 'pin.key@gw' }, d.out)).rejects.toThrow(/not the pinned/);
+    for (const over of [{ ipr_connected: null, ipr_source: 'unknown' as const }, { ipr_connected: 'pin.key@gw', ipr_source: 'unknown' as const }]) {
+      const c2 = new FakeControl(() => json(state(over)));
+      const d2 = deps({ control: c2, runner: new FakeRunner(false) });
+      await expect(up(d2, { build: false, ipr: 'pin.key@gw' }, d2.out)).rejects.toThrow(/could not be confirmed/);
+    }
+  });
+});
+
+describe('airlock down', () => {
+  it('removes the socket only when compose down succeeded', async () => {
+    const ok = new FakeRunner(true);
+    const d = deps({ control: new FakeControl(() => json(state())), runner: ok });
+    writeFileSync(socketPath(d.stateDir), '');
+    expect(await down(d)).toBe(0);
+    expect(existsSync(socketPath(d.stateDir))).toBe(false);
+    for (const c of ok.calls) expect(c.env?.['AIRLOCK_STATE_DIR']).toBe(d.stateDir);
+
+    const bad = new FakeRunner(true);
+    bad.run = async (inv) => {
+      bad.calls.push(inv);
+      return { code: 1, stdout: '', stderr: 'boom' };
+    };
+    const d2 = deps({ control: new FakeControl(() => json(state())), runner: bad });
+    writeFileSync(socketPath(d2.stateDir), '');
+    expect(await down(d2)).not.toBe(0);
+    expect(existsSync(socketPath(d2.stateDir))).toBe(true);
+    expect(d2.errLines.join('\n')).toMatch(/kept/);
   });
 });
 
@@ -298,11 +357,24 @@ describe('the control endpoint', () => {
       r.calls.push(inv);
       return { code: 0, stdout: '{"state":"ready"}\n200', stderr: '' };
     };
-    const h = new HelperControl(r, '/s');
+    const h = new HelperControl(r, '/s', '10001');
     expect(await h.request('GET', '/state')).toEqual({ status: 200, body: '{"state":"ready"}' });
     const a = r.calls[0]!.args;
     expect(a).toEqual(expect.arrayContaining(['run', '--rm', '--network', 'none', '-v', '/s/run:/run/airlock']));
+    expect(a).toEqual(expect.arrayContaining(['--pull', 'never', '--cap-drop', 'ALL', '--read-only', '--user', '10001:10001']));
+    expect(HELPER_IMAGE).toBe('docker.io/library/airlock-box:dev');
+    expect(a).toContain(HELPER_IMAGE);
     expect(a.at(-1)).toBe('http://exit/state');
+  });
+
+  it('tells a socket nobody listens on from a helper that failed', async () => {
+    const r = new FakeRunner();
+    r.run = async () => ({ code: 7, stdout: '\n000', stderr: "curl: (7) Couldn't connect to server" });
+    await expect(new HelperControl(r, '/s', '10001').request('GET', '/state')).rejects.toMatchObject({ kind: 'refused' });
+    r.run = async () => ({ code: 125, stdout: '', stderr: 'Unable to find image' });
+    await expect(new HelperControl(r, '/s', '10001').request('GET', '/state')).rejects.toMatchObject({ kind: 'unknown' });
+    const dir = mkdtempSync(join(tmpdir(), 'airlock-sock-'));
+    await expect(new SocketControl(join(dir, 'none.sock')).request('GET', '/state')).rejects.toMatchObject({ kind: 'refused' });
   });
 });
 
@@ -383,6 +455,92 @@ describe('airlock survey', () => {
     expect(r.calls.filter((x) => x.args.includes('down')), 'cleaned up').toHaveLength(2);
   });
 
+  /** A control endpoint where every build goes ready and every probe passes; `onStart(n)` runs at the n-th start. */
+  function simpleControl(onStart: (n: number) => void = () => {}) {
+    let gen = 1;
+    let starts = 0;
+    return new FakeControl((m, path) => {
+      if (m === 'POST' && path === '/tunnel/stop') return json(state({ state: 'failed', error: 'stopped', generation: ++gen }));
+      if (m === 'POST' && path === '/tunnel/start') {
+        starts++;
+        onStart(starts);
+        return json(state({ state: 'connecting', generation: ++gen }));
+      }
+      if (m === 'POST' && path === '/probe') return json({ ok: true, ms: 900, generation: gen, error: null });
+      return json(state({ generation: gen }));
+    });
+  }
+  const restoreCalls = (r: FakeRunner) =>
+    r.find('up').filter((c) => c.env?.['AIRLOCK_PROBE_INTERVAL_MS'] !== '0');
+
+  it('--keep restores the normal probe interval instead of tearing exit down', async () => {
+    const r = new FakeRunner(false);
+    const out = mkdtempSync(join(tmpdir(), 'airlock-runs-'));
+    const d = deps({ control: simpleControl(), runner: r });
+    await survey(d, { builds: 1, watchS: 20, everyS: 10, out, keep: true });
+    expect(r.find('down')).toHaveLength(0);
+    const restore = restoreCalls(r);
+    expect(restore).toHaveLength(1);
+    expect(restore[0]!.env).toMatchObject({ AIRLOCK_PROBE_INTERVAL_MS: '30000' });
+    expect(restore[0]!.args).toContain('--force-recreate');
+  });
+
+  it('says so before recreating an exit it did not start, and restores it afterwards', async () => {
+    const r = new FakeRunner(true);
+    const out = mkdtempSync(join(tmpdir(), 'airlock-runs-'));
+    const d = deps({ control: simpleControl(), runner: r });
+    await survey(d, { builds: 1, watchS: 20, everyS: 10, out, keep: false });
+    expect(d.errLines.join('\n')).toMatch(/already running.*not started by this survey/);
+    expect(r.find('down'), 'an exit it did not start is not torn down').toHaveLength(0);
+    expect(restoreCalls(r)).toHaveLength(1);
+  });
+
+  it('an interrupt writes what it has, tears down the exit it started, and ends 130', async () => {
+    const r = new FakeRunner(false);
+    const out = mkdtempSync(join(tmpdir(), 'airlock-runs-'));
+    let fire: ((sig: NodeJS.Signals) => void) | undefined;
+    const d = deps({
+      control: simpleControl((n) => {
+        if (n === 2) fire?.('SIGINT');
+      }),
+      runner: r,
+      onInterrupt: (h) => {
+        fire = h;
+        return () => {
+          fire = undefined;
+        };
+      },
+    });
+    const err = await survey(d, { builds: 3, watchS: 20, everyS: 10, out, keep: false }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Interrupted);
+    expect(exitCodeFor(err)).toBe(130);
+    expect(r.find('down')).toHaveLength(2);
+    const dir = join(out, readdirSync(out)[0]!);
+    const saved = JSON.parse(readFileSync(join(dir, 'survey.json'), 'utf8'));
+    expect(saved.complete).toBe(false);
+    expect(saved.stopped).toMatch(/SIGINT/);
+    expect(saved.rows.length).toBeGreaterThanOrEqual(1);
+    expect(fire, 'the handler is removed').toBeUndefined();
+  });
+
+  it('a crash still tears down and keeps the rows written so far', async () => {
+    const r = new FakeRunner(false);
+    const out = mkdtempSync(join(tmpdir(), 'airlock-runs-'));
+    const d = deps({
+      control: simpleControl((n) => {
+        if (n === 2) throw new Error('control endpoint exploded');
+      }),
+      runner: r,
+    });
+    await expect(survey(d, { builds: 3, watchS: 20, everyS: 10, out, keep: false })).rejects.toThrow(/exploded/);
+    expect(r.find('down')).toHaveLength(2);
+    const dir = join(out, readdirSync(out)[0]!);
+    const saved = JSON.parse(readFileSync(join(dir, 'survey.json'), 'utf8'));
+    expect(saved.rows).toHaveLength(1);
+    expect(saved.complete).toBe(false);
+    expect(readFileSync(join(dir, 'survey.md'), 'utf8')).toMatch(/incomplete/);
+  });
+
   it('reads the neutral request\'s stage from curl', () => {
     const ok = '{"jsonrpc":"2.0","id":1,"result":"0x61"}\n200 0.002 0.8 2.1 3.4';
     expect(neutralResult(10, 0, ok)).toEqual({ t_s: 10, ok: true, stage: 'ok', curl_exit: 0, http: 200, total_ms: 3400 });
@@ -411,7 +569,7 @@ describe('airlock survey', () => {
     expect(row.probes_ok).toBe(2);
     expect(row.probe_failures_by_stage).toEqual({ tcp: 2, 'timeout at tls': 1 });
     expect(markdown({
-      mode: 'box', kind: 'tunnel-survival-survey', started: 's', finished: 'f', builds: 1, watch_s: 50, every_s: 10,
+      mode: 'box', kind: 'tunnel-survival-survey', complete: true, stopped: null, started: 's', finished: 'f', builds: 1, watch_s: 50, every_s: 10,
       ipr_pinned: null, neutral_ip: null, probe: 'p', note: 'n', rows: [row],
     })).toMatch(/2\/5 \| - \| - \| 20 \| 50 \|/);
     expect(runId(Date.UTC(2026, 11, 21, 4, 41, 12))).toBe('20261221-044112');

@@ -453,9 +453,65 @@ fn call_args(code: &str, open: usize) -> Vec<String> {
     args.into_iter().map(|a| a.trim().to_string()).collect()
 }
 
+/// Public items of the UDP module that would hand a `UdpSocket` to another
+/// module (which could then `.connect(`/`.send(` it unseen by this scan): a
+/// `pub fn` whose signature names it, a `pub use`/`type`/`static`/`const`
+/// naming it, a `pub` field of that type, or an `impl` that converts or
+/// dereferences to it.
+fn udp_exports(code: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let upto = |from: usize, stops: &[char]| -> &str {
+        let rest = &code[from..];
+        let end = rest
+            .find(|c: char| stops.contains(&c))
+            .unwrap_or(rest.len());
+        &rest[..end]
+    };
+    for (at, _) in code.match_indices("pub") {
+        let before = code[..at].chars().next_back();
+        let after = code[at + 3..].chars().next();
+        if before.is_some_and(is_ident) || after.is_some_and(is_ident) {
+            continue;
+        }
+        let mut rest = code[at + 3..].trim_start();
+        if rest.starts_with('(') {
+            rest = rest.split_once(')').map_or("", |(_, r)| r).trim_start();
+        }
+        let word: String = rest.chars().take_while(|c| is_ident(*c)).collect();
+        let span = match word.as_str() {
+            "struct" | "enum" | "mod" | "trait" | "impl" => continue,
+            "fn" | "async" | "unsafe" | "extern" => upto(at, &['{', ';']),
+            "use" | "type" | "static" | "const" => upto(at, &[';']),
+            _ => upto(at, &[',', ')', '}', ';']),
+        };
+        if span.contains("UdpSocket") {
+            out.push((
+                at,
+                format!("`UdpSocket` leaves {UDP_MODULE} through a public item"),
+            ));
+        }
+    }
+    for (at, _) in code.match_indices("impl") {
+        if code[..at].chars().next_back().is_some_and(is_ident)
+            || code[at + 4..].chars().next().is_some_and(is_ident)
+        {
+            continue;
+        }
+        let head = upto(at, &['{', ';']);
+        if head.contains("UdpSocket")
+            || ["Deref", "AsRef", "Borrow", "AsFd", "AsRawFd", "IntoRawFd"]
+                .iter()
+                .any(|t| has_word(head, t))
+        {
+            out.push((at, format!("`impl` exposing the socket in {UDP_MODULE}")));
+        }
+    }
+    out
+}
+
 /// The UDP module may only answer the sender of a received datagram.
 fn udp_violations(code: &str) -> Vec<(usize, String)> {
-    let mut out = Vec::new();
+    let mut out = udp_exports(code);
     for s in CONNECTED_SENDS {
         for (at, _) in code.match_indices(s) {
             out.push((at, format!("`{s}` in {UDP_MODULE}")));
@@ -700,6 +756,41 @@ fn udp_sockets_only_in_udp_rs_and_only_answering_the_sender() {
             .is_empty()
     );
     assert!(!udp("let f = |peer| s.send_to(&b, peer);").is_empty());
+}
+
+#[test]
+fn the_udp_socket_never_leaves_udp_rs() {
+    let udp = |src: &str| scan("src/udp.rs", src);
+    // Returning the socket lets another module connect it unseen.
+    assert_eq!(
+        udp(
+            "pub async fn bind(a: SocketAddr) -> io::Result<UdpSocket> { UdpSocket::bind(a).await }"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        udp("pub(crate) fn get(&self, x: u8) -> &UdpSocket { &self.0 }").len(),
+        1
+    );
+    assert_eq!(udp("pub use tokio::net::UdpSocket;").len(), 1);
+    assert_eq!(udp("pub struct Bound(pub UdpSocket);").len(), 1);
+    assert_eq!(udp("pub struct Bound { pub sock: UdpSocket }").len(), 1);
+    assert_eq!(
+        udp("impl Deref for Bound { type Target = X; fn deref(&self) -> &X { &self.0 } }").len(),
+        1
+    );
+    assert_eq!(
+        udp("impl From<Bound> for UdpSocket { fn from(b: Bound) -> Self { b.0 } }").len(),
+        1
+    );
+    // A private field behind an opaque type is fine.
+    assert_eq!(
+        udp("pub struct Bound(UdpSocket);
+            pub async fn bind(a: SocketAddr) -> io::Result<Bound> { Ok(Bound(UdpSocket::bind(a).await?)) }
+            pub fn local_addr(b: &Bound) -> io::Result<SocketAddr> { b.0.local_addr() }"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

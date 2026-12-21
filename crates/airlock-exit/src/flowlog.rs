@@ -8,28 +8,41 @@
 //! the next `seq` and `id` follow the largest ones in it.
 //!
 //! **Noise cannot erase evidence.**
-//! - Refusals that cost the box nothing (decided without a dial through the
-//!   tunnel, [`CHEAP_REFUSALS`]) are aggregated per `(proto, via, reason)`: at
-//!   most one individual line per second, plus one summary line per second
-//!   when more occurred (same schema, `host`/`ip` null, `port` 0, `bytes_up`
-//!   summed, and `"count": N`, the refusals it stands for). Totals not written
-//!   individually are in [`FlowLog::suppressed`] (`suppressed` in `/state`).
-//! - The file is capped at `max_bytes`, counted when a line is queued. When
-//!   the next line would pass the cap, nothing more is written: the file keeps
-//!   the oldest lines, [`FlowLog::is_full`] turns true (`flowlog_full` in
-//!   `/state`) and later lines are counted in [`FlowLog::dropped`]
-//!   (`flowlog_dropped`). The listeners then refuse new box connections and
-//!   DNS queries with `flowlog_full`, so no traffic crosses unlogged. Nothing
-//!   is rotated or overwritten.
+//! - Refusals that cost the box nothing (decided before any dial through the
+//!   tunnel, [`CHEAP_REFUSALS`]), and DNS answers from the cache or negative
+//!   ones ([`AGGREGATED_ANSWERS`]), are aggregated per destination: the key
+//!   is `(proto, via, verdict, reason, host, ip, port)`. The first line of a
+//!   key in a one-second window is written individually; repeats of it are
+//!   counted and written as one summary line for that key (its destination,
+//!   `"count": N`). At most [`MAX_KEYS`] distinct keys per
+//!   `(proto, via, verdict, reason)` get individual lines per window; the
+//!   rest go to one overflow summary line with `host`/`ip` null, `port` 0,
+//!   `"count"` and `"distinct"`. A flow marked with [`Flow::mark_dialed`]
+//!   (a dial through the tunnel or an upstream exchange started) is never
+//!   aggregated. Totals not written individually are in
+//!   [`FlowLog::suppressed`] (`suppressed` in `/state`).
+//! - The file is capped at `max_bytes`, counted when a line is queued. At
+//!   `max_bytes - headroom` the log is *full* ([`FlowLog::is_full`],
+//!   `flowlog_full` in `/state`; also computed when an existing file is
+//!   opened): the listeners refuse new box connections and DNS queries, and
+//!   only flows that were already open when it became full are still
+//!   written, into the headroom. Lines of flows begun after that (their
+//!   refusals included) stay in the ring and are counted in
+//!   [`FlowLog::dropped`]. Nothing is rotated or overwritten.
+//! - A line that cannot be written (write error, full writer queue) sets
+//!   [`FlowLog::is_failed`] (`flowlog_failed` in `/state`): the listeners
+//!   refuse everything with `flowlog_failed` and open relays are cut
+//!   ([`FlowLog::failed_signal`]), because nothing could be logged.
 //!
 //! File writes happen on a dedicated thread fed by a bounded channel: a slow
-//! or stalled disk never blocks a connection. A line that cannot be written
-//! (write error, full channel) is counted in [`FlowLog::errors`]
-//! (`flowlog_errors` in `/state`); the ring still has it. `GET /flows` reads
-//! from the file when the cursor is older than the ring.
+//! or stalled disk never blocks a connection. Failed writes are counted in
+//! [`FlowLog::errors`] (`flowlog_errors`); the ring still has the lines.
+//! `GET /flows` reads from the file when the cursor is older than the ring.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{File, OpenOptions};
+use std::hash::{Hash, Hasher};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -38,20 +51,33 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 
 /// Default cap for the flow-log file (`AIRLOCK_FLOWLOG_MAX_BYTES`): 64 MiB.
 pub const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Default room below the cap kept for the end-lines of flows already open
+/// when the log becomes full (`AIRLOCK_FLOWLOG_HEADROOM_BYTES`): 4 MiB.
+pub const DEFAULT_HEADROOM: u64 = 4 * 1024 * 1024;
+
+/// Distinct destinations per `(proto, via, verdict, reason)` and window that
+/// get an individual line; the rest share one overflow summary line.
+pub const MAX_KEYS: usize = 64;
+
+/// DNS answers (verdict `tunnelled`) that are aggregated like cheap
+/// refusals: from the cache, or negative.
+pub const AGGREGATED_ANSWERS: &[&str] = &["cache", "nxdomain", "no_a_record", "formerr"];
 
 /// Lines waiting for the writer thread before new ones are dropped (and
 /// counted as errors).
 const QUEUE: usize = 65_536;
 
 /// Refusals decided without a dial through the tunnel: a box can produce
-/// them as fast as it can send packets, so they are aggregated (at most one
-/// individual line per second per `(proto, via, reason)`, plus a summary line
-/// with `count`). Refusals after a dial or an upstream exchange
-/// (`connect_timeout`, `connect_failed`, `resolve_failed`, `upstream_failed`,
-/// `client_gone`, …) are always written individually.
+/// them as fast as it can send packets, so they are aggregated per
+/// destination (see the module doc). Refusals after a dial or an upstream
+/// exchange (`connect_timeout`, `connect_failed`, `resolve_failed`,
+/// `upstream_failed`, `client_gone`, and `tunnel_failed`/`tunnel_stopped`
+/// on a flow marked [`Flow::mark_dialed`]) are always written individually.
 pub const CHEAP_REFUSALS: &[&str] = &[
     "bad_query",
     "too_many_queries",
@@ -71,6 +97,7 @@ pub const CHEAP_REFUSALS: &[&str] = &[
     "tunnel_failed",
     "tunnel_stopped",
     "flowlog_full",
+    "flowlog_failed",
 ];
 
 /// The aggregation window.
@@ -96,9 +123,13 @@ pub struct FlowRecord {
     pub bytes_down: u64,
     pub ms_connect: Option<u64>,
     pub ms_total: Option<u64>,
-    /// Only on a summary line: how many refusals it stands for.
+    /// Only on a summary line: how many flows it stands for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
+    /// Only on an overflow summary line: how many distinct destinations
+    /// its `count` covers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distinct: Option<u64>,
 }
 
 /// Where flow-log lines go. Runs on the writer thread, never on a connection.
@@ -123,27 +154,60 @@ enum Msg {
     Flush(mpsc::Sender<()>),
 }
 
-/// One aggregation window for one `(proto, via, reason)`.
-struct Window {
-    started: Instant,
+/// `(proto, via, verdict, reason)`: the group a budget of [`MAX_KEYS`]
+/// applies to.
+type Group = (String, String, String, String);
+/// `(host, ip, port)`: one destination within a group.
+type Dest = (Option<String>, Option<String>, u16);
+
+/// One destination's repeats within a window.
+#[derive(Default)]
+struct Repeats {
     extra: u64,
     bytes_up: u64,
+    bytes_down: u64,
 }
 
-type Key = (String, String, String);
+/// One aggregation window for one group.
+struct Window {
+    started: Instant,
+    keys: HashMap<Dest, Repeats>,
+    over_count: u64,
+    over_bytes_up: u64,
+    over_bytes_down: u64,
+    /// Hashes of the destinations that overflowed (their number is
+    /// `distinct`).
+    over_distinct: HashSet<u64>,
+}
+
+impl Window {
+    fn new() -> Self {
+        Window {
+            started: Instant::now(),
+            keys: HashMap::new(),
+            over_count: 0,
+            over_bytes_up: 0,
+            over_bytes_down: 0,
+            over_distinct: HashSet::new(),
+        }
+    }
+}
 
 pub struct FlowLog {
     next_id: AtomicU64,
     errors: Arc<AtomicU64>,
     dropped: AtomicU64,
     full: AtomicBool,
+    /// Set by a failed write (writer thread) or a full writer queue.
+    failed: Arc<AtomicBool>,
+    failed_token: CancellationToken,
     path: Option<PathBuf>,
     /// The ring, the next `seq`, the byte count and the writer queue: `seq`
     /// order, ring order and file order are the same because all of them
     /// change under this lock.
     ring: Mutex<Ring>,
     ring_cap: usize,
-    windows: Mutex<HashMap<Key, Window>>,
+    windows: Mutex<HashMap<Group, Window>>,
     suppressed: Mutex<BTreeMap<String, u64>>,
     counters: Mutex<BTreeMap<String, u64>>,
 }
@@ -155,6 +219,8 @@ struct Ring {
     /// Bytes in the file plus bytes queued for it.
     bytes: u64,
     max_bytes: u64,
+    /// Full at `max_bytes - headroom`.
+    headroom: u64,
 }
 
 /// What an existing file says about where to continue.
@@ -211,19 +277,22 @@ fn resume(path: &Path) -> io::Result<Resume> {
 
 impl FlowLog {
     /// Opens (appends to) `path`, creating its directory, capped at
-    /// [`DEFAULT_MAX_BYTES`]. `None` keeps the ring only.
+    /// [`DEFAULT_MAX_BYTES`] with [`DEFAULT_HEADROOM`]. `None` keeps the ring
+    /// only.
     pub fn open(path: Option<&Path>, ring_cap: usize) -> io::Result<Arc<Self>> {
-        Self::open_with(path, ring_cap, DEFAULT_MAX_BYTES)
+        Self::open_with(path, ring_cap, DEFAULT_MAX_BYTES, DEFAULT_HEADROOM)
     }
 
-    /// Like [`FlowLog::open`] with a file cap of `max_bytes`.
+    /// Like [`FlowLog::open`] with a file cap of `max_bytes`, full (refusing
+    /// new work) at `max_bytes - headroom`.
     pub fn open_with(
         path: Option<&Path>,
         ring_cap: usize,
         max_bytes: u64,
+        headroom: u64,
     ) -> io::Result<Arc<Self>> {
         let Some(path) = path else {
-            return Ok(Self::build(None, None, ring_cap, max_bytes, None));
+            return Ok(Self::build(None, None, ring_cap, max_bytes, headroom, None));
         };
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)?;
@@ -235,6 +304,7 @@ impl FlowLog {
             Some(path.to_path_buf()),
             ring_cap,
             max_bytes,
+            headroom,
             Some(r),
         ))
     }
@@ -242,7 +312,7 @@ impl FlowLog {
     /// A flow log writing to `sink` (tests use this to simulate a failing or
     /// stalled disk). No cap.
     pub fn with_sink(sink: Box<dyn Sink>, ring_cap: usize) -> Arc<Self> {
-        Self::build(Some(sink), None, ring_cap, u64::MAX, None)
+        Self::build(Some(sink), None, ring_cap, u64::MAX, 0, None)
     }
 
     fn build(
@@ -250,12 +320,17 @@ impl FlowLog {
         path: Option<PathBuf>,
         ring_cap: usize,
         max_bytes: u64,
+        headroom: u64,
         resume: Option<Resume>,
     ) -> Arc<Self> {
         let errors = Arc::new(AtomicU64::new(0));
+        let failed = Arc::new(AtomicBool::new(false));
+        let failed_token = CancellationToken::new();
         let writer = sink.map(|mut sink| {
             let (tx, rx) = mpsc::sync_channel::<Msg>(QUEUE);
             let errors = errors.clone();
+            let failed = failed.clone();
+            let token = failed_token.clone();
             std::thread::Builder::new()
                 .name("airlock-flowlog".into())
                 .spawn(move || {
@@ -264,7 +339,10 @@ impl FlowLog {
                             Msg::Line(line) => {
                                 if let Err(e) = sink.write_line(&line) {
                                     errors.fetch_add(1, Ordering::Relaxed);
-                                    tracing::error!(error = %e, "flow log write failed");
+                                    if !failed.swap(true, Ordering::SeqCst) {
+                                        tracing::error!(error = %e, "flow log write failed: refusing all box traffic and cutting open relays (flowlog_failed)");
+                                    }
+                                    token.cancel();
                                 }
                             }
                             Msg::Flush(done) => {
@@ -286,18 +364,33 @@ impl FlowLog {
                 "flow log continues an existing file"
             );
         }
+        let max_bytes = max_bytes.max(1);
+        let full_at = max_bytes.saturating_sub(headroom);
+        let full = writer.is_some() && bytes >= full_at;
+        if full {
+            tracing::error!(
+                bytes,
+                max_bytes,
+                headroom,
+                path = ?path,
+                "flow log already full when opened: new box connections and DNS queries are refused (flowlog_full) until the file is moved away and airlock-exit restarted"
+            );
+        }
         let log = Arc::new(FlowLog {
             next_id: AtomicU64::new(max_id + 1),
             errors,
             dropped: AtomicU64::new(0),
-            full: AtomicBool::new(false),
+            full: AtomicBool::new(full),
+            failed,
+            failed_token,
             path,
             ring: Mutex::new(Ring {
                 next_seq: max_seq + 1,
                 recs: VecDeque::with_capacity(ring_cap.min(4096)),
                 writer,
                 bytes,
-                max_bytes: max_bytes.max(1),
+                max_bytes,
+                headroom,
             }),
             ring_cap: ring_cap.max(1),
             windows: Mutex::new(HashMap::new()),
@@ -329,6 +422,8 @@ impl FlowLog {
         Flow {
             log: self.clone(),
             started: Instant::now(),
+            admitted: !self.is_full(),
+            dialed: false,
             rec: Some(FlowRecord {
                 t: iso8601_now(),
                 id,
@@ -345,6 +440,7 @@ impl FlowLog {
                 ms_connect: None,
                 ms_total: None,
                 count: None,
+                distinct: None,
             }),
         }
     }
@@ -406,9 +502,34 @@ impl FlowLog {
         self.errors.load(Ordering::Relaxed)
     }
 
-    /// True once the file reached its cap; nothing more is written to it.
+    /// True once the file reached `max_bytes - headroom` (or was opened
+    /// there): new work is refused, and only flows already open are still
+    /// written.
     pub fn is_full(&self) -> bool {
         self.full.load(Ordering::Relaxed)
+    }
+
+    /// True once a line could not be written (write error or full writer
+    /// queue): every box connection and DNS query is refused and open
+    /// relays are cut.
+    pub fn is_failed(&self) -> bool {
+        self.failed.load(Ordering::SeqCst)
+    }
+
+    /// Cancelled when the log fails ([`FlowLog::is_failed`]); relays select
+    /// on it.
+    pub fn failed_signal(&self) -> CancellationToken {
+        self.failed_token.clone()
+    }
+
+    fn set_failed(&self, why: &str) {
+        if !self.failed.swap(true, Ordering::SeqCst) {
+            tracing::error!(
+                why,
+                "flow log failed: refusing all box traffic and cutting open relays (flowlog_failed)"
+            );
+        }
+        self.failed_token.cancel();
     }
 
     /// Lines not written to the file because it was full.
@@ -449,12 +570,12 @@ impl FlowLog {
         }
     }
 
-    /// Writes the summary line of every window that has ended (all of them
+    /// Writes the summary lines of every window that has ended (all of them
     /// with `all`).
     pub fn flush_windows(&self, all: bool) {
-        let ended: Vec<(Key, Window)> = {
+        let ended: Vec<(Group, Window)> = {
             let mut w = lock(&self.windows);
-            let keys: Vec<Key> = w
+            let keys: Vec<Group> = w
                 .iter()
                 .filter(|(_, v)| all || v.started.elapsed() >= WINDOW)
                 .map(|(k, _)| k.clone())
@@ -463,91 +584,140 @@ impl FlowLog {
                 .filter_map(|k| w.remove(&k).map(|v| (k, v)))
                 .collect()
         };
-        for ((proto, via, reason), win) in ended {
-            if win.extra > 0 {
-                self.summary(proto, via, reason, win.extra, win.bytes_up);
-            }
+        for (group, win) in ended {
+            self.summarise(&group, win);
         }
     }
 
-    fn summary(&self, proto: String, via: String, reason: String, count: u64, bytes_up: u64) {
+    /// The summary lines of one ended window: one per destination that
+    /// repeated, then the overflow line.
+    fn summarise(&self, group: &Group, win: Window) {
+        let mut dests: Vec<(Dest, Repeats)> =
+            win.keys.into_iter().filter(|(_, r)| r.extra > 0).collect();
+        dests.sort_by(|a, b| a.0.cmp(&b.0));
+        for ((host, ip, port), r) in dests {
+            self.summary(
+                group,
+                (host, ip, port),
+                r.extra,
+                None,
+                (r.bytes_up, r.bytes_down),
+            );
+        }
+        if win.over_count > 0 {
+            self.summary(
+                group,
+                (None, None, 0),
+                win.over_count,
+                Some(win.over_distinct.len() as u64),
+                (win.over_bytes_up, win.over_bytes_down),
+            );
+        }
+    }
+
+    fn summary(
+        &self,
+        (proto, via, verdict, reason): &Group,
+        (host, ip, port): Dest,
+        count: u64,
+        distinct: Option<u64>,
+        (bytes_up, bytes_down): (u64, u64),
+    ) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        self.write_line(FlowRecord {
-            t: iso8601_now(),
-            id,
-            seq: 0,
-            proto,
-            via,
-            host: None,
-            ip: None,
-            port: 0,
-            verdict: "refused".into(),
-            reason: Some(reason),
-            bytes_up,
-            bytes_down: 0,
-            ms_connect: None,
-            ms_total: None,
-            count: Some(count),
-        });
+        let admitted = !self.is_full();
+        self.write_line(
+            FlowRecord {
+                t: iso8601_now(),
+                id,
+                seq: 0,
+                proto: proto.clone(),
+                via: via.clone(),
+                host,
+                ip,
+                port,
+                verdict: verdict.clone(),
+                reason: Some(reason.clone()),
+                bytes_up,
+                bytes_down,
+                ms_connect: None,
+                ms_total: None,
+                count: Some(count),
+                distinct,
+            },
+            admitted,
+        );
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Ring> {
         lock(&self.ring)
     }
 
-    /// A finished flow: aggregated if it is a cheap refusal, else written.
-    fn write(&self, rec: FlowRecord) {
-        let cheap = rec.verdict == "refused"
-            && rec
-                .reason
-                .as_deref()
-                .is_some_and(|r| CHEAP_REFUSALS.contains(&r));
-        if cheap {
-            let key = (
-                rec.proto.clone(),
-                rec.via.clone(),
-                rec.reason.clone().unwrap_or_default(),
-            );
-            let mut ended = None;
-            let fresh = Window {
-                started: Instant::now(),
-                extra: 0,
-                bytes_up: 0,
-            };
-            let suppress = {
-                let mut w = lock(&self.windows);
-                match w.get_mut(&key) {
-                    Some(win) if win.started.elapsed() < WINDOW => {
-                        win.extra += 1;
-                        win.bytes_up += rec.bytes_up;
-                        true
-                    }
-                    Some(win) => {
-                        // The timer has not summarised this window yet.
-                        ended = Some((win.extra, win.bytes_up));
-                        *win = fresh;
-                        false
-                    }
-                    None => {
-                        w.insert(key.clone(), fresh);
-                        false
-                    }
-                }
-            };
-            if suppress {
-                *lock(&self.suppressed).entry(key.2).or_default() += 1;
-                return;
-            }
-            if let Some((extra, bytes)) = ended
-                && extra > 0
-            {
-                self.summary(key.0, key.1, key.2, extra, bytes);
-            }
+    /// Whether a finished flow is aggregated (see the module doc).
+    fn aggregated(rec: &FlowRecord, dialed: bool) -> bool {
+        if dialed {
+            return false;
         }
-        self.write_line(rec);
+        let Some(reason) = rec.reason.as_deref() else {
+            return false;
+        };
+        match rec.verdict.as_str() {
+            "refused" => CHEAP_REFUSALS.contains(&reason),
+            "tunnelled" => rec.proto == "dns" && AGGREGATED_ANSWERS.contains(&reason),
+            _ => false,
+        }
     }
 
-    fn write_line(&self, mut rec: FlowRecord) {
+    /// A finished flow: aggregated, or written.
+    fn write(&self, rec: FlowRecord, admitted: bool, dialed: bool) {
+        if Self::aggregated(&rec, dialed) {
+            let group: Group = (
+                rec.proto.clone(),
+                rec.via.clone(),
+                rec.verdict.clone(),
+                rec.reason.clone().unwrap_or_default(),
+            );
+            let dest: Dest = (rec.host.clone(), rec.ip.clone(), rec.port);
+            let mut ended = None;
+            let individual = {
+                let mut w = lock(&self.windows);
+                let win = w.entry(group.clone()).or_insert_with(Window::new);
+                if win.started.elapsed() >= WINDOW {
+                    // The timer has not summarised this window yet.
+                    ended = Some(std::mem::replace(win, Window::new()));
+                }
+                if let Some(r) = win.keys.get_mut(&dest) {
+                    r.extra += 1;
+                    r.bytes_up += rec.bytes_up;
+                    r.bytes_down += rec.bytes_down;
+                    false
+                } else if win.keys.len() < MAX_KEYS {
+                    win.keys.insert(dest.clone(), Repeats::default());
+                    true
+                } else {
+                    let mut h = DefaultHasher::new();
+                    dest.hash(&mut h);
+                    win.over_distinct.insert(h.finish());
+                    win.over_count += 1;
+                    win.over_bytes_up += rec.bytes_up;
+                    win.over_bytes_down += rec.bytes_down;
+                    false
+                }
+            };
+            if let Some(old) = ended {
+                self.summarise(&group, old);
+            }
+            if !individual {
+                *lock(&self.suppressed).entry(group.3).or_default() += 1;
+                return;
+            }
+        }
+        self.write_line(rec, admitted);
+    }
+
+    /// Writes one line to the ring, and to the file unless the log is full
+    /// and the line is not `admitted` (a flow begun before the log became
+    /// full), or the line would pass the cap.
+    fn write_line(&self, mut rec: FlowRecord, admitted: bool) {
         let mut ring = self.lock();
         rec.seq = ring.next_seq;
         ring.next_seq += 1;
@@ -555,21 +725,26 @@ impl FlowLog {
             let mut line = serde_json::to_vec(&rec).unwrap_or_default();
             line.push(b'\n');
             let n = line.len() as u64;
-            if self.full.load(Ordering::Relaxed) {
+            if self.full.load(Ordering::Relaxed) && !admitted {
                 self.dropped.fetch_add(1, Ordering::Relaxed);
             } else if ring.bytes.saturating_add(n) > ring.max_bytes {
-                self.full.store(true, Ordering::Relaxed);
+                self.mark_full(&ring);
                 self.dropped.fetch_add(1, Ordering::Relaxed);
-                tracing::error!(
-                    max_bytes = ring.max_bytes,
-                    path = ?self.path,
-                    "flow log full: nothing more is written; new box connections and DNS queries are refused (flowlog_full) until the file is moved away and airlock-exit restarted"
-                );
             } else if let Some(w) = &ring.writer {
                 match w.try_send(Msg::Line(line)) {
-                    Ok(()) => ring.bytes += n,
-                    Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
+                    Ok(()) => {
+                        ring.bytes += n;
+                        if ring.bytes >= ring.max_bytes.saturating_sub(ring.headroom) {
+                            self.mark_full(&ring);
+                        }
+                    }
+                    Err(TrySendError::Full(_)) => {
                         self.errors.fetch_add(1, Ordering::Relaxed);
+                        self.set_failed("writer queue full");
+                    }
+                    Err(TrySendError::Disconnected(_)) => {
+                        self.errors.fetch_add(1, Ordering::Relaxed);
+                        self.set_failed("writer thread gone");
                     }
                 }
             }
@@ -578,6 +753,17 @@ impl FlowLog {
             ring.recs.pop_front();
         }
         ring.recs.push_back(rec);
+    }
+
+    fn mark_full(&self, ring: &Ring) {
+        if !self.full.swap(true, Ordering::Relaxed) {
+            tracing::error!(
+                max_bytes = ring.max_bytes,
+                headroom = ring.headroom,
+                path = ?self.path,
+                "flow log full: new box connections and DNS queries are refused (flowlog_full); flows already open are still written into the headroom; move the file away and restart airlock-exit to resume"
+            );
+        }
     }
 }
 
@@ -589,6 +775,11 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub struct Flow {
     log: Arc<FlowLog>,
     started: Instant,
+    /// Begun while the log was not full: its line may use the headroom.
+    admitted: bool,
+    /// A dial through the tunnel (or an upstream exchange) started: never
+    /// aggregated.
+    dialed: bool,
     rec: Option<FlowRecord>,
 }
 
@@ -599,6 +790,12 @@ impl Flow {
 
     pub fn started(&self) -> Instant {
         self.started
+    }
+
+    /// A dial through the tunnel (or an upstream exchange) has started: the
+    /// line is written individually whatever its reason.
+    pub fn mark_dialed(&mut self) {
+        self.dialed = true;
     }
 
     fn rec(&mut self) -> &mut FlowRecord {
@@ -670,7 +867,7 @@ impl Flow {
     fn finish(&mut self) {
         if let Some(mut rec) = self.rec.take() {
             rec.ms_total = Some(self.started.elapsed().as_millis() as u64);
-            self.log.write(rec);
+            self.log.write(rec, self.admitted, self.dialed);
         }
     }
 }

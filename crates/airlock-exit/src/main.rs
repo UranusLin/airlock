@@ -84,6 +84,7 @@ async fn run() -> Result<(), String> {
         cfg.flow_log.as_deref(),
         cfg.flow_ring,
         cfg.flowlog_max_bytes,
+        cfg.flowlog_headroom,
     )
     .map_err(|e| format!("flow log {:?}: {e}", cfg.flow_log))?;
     // Readiness and watchdog probes exchange data: TLS and one DoH query

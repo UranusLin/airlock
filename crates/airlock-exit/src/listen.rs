@@ -297,9 +297,8 @@ fn inet_aton(host: &str) -> Option<Ipv4Addr> {
 fn http_status(reason: &str) -> &'static str {
     match reason {
         policy::NOT_PUBLIC => "403 Forbidden",
-        "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" | "flowlog_full" => {
-            "503 Service Unavailable"
-        }
+        "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" | "flowlog_full"
+        | "flowlog_failed" => "503 Service Unavailable",
         "connect_timeout" => "504 Gateway Timeout",
         "bad_request" => "400 Bad Request",
         "handshake_timeout" => "408 Request Timeout",
@@ -339,6 +338,32 @@ async fn read_http_head(client: &mut TcpStream) -> io::Result<(String, Vec<u8>)>
     }
 }
 
+/// What a CONNECT target asked for, for the log line of a refusal:
+/// `(host, ip, port)`. An IP literal goes in `ip`, anything else in `host`;
+/// the port is 0 if it cannot be read.
+pub fn describe_target(target: &str) -> (Option<String>, Option<String>, u16) {
+    if let Some(rest) = target.strip_prefix('[') {
+        let (addr, tail) = rest.split_once(']').unwrap_or((rest, ""));
+        let port = tail
+            .strip_prefix(':')
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(0);
+        return (None, Some(addr.to_string()), port);
+    }
+    let (host, port) = match target.rsplit_once(':') {
+        Some((h, p)) => (h, p.parse().unwrap_or(0)),
+        None => (target, 0),
+    };
+    if host.is_empty() {
+        return (None, None, port);
+    }
+    if host.parse::<Ipv4Addr>().is_ok() {
+        (None, Some(host.to_string()), port)
+    } else {
+        (Some(host.to_string()), None, port)
+    }
+}
+
 async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
     let mut flow = ctx.log.begin("tcp", "connect");
     let (head, rest) =
@@ -355,6 +380,11 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
         };
     let mut parts = head.lines().next().unwrap_or("").split_whitespace();
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    // Every refusal carries what was asked for.
+    let (host, ip, port) = describe_target(target);
+    flow.set_host(host);
+    flow.set_ip(ip);
+    flow.set_port(port);
     if !method.eq_ignore_ascii_case("CONNECT") {
         http_refuse(&mut client, "not_connect").await;
         return flow.refuse("not_connect");
@@ -404,8 +434,9 @@ async fn socks_reply(client: &mut TcpStream, rep: u8) -> io::Result<()> {
 
 enum SocksReq {
     Connect(Dest, u16),
-    /// Negotiation done; refuse with this reason (a reply is still owed).
-    Refuse(&'static str, Option<String>, u16),
+    /// Negotiation done; refuse with this reason (a reply is still owed):
+    /// the reason, the requested name, the requested address, the port.
+    Refuse(&'static str, Option<String>, Option<String>, u16),
 }
 
 async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
@@ -430,11 +461,12 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
     if req[0] != 5 {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "not SOCKS5"));
     }
-    let (dest, name) = match req[3] {
+    let (dest, name, addr) = match req[3] {
         1 => {
             let mut ip = [0u8; 4];
             client.read_exact(&mut ip).await?;
-            (Ok(Dest::V4(Ipv4Addr::from(ip))), None)
+            let ip = Ipv4Addr::from(ip);
+            (Ok(Dest::V4(ip)), None, Some(ip.to_string()))
         }
         3 => {
             let mut len = [0u8; 1];
@@ -442,12 +474,13 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
             let mut name = vec![0u8; len[0] as usize];
             client.read_exact(&mut name).await?;
             let name = String::from_utf8_lossy(&name).into_owned();
-            (parse_host(&name), Some(name))
+            (parse_host(&name), Some(name), None)
         }
         4 => {
             let mut ip = [0u8; 16];
             client.read_exact(&mut ip).await?;
-            (Err(ipv6_refusal(Ipv6Addr::from(ip))), None)
+            let ip = Ipv6Addr::from(ip);
+            (Err(ipv6_refusal(ip)), None, Some(ip.to_string()))
         }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "bad ATYP")),
     };
@@ -455,11 +488,16 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
     client.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
     if req[1] != 1 {
-        return Ok(SocksReq::Refuse("socks_cmd_not_supported", name, port));
+        return Ok(SocksReq::Refuse(
+            "socks_cmd_not_supported",
+            name,
+            addr,
+            port,
+        ));
     }
     Ok(match dest {
         Ok(d) => SocksReq::Connect(d, port),
-        Err(reason) => SocksReq::Refuse(reason, name, port),
+        Err(reason) => SocksReq::Refuse(reason, name, addr, port),
     })
 }
 
@@ -473,8 +511,9 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
     };
     let (dest, port) = match req {
         SocksReq::Connect(d, p) => (d, p),
-        SocksReq::Refuse(reason, name, port) => {
+        SocksReq::Refuse(reason, name, addr, port) => {
             flow.set_host(name);
+            flow.set_ip(addr);
             flow.set_port(port);
             let _ = socks_reply(&mut client, socks_rep(reason)).await;
             return flow.refuse(reason);
@@ -542,8 +581,10 @@ async fn dial_inner(
     if let Dest::Name(name) = &dest {
         flow.set_host(Some(name.clone()));
     }
-    // Fail closed: with the flow log full nothing is carried, because
-    // nothing could be logged.
+    // Fail closed: nothing is carried that could not be logged.
+    if ctx.log.is_failed() {
+        return Err("flowlog_failed");
+    }
     if ctx.log.is_full() {
         return Err("flowlog_full");
     }
@@ -551,6 +592,9 @@ async fn dial_inner(
     let ip = match dest {
         Dest::V4(ip) => ip,
         Dest::Name(name) => {
+            // A lookup through the tunnel is an exchange: what follows is
+            // not a cheap refusal.
+            flow.mark_dialed();
             let addrs = match ctx.resolver.resolve(&name).await {
                 Ok(a) if !a.is_empty() => a,
                 Ok(_) => return Err("no_a_record"),
@@ -571,6 +615,7 @@ async fn dial_inner(
         }
     };
     let addr = SocketAddrV4::new(ip, port);
+    flow.mark_dialed();
     let t0 = std::time::Instant::now();
     let attempt = tokio::time::timeout(ctx.connect_timeout, lease.tunnel.tcp_connect(addr));
     let result = tokio::select! {
@@ -664,6 +709,7 @@ async fn relay(
     let down = AtomicU64::new(0);
     let last = AtomicU64::new(0);
     let t0 = Instant::now();
+    let log_failed = ctx.log.failed_signal();
     let (cr, cw) = tokio::io::split(client);
     let (ur, mut uw) = tokio::io::split(upstream);
 
@@ -705,6 +751,8 @@ async fn relay(
                 }
                 _ = &mut idle => return Some("idle"),
                 _ = lease.cut.cancelled() => return Some(lease.cut.reason()),
+                // No traffic without a log.
+                _ = log_failed.cancelled() => return Some("flowlog_failed"),
             }
             if up_done && down_done {
                 return None;

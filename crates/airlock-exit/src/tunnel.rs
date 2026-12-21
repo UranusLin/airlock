@@ -13,15 +13,24 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
-/// The IPR address the Nym SDK most recently said it connects to.
-/// `nym_smolmix` 4.0.0 exposes no way to ask a tunnel which exit it uses;
-/// the SDK logs it (`Connecting to IP packet router at <address>`, at info,
-/// for an automatic choice and a pinned one alike), and [`IprCapture`] reads
-/// that event. Builds run one at a time, so the value read after a build is
-/// that build's exit.
-static IPR_SEEN: Mutex<Option<String>> = Mutex::new(None);
+// Which exit a build connected to. `nym_smolmix` 4.0.0 exposes no way to ask
+// a tunnel which exit (IPR) it uses; the SDK logs it (`Connecting to IP
+// packet router at <address>`, at info, for an automatic choice and a pinned
+// one alike, inline in the future that `build()` awaits). [`IprCapture`]
+// reads that event into the slot of the build whose future emitted it: a
+// task-local scope set by [`capture_ipr`], so builds that overlap (one
+// abandoned, one current) never see each other's exit.
+tokio::task_local! {
+    static BUILD_IPR: Arc<Mutex<Option<String>>>;
+}
 
 const IPR_PREFIX: &str = "Connecting to IP packet router at ";
+
+/// `/state.ipr_source` once a build has completed: the SDK's connect message
+/// was seen, or not (a reworded message in a new SDK release shows here
+/// instead of as a silent null).
+pub const IPR_FROM_SDK_LOG: &str = "sdk_log";
+pub const IPR_UNKNOWN: &str = "unknown";
 
 /// The IPR address in the SDK's connect message, if this is that message.
 pub fn ipr_from_message(msg: &str) -> Option<String> {
@@ -31,8 +40,32 @@ pub fn ipr_from_message(msg: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Runs `fut` (a tunnel build) with its own IPR slot; returns its output and
+/// the IPR address the SDK logged while it ran, if any.
+pub async fn capture_ipr<F: Future>(fut: F) -> (F::Output, Option<String>) {
+    let slot = Arc::new(Mutex::new(None));
+    let out = BUILD_IPR.scope(slot.clone(), fut).await;
+    let seen = slot.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    (out, seen)
+}
+
+/// With a pinned exit, the build must have connected to it, and that must
+/// be confirmed by the SDK's own message: an unconfirmed pin fails closed.
+pub fn confirm_pin(pin: Option<&str>, seen: Option<&str>) -> Result<(), String> {
+    match (pin, seen) {
+        (None, _) => Ok(()),
+        (Some(_), None) => Err(
+            "the pinned exit could not be confirmed: the Nym SDK's connect message was not seen (ipr_source unknown)"
+                .into(),
+        ),
+        (Some(p), Some(s)) if p == s => Ok(()),
+        (Some(p), Some(s)) => Err(format!("connected to {s}, not the pinned {p}")),
+    }
+}
+
 /// A `tracing` layer that records the IPR address from the Nym SDK's connect
-/// message (whatever the log filter shows). Install it in the binary.
+/// message (whatever the log filter shows) into the current build's slot.
+/// Install it in the binary.
 pub struct IprCapture;
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for IprCapture {
@@ -51,7 +84,9 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for IprCapture {
         let mut m = Msg(None);
         event.record(&mut m);
         if let Some(ipr) = m.0.as_deref().and_then(ipr_from_message) {
-            *IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(ipr);
+            let _ = BUILD_IPR.try_with(|slot| {
+                *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(ipr);
+            });
         }
     }
 }
@@ -125,9 +160,13 @@ impl TunnelFactory for NymFactory {
             if let Some(ipr) = self.ipr {
                 builder = builder.ipr_address(ipr);
             }
-            *IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()) = None;
-            let inner = builder.build().await.map_err(|e| e.to_string())?;
-            let ipr = IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            let (built, ipr) = capture_ipr(builder.build()).await;
+            let inner = built.map_err(|e| e.to_string())?;
+            let pin = self.ipr.map(|r| r.to_string());
+            if let Err(e) = confirm_pin(pin.as_deref(), ipr.as_deref()) {
+                inner.shutdown().await;
+                return Err(e);
+            }
             let (dead, _) = watch::channel(None);
             Ok(Arc::new(NymTunnel { inner, dead, ipr }) as Arc<dyn Tunnel>)
         })
@@ -223,5 +262,60 @@ mod tests {
             None
         );
         assert_eq!(ipr_from_message("Connecting to IP packet router at "), None);
+    }
+
+    fn subscriber() -> impl tracing::Subscriber {
+        use tracing_subscriber::layer::SubscriberExt;
+        tracing_subscriber::registry().with(IprCapture)
+    }
+
+    #[tokio::test]
+    async fn the_layer_fills_the_slot_of_the_build_that_logged() {
+        let _g = tracing::subscriber::set_default(subscriber());
+        let ((), seen) = capture_ipr(async {
+            tracing::info!(
+                target: "nym_sdk::ipr_wrapper::ip_mix_stream",
+                "Connecting to IP packet router at {}",
+                "AbC.dEf@GhI"
+            );
+        })
+        .await;
+        assert_eq!(seen.as_deref(), Some("AbC.dEf@GhI"));
+        // Another crate's message, or a reworded one, is not taken.
+        let ((), seen) = capture_ipr(async {
+            tracing::info!(target: "other", "Connecting to IP packet router at X.Y@Z");
+            tracing::info!(target: "nym_sdk::x", "Opening IP tunnel via X.Y@Z");
+        })
+        .await;
+        assert_eq!(seen, None);
+        // Outside any build nothing is recorded and nothing breaks.
+        tracing::info!(target: "nym_sdk::x", "Connecting to IP packet router at A.B@C");
+    }
+
+    #[tokio::test]
+    async fn overlapping_builds_keep_their_own_exit() {
+        let _g = tracing::subscriber::set_default(subscriber());
+        let (release_a, wait_a) = tokio::sync::oneshot::channel::<()>();
+        let a = capture_ipr(async move {
+            tracing::info!(target: "nym_sdk::s", "Connecting to IP packet router at A.a@G1");
+            let _ = wait_a.await;
+        });
+        let b = capture_ipr(async move {
+            tracing::info!(target: "nym_sdk::s", "Connecting to IP packet router at B.b@G2");
+            let _ = release_a.send(());
+        });
+        let (((), sa), ((), sb)) = tokio::join!(a, b);
+        assert_eq!(sa.as_deref(), Some("A.a@G1"));
+        assert_eq!(sb.as_deref(), Some("B.b@G2"));
+    }
+
+    #[test]
+    fn a_pinned_exit_that_cannot_be_confirmed_fails_closed() {
+        assert!(confirm_pin(None, None).is_ok());
+        assert!(confirm_pin(None, Some("x@y")).is_ok());
+        assert!(confirm_pin(Some("a@b"), Some("a@b")).is_ok());
+        let unknown = confirm_pin(Some("a@b"), None).unwrap_err();
+        assert!(unknown.contains("ipr_source unknown"), "{unknown}");
+        assert!(confirm_pin(Some("a@b"), Some("c@d")).is_err());
     }
 }

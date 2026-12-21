@@ -37,7 +37,7 @@ fn seq_follows_write_order_not_start_order() {
 fn at_the_cap_the_file_keeps_the_oldest_lines_and_stops() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("flows.jsonl");
-    let log = FlowLog::open_with(Some(&path), 100, 1000).unwrap();
+    let log = FlowLog::open_with(Some(&path), 100, 1000, 0).unwrap();
     for _ in 0..40 {
         log.begin("tcp", "connect").refuse("connect_failed");
     }
@@ -268,4 +268,251 @@ async fn flowlog_errors_are_visible_in_state() {
     let (_, body) = control(addr, "GET", "/state").await;
     let v: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["flowlog_errors"], 1, "{v}");
+}
+
+// ------------------------------------------- evidence rulings (Task 4 review)
+
+fn file_lines(path: &std::path::Path) -> Vec<Value> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_burst_of_distinct_destinations_is_bounded_and_summarised_with_distinct() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 100_000).unwrap();
+    for i in 0..1000u32 {
+        let mut f = log.begin("tcp", "transparent");
+        f.set_ip(Some(format!("10.{}.{}.1", i / 256, i % 256)));
+        f.set_port(443);
+        f.refuse("destination_not_public");
+    }
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    let single: Vec<&Value> = lines.iter().filter(|l| l.get("count").is_none()).collect();
+    let over: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l.get("distinct").is_some())
+        .collect();
+    assert!(
+        !over.is_empty(),
+        "no overflow summary: {} lines",
+        lines.len()
+    );
+    assert!(
+        single.len() <= 64 * over.len(),
+        "{} individual lines for {} windows",
+        single.len(),
+        over.len()
+    );
+    assert!(lines.len() < 200, "{} lines for one burst", lines.len());
+    let singles: std::collections::HashSet<&str> =
+        single.iter().map(|l| l["ip"].as_str().unwrap()).collect();
+    assert_eq!(singles.len(), single.len(), "individual lines are distinct");
+    let distinct: u64 = over.iter().map(|l| l["distinct"].as_u64().unwrap()).sum();
+    let count: u64 = over.iter().map(|l| l["count"].as_u64().unwrap()).sum();
+    assert_eq!(single.len() as u64 + distinct, 1000);
+    assert_eq!(single.len() as u64 + count, 1000);
+    for o in &over {
+        assert!(o["ip"].is_null() && o["port"] == 0, "{o}");
+        assert_eq!(o["reason"], "destination_not_public");
+    }
+}
+
+#[test]
+fn every_distinct_refused_destination_keeps_its_own_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 1000).unwrap();
+    // The same destination 50 times, and three others once.
+    for _ in 0..50 {
+        let mut f = log.begin("tcp", "transparent");
+        f.set_ip(Some("10.0.0.1".into()));
+        f.set_port(80);
+        f.refuse("destination_not_public");
+    }
+    for ip in ["10.0.0.2", "10.0.0.3", "10.0.0.4"] {
+        let mut f = log.begin("tcp", "transparent");
+        f.set_ip(Some(ip.into()));
+        f.set_port(80);
+        f.refuse("destination_not_public");
+    }
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    for ip in ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"] {
+        assert!(
+            lines
+                .iter()
+                .any(|l| l["ip"] == ip && l.get("count").is_none()),
+            "{ip} missing: {lines:?}"
+        );
+    }
+    let repeat: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l["ip"] == "10.0.0.1" && l.get("count").is_some())
+        .collect();
+    assert_eq!(repeat.len(), 1, "{lines:?}");
+    assert_eq!(repeat[0]["count"], 49, "the summary keeps its destination");
+    assert_eq!(repeat[0]["port"], 80);
+}
+
+#[test]
+fn cached_and_negative_dns_answers_are_aggregated_per_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 10_000).unwrap();
+    for _ in 0..500 {
+        let mut f = log.begin("dns", "dns");
+        f.set_host(Some("a.test".into()));
+        f.set_port(53);
+        f.answered(Some("cache"), 30, 46);
+    }
+    for _ in 0..3 {
+        let mut f = log.begin("dns", "dns");
+        f.set_host(Some("b.test".into()));
+        f.set_port(53);
+        f.answered(Some("nxdomain"), 30, 30);
+    }
+    // A fresh answer (reason null) is never aggregated.
+    for _ in 0..3 {
+        let mut f = log.begin("dns", "dns");
+        f.set_host(Some("c.test".into()));
+        f.set_port(53);
+        f.answered(None, 30, 46);
+    }
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    let of = |h: &str| -> Vec<&Value> { lines.iter().filter(|l| l["host"] == h).collect() };
+    let a = of("a.test");
+    assert_eq!(a.len(), 2, "{a:?}");
+    assert_eq!(a[1]["count"], 499);
+    assert_eq!(a[1]["verdict"], "tunnelled");
+    assert_eq!(a[1]["reason"], "cache");
+    let b = of("b.test");
+    assert_eq!(b.len(), 2, "{b:?}");
+    assert_eq!(b[1]["count"], 2);
+    assert_eq!(of("c.test").len(), 3);
+}
+
+#[test]
+fn refusals_after_a_dial_started_are_ordinary_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 1000).unwrap();
+    for _ in 0..5 {
+        let mut f = log.begin("tcp", "connect");
+        f.set_ip(Some("1.2.3.4".into()));
+        f.set_port(443);
+        f.mark_dialed();
+        f.refuse("tunnel_failed");
+    }
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    assert_eq!(lines.len(), 5, "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.get("count").is_none() && l["ip"] == "1.2.3.4")
+    );
+}
+
+/// Writes `n` bytes of valid flow-log lines.
+fn fill(path: &std::path::Path, n: usize) {
+    let line = |seq: usize| {
+        format!(
+            "{{\"t\":\"2026-12-21T00:00:00.000Z\",\"id\":{seq},\"seq\":{seq},\"proto\":\"tcp\",\"via\":\"connect\",\"host\":null,\"ip\":\"1.2.3.4\",\"port\":443,\"verdict\":\"tunnelled\",\"reason\":null,\"bytes_up\":1,\"bytes_down\":1,\"ms_connect\":1,\"ms_total\":1}}\n"
+        )
+    };
+    let mut out = String::new();
+    let mut seq = 1;
+    while out.len() < n {
+        out.push_str(&line(seq));
+        seq += 1;
+    }
+    std::fs::write(path, out).unwrap();
+}
+
+#[test]
+fn a_file_already_at_the_limit_is_full_when_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    fill(&path, 3000);
+    let log = FlowLog::open_with(Some(&path), 100, 4000, 2000).unwrap();
+    assert!(log.is_full(), "full must be known before any connection");
+    // Below max - headroom it is not.
+    let path2 = dir.path().join("small.jsonl");
+    fill(&path2, 500);
+    let log2 = FlowLog::open_with(Some(&path2), 100, 4000, 2000).unwrap();
+    assert!(!log2.is_full());
+}
+
+#[test]
+fn past_max_minus_headroom_only_flows_already_open_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open_with(Some(&path), 1000, 6000, 2000).unwrap();
+    let open = {
+        let mut f = log.begin("tcp", "transparent");
+        f.set_ip(Some("9.9.9.9".into()));
+        f.set_port(443);
+        f
+    };
+    let mut n = 0;
+    while !log.is_full() {
+        let mut f = log.begin("tcp", "connect");
+        f.set_ip(Some("1.2.3.4".into()));
+        f.set_port(443);
+        f.refuse("connect_failed");
+        n += 1;
+        assert!(n < 1000);
+    }
+    // New work after full is not written, however much of it there is.
+    for _ in 0..500 {
+        let mut f = log.begin("tcp", "connect");
+        f.set_ip(Some("5.6.7.8".into()));
+        f.set_port(443);
+        f.refuse("connect_failed");
+    }
+    open.tunnelled(None, 10, 100, 200);
+    log.flush_windows(true);
+    log.flush();
+    let lines = file_lines(&path);
+    assert!(
+        lines.iter().any(|l| l["ip"] == "9.9.9.9"),
+        "the open flow's end-line is in the file"
+    );
+    assert!(!lines.iter().any(|l| l["ip"] == "5.6.7.8"));
+    assert!(std::fs::metadata(&path).unwrap().len() <= 6000);
+}
+
+struct FailAfter(Arc<std::sync::atomic::AtomicBool>);
+impl Sink for FailAfter {
+    fn write_line(&mut self, _line: &[u8]) -> io::Result<()> {
+        if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+            Err(io::Error::other("disk on fire"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[test]
+fn a_write_error_sets_flowlog_failed() {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let log = FlowLog::with_sink(Box::new(FailAfter(flag.clone())), 100);
+    log.begin("tcp", "connect").refuse("connect_failed");
+    log.flush();
+    assert!(!log.is_failed());
+    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    log.begin("tcp", "connect").refuse("connect_failed");
+    log.flush();
+    assert!(log.is_failed());
 }

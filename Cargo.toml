@@ -1,21 +1,23 @@
 [workspace]
 resolver = "3"
 # vendor/nym-sdk is a member only so its unit tests (with the patch's) can
-# run: `cargo test -p nym-sdk --lib stream`. Plain cargo commands act on
-# airlock-exit alone.
+# run: `cargo test -p nym-sdk --lib stream`. Plain cargo commands (build,
+# test, clippy) act on airlock-exit alone (default-members), and
+# vendor/nym-sdk/rustfmt.toml keeps `cargo fmt` off the vendored code.
 members = ["crates/airlock-exit", "vendor/nym-sdk"]
 default-members = ["crates/airlock-exit"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.100"
-license = "MIT"
+license = "Apache-2.0"
 
 [profile.release]
 strip = true
 
 # nym-sdk 4.0.0 with one change (vendor/nym-sdk/src/mixnet/stream/mod.rs,
-# "AIRLOCK PATCH"): the stream's reorder buffer skips a gap after 2 s instead
-# of holding every later frame until 8 MiB are pending. See docs/exit.md.
+# "AIRLOCK PATCH"): the stream's reorder buffer skips a gap once a frame has
+# waited 2 s behind it, instead of holding every later frame until 8 MiB are
+# pending. See vendor/nym-sdk/NOTICE.airlock and docs/exit.md.
 [patch.crates-io]
 nym-sdk = { path = "vendor/nym-sdk" }

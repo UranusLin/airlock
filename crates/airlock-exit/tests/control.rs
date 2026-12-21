@@ -38,6 +38,8 @@ async fn state_reports_ready_with_schema() {
         "suppressed",
         "aaaa_empty",
         "ipr_connected",
+        "ipr_source",
+        "flowlog_failed",
         "last_probe_error",
     ];
     want.sort();
@@ -49,6 +51,8 @@ async fn state_reports_ready_with_schema() {
     assert!(v["suppressed"].is_object());
     assert!(v["generation"].as_u64().unwrap() >= 1);
     assert_eq!(v["ipr_connected"], "fake.client@fakegateway");
+    assert_eq!(v["ipr_source"], "sdk_log");
+    assert_eq!(v["flowlog_failed"], false);
 }
 
 #[tokio::test]

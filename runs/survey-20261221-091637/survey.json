@@ -1,0 +1,3471 @@
+{
+  "mode": "box",
+  "kind": "tunnel-survival-survey",
+  "complete": true,
+  "stopped": null,
+  "started": "2026-12-21T09:16:37.829Z",
+  "finished": "2026-12-21T09:45:49.668Z",
+  "builds": 10,
+  "watch_s": 180,
+  "every_s": 10,
+  "ipr_pinned": null,
+  "neutral_ip": "104.20.24.117",
+  "probe": "POST /probe: one DoH A query for example.com on the connection the readiness probe opened (one cold reconnect, across both upstreams, before it counts as failed); ok = NOERROR; limit 20 s, 10 s on the open connection (readiness 20 s); neutral: box curl POST eth_chainId to https://bsc-testnet-rpc.publicnode.com, by name (box resolver, DoH) and by a fixed address (--resolve, no DoH), 15 s each",
+  "note": "The exit gateway is read from the Nym SDK's \"Connecting to IP packet router at <address>\" log line (nym-smolmix 4.0.0 exposes no API for it); the exit IP is what api.ipify.org saw from the box. A probe reuses the connection the readiness probe opened and reconnects once before it fails; the neutral requests open a new connection (tunnel connect, TLS) every time, so they also measure how often fresh connects through the mixnet complete. \"2 failures in a row\" is what exit's watchdog acts on.",
+  "rows": [
+    {
+      "build": 1,
+      "started": "2026-12-21T09:17:06.076Z",
+      "outcome": "ready",
+      "ipr": "5oNbgjCV8JhDRi9rnkmawEmzxkob1p9nuzY5MSW23BJk.9qCg9TUmnZpJdXVwkDuJr4C9odcqK3bFuEw15A2a1VKN@BjW7W7aCtdaePQbWEQM9faxgasiWjqGSR9ez7jkionQs",
+      "gateway": "BjW7W7aCtdaePQbWEQM9faxgasiWjqGSR9ez7jkionQs",
+      "generation": 3,
+      "error": null,
+      "setup_ms": 9202,
+      "first_probe_ms": 11535,
+      "exit_ip": "91.226.227.49",
+      "watch_s": 180,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 659,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 1180,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 1158,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 768,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 927,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 1429,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 2559,
+          "error": null
+        },
+        {
+          "t_s": 85,
+          "ok": true,
+          "ms": 1230,
+          "error": null
+        },
+        {
+          "t_s": 92,
+          "ok": true,
+          "ms": 1081,
+          "error": null
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "ms": 1296,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 955,
+          "error": null
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "ms": 1456,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 1411,
+          "error": null
+        },
+        {
+          "t_s": 145,
+          "ok": true,
+          "ms": 3131,
+          "error": null
+        },
+        {
+          "t_s": 154,
+          "ok": true,
+          "ms": 627,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 987,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 947,
+          "error": null
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "ms": 1038,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9327
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8120
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "http",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15071
+        },
+        {
+          "t_s": 85,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 92,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4261
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6636
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 120,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "tcp",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15011
+        },
+        {
+          "t_s": 145,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 154,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4184
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6788
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10843
+        }
+      ],
+      "neutral_ok": 7,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9515
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4996
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5627
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 85,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5916
+        },
+        {
+          "t_s": 92,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 100,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9817
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6243
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 145,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8552
+        },
+        {
+          "t_s": 154,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8980
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 180,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_by_ip_ok": 8,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 2,
+      "started": "2026-12-21T09:20:39.038Z",
+      "outcome": "ready",
+      "ipr": "6HDsnVbZMPBr7qFtmxCRUwXWipNk5oXCZMZVbCzdq4Yh.75kKe3AiPv4G9aaxvrH1dik4HCRJEN4TpWn8mYLCDQTQ@Cz4oKe8rrr7tSGdXfGLfug2WNMfD5XZtYXBtvnjmHaaJ",
+      "gateway": "Cz4oKe8rrr7tSGdXfGLfug2WNMfD5XZtYXBtvnjmHaaJ",
+      "generation": 5,
+      "error": null,
+      "setup_ms": 8977,
+      "first_probe_ms": 5388,
+      "exit_ip": "159.89.174.132",
+      "watch_s": 180,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 2896,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 768,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 971,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 1156,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 901,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 990,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 1087,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 870,
+          "error": null
+        },
+        {
+          "t_s": 93,
+          "ok": true,
+          "ms": 906,
+          "error": null
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "ms": 924,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 1014,
+          "error": null
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "ms": 762,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 1366,
+          "error": null
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "ms": 1086,
+          "error": null
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "ms": 1103,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 644,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 810,
+          "error": null
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "ms": 827,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5300
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5471
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 12247
+        },
+        {
+          "t_s": 93,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5101
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5756
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5075
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5178
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4270
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 7285
+        },
+        {
+          "t_s": 150,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5418
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4725
+        },
+        {
+          "t_s": 180,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_ok": 11,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5118
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6264
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 7538
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5773
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 93,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 100,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 120,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 140,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6210
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5215
+        }
+      ],
+      "neutral_by_ip_ok": 6,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 3,
+      "started": "2026-12-21T09:23:59.453Z",
+      "outcome": "ready",
+      "ipr": "BzVHh4x1Wd24HswcfBWWMraeyKWywgksKgcdrhNP8N9c.5rEv6qBUP8KFsYaeHEZh6NCZ7fm42CVpnactxJHJpZiq@8UhUrSJ15NTywqwdXYXM9fdjrCRgMdCt1mQkPUqGMkyB",
+      "gateway": "8UhUrSJ15NTywqwdXYXM9fdjrCRgMdCt1mQkPUqGMkyB",
+      "generation": 7,
+      "error": null,
+      "setup_ms": 10488,
+      "first_probe_ms": 9317,
+      "exit_ip": "152.53.66.1",
+      "watch_s": 185,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 1312,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 806,
+          "error": null
+        },
+        {
+          "t_s": 35,
+          "ok": true,
+          "ms": 4848,
+          "error": null
+        },
+        {
+          "t_s": 51,
+          "ok": true,
+          "ms": 1006,
+          "error": null
+        },
+        {
+          "t_s": 56,
+          "ok": true,
+          "ms": 856,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 919,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 865,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 2916,
+          "error": null
+        },
+        {
+          "t_s": 94,
+          "ok": true,
+          "ms": 1113,
+          "error": null
+        },
+        {
+          "t_s": 106,
+          "ok": true,
+          "ms": 656,
+          "error": null
+        },
+        {
+          "t_s": 116,
+          "ok": true,
+          "ms": 3061,
+          "error": null
+        },
+        {
+          "t_s": 131,
+          "ok": true,
+          "ms": 2896,
+          "error": null
+        },
+        {
+          "t_s": 142,
+          "ok": true,
+          "ms": 726,
+          "error": null
+        },
+        {
+          "t_s": 154,
+          "ok": true,
+          "ms": 3287,
+          "error": null
+        },
+        {
+          "t_s": 162,
+          "ok": true,
+          "ms": 643,
+          "error": null
+        },
+        {
+          "t_s": 168,
+          "ok": true,
+          "ms": 2737,
+          "error": null
+        },
+        {
+          "t_s": 178,
+          "ok": true,
+          "ms": 1237,
+          "error": null
+        },
+        {
+          "t_s": 185,
+          "ok": true,
+          "ms": 828,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 35,
+          "ok": false,
+          "stage": "http",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15009
+        },
+        {
+          "t_s": 51,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5176
+        },
+        {
+          "t_s": 56,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 3695
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8782
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 13579
+        },
+        {
+          "t_s": 94,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 106,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 116,
+          "ok": false,
+          "stage": "http",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15004
+        },
+        {
+          "t_s": 131,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10537
+        },
+        {
+          "t_s": 142,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 154,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 162,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5150
+        },
+        {
+          "t_s": 168,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10319
+        },
+        {
+          "t_s": 178,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 185,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_ok": 7,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "tcp",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15005
+        },
+        {
+          "t_s": 35,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 51,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 56,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4365
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 94,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 11536
+        },
+        {
+          "t_s": 106,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9683
+        },
+        {
+          "t_s": 116,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 131,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 142,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 11942
+        },
+        {
+          "t_s": 154,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8000
+        },
+        {
+          "t_s": 162,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 168,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 178,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6950
+        },
+        {
+          "t_s": 185,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8796
+        }
+      ],
+      "neutral_by_ip_ok": 7,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 4,
+      "started": "2026-12-21T09:27:34.332Z",
+      "outcome": "ready",
+      "ipr": "DZiXNcFeG9gCbzvR2AsL32pNfFdar3ULemJvm2ci7F1h.8hNezsCQGzfXfZy8U86qUwpcycn6jTti3zQcd3MoD593@34AKgqd6bePSaZ3ZdAfPihDNgveuUfT3q4srkt8kpYzo",
+      "gateway": "34AKgqd6bePSaZ3ZdAfPihDNgveuUfT3q4srkt8kpYzo",
+      "generation": 9,
+      "error": null,
+      "setup_ms": 11643,
+      "first_probe_ms": 9668,
+      "exit_ip": "74.82.202.253",
+      "watch_s": 180,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 2729,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 925,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 918,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 4919,
+          "error": null
+        },
+        {
+          "t_s": 52,
+          "ok": true,
+          "ms": 876,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 1160,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 949,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 797,
+          "error": null
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "ms": 4328,
+          "error": null
+        },
+        {
+          "t_s": 105,
+          "ok": true,
+          "ms": 1100,
+          "error": null
+        },
+        {
+          "t_s": 115,
+          "ok": true,
+          "ms": 1340,
+          "error": null
+        },
+        {
+          "t_s": 121,
+          "ok": true,
+          "ms": 964,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 893,
+          "error": null
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "ms": 876,
+          "error": null
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "ms": 2612,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 1074,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 1140,
+          "error": null
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "ms": 776,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6034
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 52,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5816
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "tcp",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15011
+        },
+        {
+          "t_s": 105,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9917
+        },
+        {
+          "t_s": 115,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5252
+        },
+        {
+          "t_s": 121,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5307
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 7091
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5133
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5009
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4446
+        }
+      ],
+      "neutral_ok": 9,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6011
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 11667
+        },
+        {
+          "t_s": 52,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6712
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5356
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6864
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 105,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 115,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 121,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9413
+        },
+        {
+          "t_s": 140,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 150,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5911
+        },
+        {
+          "t_s": 180,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_by_ip_ok": 7,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 5,
+      "started": "2026-12-21T09:31:00.837Z",
+      "outcome": "probe_failed",
+      "ipr": "SUGku3jKsfpTyHV8TBvqZwngc4JpVRNMcFeiyTccy1K.4ayiAfXScW9LXLbwThmJJ3drGD6pa9eHDfymdhtBq44a@4M6Q21MyEmXtGBh7sb1Hcq4EsPMB57gzfuLLDeobGLky",
+      "gateway": "4M6Q21MyEmXtGBh7sb1Hcq4EsPMB57gzfuLLDeobGLky",
+      "generation": 11,
+      "error": "probe_failed: timeout at tcp dns10.quad9.net after 20000 ms",
+      "setup_ms": 9717,
+      "first_probe_ms": 20001,
+      "exit_ip": null,
+      "watch_s": 0,
+      "probes": [],
+      "probes_ok": 0,
+      "probes_failed": 0,
+      "neutral": [],
+      "neutral_ok": 0,
+      "neutral_by_ip": [],
+      "neutral_by_ip_ok": 0,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": false
+    },
+    {
+      "build": 6,
+      "started": "2026-12-21T09:31:31.598Z",
+      "outcome": "probe_failed",
+      "ipr": "2wqBhTjzB1be5jPdAQDLAWVUeHQBDRNReXcBuHyDvy7M.6n5gxv7wrer3ZvqePmm4jjeGFzuzwZk7iwh4EKcUeHM4@A9db5UipX6uEMncNLwAGJC3rCAiAPgfef1dWapKh2m78",
+      "gateway": "A9db5UipX6uEMncNLwAGJC3rCAiAPgfef1dWapKh2m78",
+      "generation": 13,
+      "error": "probe_failed: timeout at dns dns10.quad9.net after 20000 ms",
+      "setup_ms": 6933,
+      "first_probe_ms": 20001,
+      "exit_ip": null,
+      "watch_s": 0,
+      "probes": [],
+      "probes_ok": 0,
+      "probes_failed": 0,
+      "neutral": [],
+      "neutral_ok": 0,
+      "neutral_by_ip": [],
+      "neutral_by_ip_ok": 0,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": false
+    },
+    {
+      "build": 7,
+      "started": "2026-12-21T09:31:58.995Z",
+      "outcome": "ready",
+      "ipr": "DEiv9j6tcPE55f3UBttGSF3KWKJfn24NGQhLG1PYBJJL.e8BNkk2LbM4C3FX2sbcsEuQraQ1kkkzn3ptG6o5eso9@4pVq4QSCcq4zNCnBNCfyugPjVhVyGDCBDSW5rghg8oZS",
+      "gateway": "4pVq4QSCcq4zNCnBNCfyugPjVhVyGDCBDSW5rghg8oZS",
+      "generation": 15,
+      "error": null,
+      "setup_ms": 7871,
+      "first_probe_ms": 10908,
+      "exit_ip": "103.82.101.72",
+      "watch_s": 180,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 922,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 755,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 708,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 714,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 740,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 2040,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 791,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 694,
+          "error": null
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "ms": 741,
+          "error": null
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "ms": 772,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 743,
+          "error": null
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "ms": 683,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 1679,
+          "error": null
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "ms": 834,
+          "error": null
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "ms": 617,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 642,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 950,
+          "error": null
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "ms": 950,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4980
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5495
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6417
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4509
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6040
+        },
+        {
+          "t_s": 100,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5405
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4327
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 140,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4731
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4595
+        },
+        {
+          "t_s": 180,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_ok": 9,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5407
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4530
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6049
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5368
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 120,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5498
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5810
+        },
+        {
+          "t_s": 150,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5429
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9526
+        }
+      ],
+      "neutral_by_ip_ok": 8,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 8,
+      "started": "2026-12-21T09:35:28.094Z",
+      "outcome": "ready",
+      "ipr": "EZfQn9xTRMKKMhYS9FD36TdUDaiBkJkefgGiMKPa563h.C7FFPqMEpAv8JEyjWeRxmMyEEgBvVxviNKkcqNARMLmV@EXaGhVN2rKahb2GPn6xZzWeLr3LnrSCYBKr1iJJNpVMw",
+      "gateway": "EXaGhVN2rKahb2GPn6xZzWeLr3LnrSCYBKr1iJJNpVMw",
+      "generation": 17,
+      "error": null,
+      "setup_ms": 9461,
+      "first_probe_ms": 7060,
+      "exit_ip": null,
+      "watch_s": 180,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 6671,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 1048,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 1635,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 822,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 1006,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 7222,
+          "error": null
+        },
+        {
+          "t_s": 73,
+          "ok": true,
+          "ms": 2381,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 1074,
+          "error": null
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "ms": 840,
+          "error": null
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "ms": 863,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 750,
+          "error": null
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "ms": 786,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 1085,
+          "error": null
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "ms": 1084,
+          "error": null
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "ms": 795,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 805,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 880,
+          "error": null
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "ms": 1031,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8672
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4559
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9630
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 73,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6100
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4641
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5450
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4748
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 140,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6666
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 180,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_ok": 8,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5461
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 12236
+        },
+        {
+          "t_s": 73,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5317
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 100,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4244
+        },
+        {
+          "t_s": 120,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 8576
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5131
+        },
+        {
+          "t_s": 150,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4546
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5937
+        },
+        {
+          "t_s": 180,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 9049
+        }
+      ],
+      "neutral_by_ip_ok": 9,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 9,
+      "started": "2026-12-21T09:38:54.746Z",
+      "outcome": "ready",
+      "ipr": "EtVgZmkwzG2tnkFsVh7riny5BTBjZc4ws5StFzjBwQk6.7uxbB6YhiNo13XqGrRtoDjpoDsoNyiRj5Rj8zQ9gsfRr@BReGZ1WBMx55FD3xEWVxTzSoLq9teimJSQGMAAgfJoLa",
+      "gateway": "BReGZ1WBMx55FD3xEWVxTzSoLq9teimJSQGMAAgfJoLa",
+      "generation": 19,
+      "error": null,
+      "setup_ms": 10361,
+      "first_probe_ms": 5328,
+      "exit_ip": "152.53.144.147",
+      "watch_s": 184,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 663,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 549,
+          "error": null
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "ms": 595,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 544,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 623,
+          "error": null
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "ms": 806,
+          "error": null
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "ms": 1016,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 775,
+          "error": null
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "ms": 843,
+          "error": null
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "ms": 803,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 616,
+          "error": null
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "ms": 713,
+          "error": null
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "ms": 646,
+          "error": null
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "ms": 830,
+          "error": null
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "ms": 2577,
+          "error": null
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "ms": 956,
+          "error": null
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "ms": 2596,
+          "error": null
+        },
+        {
+          "t_s": 184,
+          "ok": true,
+          "ms": 672,
+          "error": null
+        }
+      ],
+      "probes_ok": 18,
+      "probes_failed": 0,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6123
+        },
+        {
+          "t_s": 30,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4254
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4476
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6087
+        },
+        {
+          "t_s": 60,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 3510
+        },
+        {
+          "t_s": 70,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4498
+        },
+        {
+          "t_s": 100,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 120,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5555
+        },
+        {
+          "t_s": 130,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4449
+        },
+        {
+          "t_s": 140,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 150,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 160,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4252
+        },
+        {
+          "t_s": 170,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 13532
+        },
+        {
+          "t_s": 184,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_ok": 10,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6168
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 30,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 60,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 70,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5975
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5313
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 100,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4047
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4688
+        },
+        {
+          "t_s": 120,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 130,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 140,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4437
+        },
+        {
+          "t_s": 150,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6950
+        },
+        {
+          "t_s": 160,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 170,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 184,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6924
+        }
+      ],
+      "neutral_by_ip_ok": 8,
+      "probe_failures_by_stage": {},
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": null,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": true
+    },
+    {
+      "build": 10,
+      "started": "2026-12-21T09:42:21.825Z",
+      "outcome": "ready",
+      "ipr": "G9icHMUf5M8GnnLpBgAXwib1nKQynTWmKiX5TyBS4Fuh.2AKCwUtJJY18qtaaq15oxNDxZitWergDLYaJtsox5fFa@G1hznCdBLL5F3DNPd6xZGbXXmT72sS3RZxJEhcmU38uV",
+      "gateway": "G1hznCdBLL5F3DNPd6xZGbXXmT72sS3RZxJEhcmU38uV",
+      "generation": 21,
+      "error": null,
+      "setup_ms": 10681,
+      "first_probe_ms": 9988,
+      "exit_ip": "185.246.188.217",
+      "watch_s": 181,
+      "probes": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "ms": 788,
+          "error": null
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "ms": 1889,
+          "error": null
+        },
+        {
+          "t_s": 33,
+          "ok": true,
+          "ms": 771,
+          "error": null
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "ms": 1012,
+          "error": null
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "ms": 830,
+          "error": null
+        },
+        {
+          "t_s": 61,
+          "ok": true,
+          "ms": 692,
+          "error": null
+        },
+        {
+          "t_s": 71,
+          "ok": true,
+          "ms": 729,
+          "error": null
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "ms": 838,
+          "error": null
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "ms": 3444,
+          "error": null
+        },
+        {
+          "t_s": 101,
+          "ok": true,
+          "ms": 1031,
+          "error": null
+        },
+        {
+          "t_s": 110,
+          "ok": true,
+          "ms": 3465,
+          "error": null
+        },
+        {
+          "t_s": 125,
+          "ok": false,
+          "ms": 20001,
+          "error": "timeout at dns cloudflare-dns.com after 20000 ms"
+        },
+        {
+          "t_s": 145,
+          "ok": true,
+          "ms": 10097,
+          "error": null
+        },
+        {
+          "t_s": 156,
+          "ok": true,
+          "ms": 2150,
+          "error": null
+        },
+        {
+          "t_s": 162,
+          "ok": true,
+          "ms": 872,
+          "error": null
+        },
+        {
+          "t_s": 168,
+          "ok": true,
+          "ms": 1149,
+          "error": null
+        },
+        {
+          "t_s": 175,
+          "ok": true,
+          "ms": 807,
+          "error": null
+        },
+        {
+          "t_s": 181,
+          "ok": true,
+          "ms": 949,
+          "error": null
+        }
+      ],
+      "probes_ok": 17,
+      "probes_failed": 1,
+      "neutral": [
+        {
+          "t_s": 10,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 20,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 33,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 40,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5772
+        },
+        {
+          "t_s": 50,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 61,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 71,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 80,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4886
+        },
+        {
+          "t_s": 90,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10282
+        },
+        {
+          "t_s": 101,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 125,
+          "ok": false,
+          "stage": "tcp",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15007
+        },
+        {
+          "t_s": 145,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 156,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 162,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5725
+        },
+        {
+          "t_s": 168,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 175,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5755
+        },
+        {
+          "t_s": 181,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4969
+        }
+      ],
+      "neutral_ok": 6,
+      "neutral_by_ip": [
+        {
+          "t_s": 10,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4530
+        },
+        {
+          "t_s": 20,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 12597
+        },
+        {
+          "t_s": 33,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5345
+        },
+        {
+          "t_s": 40,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 50,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10329
+        },
+        {
+          "t_s": 61,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 10175
+        },
+        {
+          "t_s": 71,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6807
+        },
+        {
+          "t_s": 80,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 90,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 101,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 4758
+        },
+        {
+          "t_s": 110,
+          "ok": false,
+          "stage": "tcp",
+          "curl_exit": 28,
+          "http": 0,
+          "total_ms": 15008
+        },
+        {
+          "t_s": 125,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 145,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 5340
+        },
+        {
+          "t_s": 156,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6499
+        },
+        {
+          "t_s": 162,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 168,
+          "ok": true,
+          "stage": "ok",
+          "curl_exit": 0,
+          "http": 200,
+          "total_ms": 6379
+        },
+        {
+          "t_s": 175,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        },
+        {
+          "t_s": 181,
+          "ok": false,
+          "stage": "dns",
+          "curl_exit": 1,
+          "http": 0,
+          "total_ms": 0
+        }
+      ],
+      "neutral_by_ip_ok": 10,
+      "probe_failures_by_stage": {
+        "timeout at dns": 1
+      },
+      "doh_failed_neutral_ok": 0,
+      "first_failure_s": 125,
+      "first_double_failure_s": null,
+      "replaced": false,
+      "survived": false
+    }
+  ]
+}

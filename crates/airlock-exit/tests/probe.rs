@@ -322,8 +322,34 @@ async fn a_second_start_cancels_a_build_that_hangs() {
     f.open_gate();
     assert!(exit.wait_ready(ms(2000)).await);
     tokio::time::sleep(ms(100)).await;
-    assert_eq!(f.builds(), 1, "the hung build was cancelled, not completed");
+    // The abandoned build runs to its end in its own task and is shut down,
+    // so no half-built client is left behind.
+    let all = f.all();
+    assert_eq!(all.len(), 2, "both builds ran to their end");
+    let shut = all.iter().filter(|t| t.is_shut_down()).count();
+    assert_eq!(shut, 1, "the abandoned build must be shut down");
     assert_eq!(exit.snapshot().state, "ready");
+}
+
+#[tokio::test]
+async fn builds_abandoned_at_the_build_limit_are_shut_down_when_they_finish() {
+    let mut opts = probing(10_000);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    // build_timeout 200 ms: several attempts are abandoned at the gate.
+    tokio::time::sleep(ms(800)).await;
+    assert!(st.factory.attempts() >= 3);
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
+    tokio::time::sleep(ms(200)).await;
+    let all = st.factory.all();
+    assert!(
+        all.len() >= 3,
+        "abandoned builds ran to their end: {}",
+        all.len()
+    );
+    let live: Vec<_> = all.iter().filter(|t| !t.is_shut_down()).collect();
+    assert_eq!(live.len(), 1, "only the ready tunnel may be left running");
 }
 
 #[tokio::test]

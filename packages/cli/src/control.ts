@@ -19,6 +19,18 @@ export interface Control {
   request(method: 'GET' | 'POST', path: string): Promise<ControlResponse>;
 }
 
+/**
+ * A control request that did not get an answer. `refused`: nothing listens
+ * on the socket (no file, or connection refused), so the socket is stale.
+ * `unknown`: something else failed (timeout, the helper container could
+ * not run), so nothing can be said about the socket.
+ */
+export class ControlError extends Error {
+  constructor(readonly kind: 'refused' | 'unknown', message: string) {
+    super(message);
+  }
+}
+
 /** `GET /state` as exit serves it (docs/exit.md). */
 export interface StateView {
   state: 'connecting' | 'ready' | 'failed';
@@ -37,6 +49,9 @@ export interface StateView {
   suppressed: Record<string, number>;
   aaaa_empty: number;
   ipr_connected: string | null;
+  /** `sdk_log` when the Nym SDK's connect message named the exit, `unknown` when it was not seen. */
+  ipr_source: 'sdk_log' | 'unknown' | null;
+  flowlog_failed: boolean;
   last_probe_error: string | null;
 }
 
@@ -55,25 +70,36 @@ export class SocketControl implements Control {
           res.on('error', reject);
         },
       );
-      req.setTimeout(this.timeoutMs, () => req.destroy(new Error(`control request ${path} timed out`)));
-      req.on('error', reject);
+      req.setTimeout(this.timeoutMs, () => req.destroy(new ControlError('unknown', `control request ${path} timed out`)));
+      req.on('error', (e: NodeJS.ErrnoException) => {
+        if (e instanceof ControlError) reject(e);
+        else if (e.code === 'ECONNREFUSED' || e.code === 'ENOENT') reject(new ControlError('refused', `${this.socketPath}: ${e.code}`));
+        else reject(new ControlError('unknown', e.message));
+      });
       req.end();
     });
   }
 }
 
-/** One throwaway `--network none` container per request. */
+/** curl's exit code for "could not connect" (no socket file, or refused). */
+const CURL_COULDNT_CONNECT = 7;
+
+/** One throwaway `--network none` container per request, as the socket's owner. */
 export class HelperControl implements Control {
   constructor(
     readonly runner: Runner,
     readonly stateDir: string,
+    readonly uid: string,
     readonly image = HELPER_IMAGE,
   ) {}
 
   async request(method: 'GET' | 'POST', path: string): Promise<ControlResponse> {
-    const r = await this.runner.run(helperRequest(this.stateDir, method, path, this.image), 'pipe');
+    const r = await this.runner.run(helperRequest(this.stateDir, method, path, this.uid, this.image), 'pipe');
+    if (r.code === CURL_COULDNT_CONNECT) {
+      throw new ControlError('refused', `nothing listens on the control socket: ${r.stderr.trim()}`);
+    }
     if (r.code !== 0) {
-      throw new Error(`control socket not reachable: ${r.stderr.trim() || `curl exit ${r.code}`}`);
+      throw new ControlError('unknown', `control socket not reachable: ${r.stderr.trim() || `exit ${r.code}`}`);
     }
     const nl = r.stdout.lastIndexOf('\n');
     const status = Number(r.stdout.slice(nl + 1).trim());
@@ -82,12 +108,23 @@ export class HelperControl implements Control {
 }
 
 /** The socket on a Linux host, the helper container on macOS (or when asked). */
-export function chooseControl(runner: Runner, stateDir: string, platform = process.platform): Control {
+export function chooseControl(runner: Runner, stateDir: string, env: Record<string, string | undefined>, platform = process.platform): Control {
   const socket = join(stateDir, 'run', 'control.sock');
-  if (platform === 'linux' && process.env['AIRLOCK_CONTROL_HELPER'] !== '1') {
+  if (platform === 'linux' && env['AIRLOCK_CONTROL_HELPER'] !== '1') {
     return new SocketControl(socket);
   }
-  return new HelperControl(runner, stateDir);
+  // The socket belongs to the uid airlock-exit runs as (compose: AIRLOCK_UID, default 10001).
+  return new HelperControl(runner, stateDir, env['AIRLOCK_UID'] || '10001');
+}
+
+/** Whether something answers on the control socket: `live`, `refused` (stale), or `unknown`. */
+export async function liveness(control: Control): Promise<'live' | 'refused' | 'unknown'> {
+  try {
+    await control.request('GET', '/state');
+    return 'live';
+  } catch (e) {
+    return e instanceof ControlError && e.kind === 'refused' ? 'refused' : 'unknown';
+  }
 }
 
 /** `/state`, or null if the endpoint does not answer (exit not up yet). */

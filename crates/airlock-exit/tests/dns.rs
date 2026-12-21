@@ -297,17 +297,28 @@ async fn not_ready_is_servfail_at_once_even_for_a_cached_name() {
     // A by-name CONNECT refused for the same reason still logs the name.
     let (_c, head) = http_connect(st.connect, "example.test:443").await;
     assert!(head.contains("X-Airlock-Reason: tunnel_stopped"), "{head}");
-    // The three DNS refusals within a second: one line, then a summary.
-    let lines = wait_lines(&st.log_path, 4, ms(2500)).await;
-    assert_eq!(lines.len(), 4, "{lines:?}");
-    assert_eq!(lines[1]["proto"], "dns");
-    assert_eq!(lines[1]["verdict"], "refused");
-    assert_eq!(lines[1]["reason"], "tunnel_stopped");
-    assert_eq!(lines[2]["proto"], "tcp");
-    assert_eq!(lines[2]["reason"], "tunnel_stopped", "{}", lines[2]);
-    assert_eq!(lines[2]["host"], "example.test", "{}", lines[2]);
-    assert_eq!(lines[3]["proto"], "dns");
-    assert_eq!(lines[3]["count"], 2, "{}", lines[3]);
+    // The three DNS refusals within a second, aggregated per name: one
+    // line per name, then a summary for the name that repeated.
+    let lines = wait_lines(&st.log_path, 5, ms(2500)).await;
+    assert_eq!(lines.len(), 5, "{lines:?}");
+    let refused = |host: &str| -> Vec<&serde_json::Value> {
+        lines
+            .iter()
+            .filter(|l| l["proto"] == "dns" && l["verdict"] == "refused" && l["host"] == host)
+            .collect()
+    };
+    let ex = refused("example.test");
+    assert_eq!(ex.len(), 2, "{ex:?}");
+    assert_eq!(ex[0]["reason"], "tunnel_stopped");
+    assert!(ex[0].get("count").is_none());
+    assert_eq!(ex[1]["count"], 1, "{}", ex[1]);
+    let other = refused("other.test");
+    assert_eq!(other.len(), 1, "{other:?}");
+    assert!(other[0].get("count").is_none());
+    let tcp: Vec<_> = lines.iter().filter(|l| l["proto"] == "tcp").collect();
+    assert_eq!(tcp.len(), 1);
+    assert_eq!(tcp[0]["reason"], "tunnel_stopped", "{}", tcp[0]);
+    assert_eq!(tcp[0]["host"], "example.test", "{}", tcp[0]);
 }
 
 #[tokio::test]

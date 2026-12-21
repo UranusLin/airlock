@@ -17,9 +17,13 @@ exit itself, through DNS over HTTPS inside the tunnel.
 | 15054 | UDP sink: refused and logged, never answered | every other UDP datagram from the box, to any address (redirected) |
 
 All three TCP listeners end in the same path: refuse non-public destinations
-(`destination_not_public`), take a lease on the ready tunnel (otherwise
-`tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`), `tcp_connect` through
-the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay, write one flow-log line.
+(`destination_not_public`), refuse everything while the flow log has failed
+(`flowlog_failed`) or is full (`flowlog_full`), take a lease on the ready
+tunnel (otherwise `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`),
+`tcp_connect` through the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay,
+write one flow-log line. A refused CONNECT or SOCKS5 request always logs what
+was asked for: the name in `host`, an address (IPv4 or IPv6) in `ip`, and the
+port.
 
 ## Names (DNS)
 
@@ -97,8 +101,9 @@ exit container's resolver (`/etc/resolv.conf` in exit is unused) or the host.
   [Flow log](#flow-log)), so a flood holds the listener no longer than it
   lasts: tests send 100 000 malformed datagrams and 10 000 excess
   connections, and the next legitimate query is answered.
-- **Flow log full:** while the flow-log file is full, every query is SERVFAIL
-  and logged `flowlog_full`, and nothing crosses (fail closed).
+- **Flow log full or failed:** while the flow log is full, every query is
+  SERVFAIL, refused `flowlog_full`, and nothing crosses; while it has failed,
+  the same with `flowlog_failed` (fail closed).
 - **The same resolver serves CONNECT and SOCKS5 names.** The connection goes
   to the first public address of the answer; if none is public, the first
   address is policy-checked and refused, so a public name that resolves only
@@ -123,13 +128,16 @@ answer sizes, `ms_connect` null (a lookup has no connection of its own),
 | `tunnelled` | `cache` | answered from the cache (it crossed the mixnet earlier) |
 | `tunnelled` | `nxdomain` / `no_a_record` / `formerr` | the upstream said no such name / no A record / FORMERR |
 | `refused` | `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped` | SERVFAIL, tunnel not ready |
-| `refused` | `flowlog_full` | SERVFAIL, the flow log is full |
+| `refused` | `flowlog_full` / `flowlog_failed` | SERVFAIL, the flow log is full / cannot be written |
 | `refused` | `upstream_failed` | SERVFAIL, every DoH attempt failed |
 | `refused` | `type_not_carried` | empty NOERROR for a non-A, non-AAAA query |
 | `refused` | `bad_query` / `class_not_carried` / `opcode_not_supported` / `too_many_queries` | FORMERR / REFUSED / NOTIMP / SERVFAIL |
 
 Every `refused` reason in this table except `upstream_failed` is a cheap
-refusal and aggregated.
+refusal and aggregated, and so are the answers from the cache and the
+negative ones (`cache`, `nxdomain`, `no_a_record`, `formerr`): per name and
+second, see [Flow log](#flow-log). A refusal after the query went upstream
+(the cache did not answer) is written individually.
 
 ## Other UDP
 
@@ -142,13 +150,19 @@ The line has `ip: null` and `port: 0`: after a REDIRECT, the original
 destination of a UDP datagram cannot be read by an unprivileged process
 (`SO_ORIGINAL_DST` works for TCP only; TPROXY and NFLOG need capabilities that
 `airlock-exit` does not have). The inner-interface capture shows the
-destination. These lines are aggregated like every cheap refusal (one per
-second plus a summary line with `count`).
+destination. These lines are aggregated like every cheap refusal; since they
+all have the same (empty) destination, that is one line per second plus a
+summary line with `count`.
 
 The UDP sockets (DNS and the sink) live in `src/udp.rs`, the only module
 allowed to use `UdpSocket`, and only to answer: `tests/no_direct_dial.rs`
 forbids `.connect(` and connected sends there and requires every `send_to`
-to go to `peer`, bound only from a `recv_from` result.
+to go to `peer`, bound only from a `recv_from` result. The socket never
+leaves the module: `udp::bind` returns an opaque `Bound` (private field) that
+only `serve_dns` and `serve_sink` accept, and the scan refuses any public
+item of `udp.rs` whose signature, type or field names `UdpSocket`, and any
+`impl` there that converts or dereferences to it (`Deref`, `AsRef`, `Borrow`,
+`AsRawFd`, …).
 
 ## Limits on box connections
 
@@ -197,7 +211,9 @@ valid address (`999.1`) is `bad_request`.
   - `shutdown`: `airlock-exit` received SIGTERM/SIGINT. It stops the tunnel,
     waits up to 5 s for relays to be logged, and flushes the log before it
     exits;
-  - `relay_error`: a read or write failed.
+  - `relay_error`: a read or write failed;
+  - `flowlog_failed`: the flow log could not be written (see
+    [Flow log](#flow-log)).
 
   The verdict stays `tunnelled` in all of these.
 - The flow-log line is written as soon as the relay ends.
@@ -240,6 +256,13 @@ handshake while carrying no data.)
   it is `failed` until a probe through a new tunnel succeeds.
 - Every build (first, start, rebuild) is limited to 120 s; a build that takes
   longer is abandoned and the next one follows the backoff.
+- A build runs in a task of its own that owns it to the end. When its
+  attempt is abandoned (the 120 s limit, a new `start`, a `stop`), the build
+  is not dropped halfway; when it finishes, the tunnel is shut down, so no
+  half-built Nym client keeps running. (A build that never returns stays
+  with the SDK's own timeouts; if the SDK fails after its client connected,
+  cleaning up that client is the SDK's: `IpMixStream::connect` in nym-sdk
+  4.0.0 drops it without `disconnect()`.)
 - `setup_ms` is the build time only; `first_probe_ms` is the probe that let
   the tunnel go ready. The report's tunnel setup time is their sum.
 - A dial that reports the bridge closed fails the tunnel the same way.
@@ -264,11 +287,20 @@ minutes; most fill within 0.1 to 0.4 s, but about a quarter are not filled
 within 2 s, and some never are.
 
 `vendor/nym-sdk` is nym-sdk 4.0.0 with one change (marked `AIRLOCK PATCH` in
-`src/mixnet/stream/mod.rs`), applied with `[patch.crates-io]`: a gap that has
-held later frames for 2 s is skipped when the next frame arrives, and the
-skipped frame counts as lost (TCP inside the tunnel retransmits it). Its unit
-tests: `cargo test -p nym-sdk --lib stream`. Upgrading nym-sdk means
-re-applying the change, or dropping it if upstream fixes the stall.
+`src/mixnet/stream/mod.rs`), applied with `[patch.crates-io]`: a gap is
+skipped once a frame waiting behind it has waited 2 s, and the skipped frame
+counts as lost (TCP inside the tunnel retransmits it). Each waiting frame's
+arrival time is kept, so a gap's deadline counts from when the oldest frame
+behind it arrived, not from when the previous gap was skipped: after a long
+silence every overdue gap is skipped at once (before, each waited its own
+2 s, and 29 waiting frames grew to 61 in `after-docker/docker-d-3`). The 2 s
+stays: fills are p50 75 ms and p90 about 300 ms, but one late fill took over
+2 s, and no measurement yet shows a shorter wait is better. The check runs
+when a frame arrives. Its unit tests: `cargo test -p nym-sdk --lib stream`.
+`vendor/nym-sdk/NOTICE.airlock` lists the changed files, `LICENSE` there is
+the Apache-2.0 text (the crate tarball has none), and the full diff is
+`vendor/nym-sdk.airlock.diff`. Upgrading nym-sdk means re-applying the
+change, or dropping it if upstream fixes the stall.
 
 ## Control endpoint
 
@@ -300,11 +332,13 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `last_probe_error` | string \| null | why the most recent probe failed (stage, upstream, error); null after a success |
 | `flowlog_errors` | number | flow-log lines that could not be written to the file (write error, writer queue full); the ring still has them |
 | `generation` | number | bumped by every lifecycle change (build, start, stop, failure); a new value means a different tunnel |
-| `flowlog_full` | bool | the flow-log file reached its cap: nothing more is written, new box connections and DNS queries are refused `flowlog_full` |
+| `flowlog_full` | bool | the flow-log file reached `max - headroom` (or was already there when opened): new box connections and DNS queries are refused `flowlog_full`; flows already open are still written |
+| `flowlog_failed` | bool | a line could not be written (write error, full writer queue): every box connection and DNS query is refused `flowlog_failed`, and open relays were cut |
 | `flowlog_dropped` | number | lines not written to the file because it was full (the ring still has them) |
 | `suppressed` | object | cheap refusals not written individually, by reason (each is in a summary line's `count`) |
 | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (they write no line) |
-| `ipr_connected` | string \| null | the Nym exit (IPR address, `client.key@gateway`; the gateway's identity is after `@`) of the current tunnel, or while none is ready of the latest build attempt; null before a build completes. `nym-smolmix` 4.0.0 has no API for it: the exit reads the Nym SDK's own log event `Connecting to IP packet router at <address>` (a `tracing` layer that sees it whatever `RUST_LOG` says) |
+| `ipr_connected` | string \| null | the Nym exit (IPR address, `client.key@gateway`; the gateway's identity is after `@`) of the current tunnel, or while none is ready of the latest build attempt; null before a build completes or when it was not seen. `nym-smolmix` 4.0.0 has no API for it: the exit reads the Nym SDK's own log event `Connecting to IP packet router at <address>` (a `tracing` layer that sees it whatever `RUST_LOG` says, into a slot of the build whose future logged it: builds that overlap never mix) |
+| `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | `sdk_log` when that event named the exit; `unknown` when a build completed without it (an SDK release that rewords the message shows here, not as a silent null); null before a build completes. With `AIRLOCK_IPR` pinned, a build whose exit is `unknown` or another one is shut down and counts as failed (fail closed) |
 
 ### Health check
 
@@ -342,41 +376,62 @@ on the socket, instead of deleting it.
 
 One JSON object per line at `AIRLOCK_FLOW_LOG` (`/var/log/airlock/flows.jsonl`,
 on the host `.airlock/log/flows.jsonl`). The schema is in the plan (Task 2),
-plus `seq` and, on summary lines only, `count`:
+plus `seq` and, on summary lines only, `count` and `distinct`:
 
 - `id` is assigned when a flow starts; `seq` when its line is written (1, 2,
   3… in file order). Both **continue across restarts**: on start,
   `airlock-exit` reads the existing file and continues after its largest
   `seq` and `id` (a torn last line from a crash is ended with a newline
   first). Use `seq` as the cursor.
-- **Cheap refusals are aggregated.** A refusal decided without a dial
-  through the tunnel costs the box nothing and could be sent at line rate
-  (`bad_query`, `too_many_queries`, `too_many_connections`,
+- **Cheap refusals are aggregated by destination.** A refusal decided before
+  any dial through the tunnel costs the box nothing and could be sent at
+  line rate (`bad_query`, `too_many_queries`, `too_many_connections`,
   `udp_not_carried`, `type_not_carried`, `class_not_carried`,
   `opcode_not_supported`, `bad_request`, `not_connect`, `handshake_timeout`,
   `socks_cmd_not_supported`, `no_original_dst`, `destination_not_public`,
   `ipv6_not_carried`, `tunnel_not_ready`, `tunnel_failed`, `tunnel_stopped`,
-  `flowlog_full`). Per `(proto, via, reason)`, at most one individual line is
-  written per second; if more occurred in that second, one summary line
-  follows within the next second: the same schema with `host`/`ip` null,
-  `port` 0, `bytes_up` summed, `ms_*` null and `"count": N`, the number of
-  refusals it stands for. Totals are in `/state` as `suppressed`. Refusals
-  after a dial or an upstream exchange (`connect_timeout`, `connect_failed`,
-  `resolve_failed`, `upstream_failed`, `client_gone`, …) and every carried
-  flow are always written individually. Before aggregation, 100 000
-  malformed datagrams per second produced about 72 000 lines per second.
-- **The cap keeps the oldest lines.** The file is capped at
-  `AIRLOCK_FLOWLOG_MAX_BYTES` (64 MiB), counted when a line is queued. When
-  the next line would pass the cap, nothing more is written: nothing is
-  rotated or overwritten, `/state` shows `flowlog_full: true`, and lines are
-  counted in `flowlog_dropped` (the ring still has them). **While the file is
-  full the exit fails closed:** new box connections (all three listeners)
-  and DNS queries are refused `flowlog_full`, so no traffic crosses unlogged.
-  Connections already open run on. To resume, move the file away and restart
-  `exit`.
-- Lines are written by a dedicated thread fed by a bounded queue, so a slow
-  disk never blocks a connection. A line that cannot be written is counted in
-  `flowlog_errors`.
+  `flowlog_full`, `flowlog_failed`). DNS answers from the cache and negative
+  ones (`tunnelled` with `cache`, `nxdomain`, `no_a_record`, `formerr`) are
+  aggregated the same way. The key is `(proto, via, verdict, reason, host,
+  ip, port)`:
+  - the first line of a key in a one-second window is written individually,
+    so every distinct refused destination gets its own line;
+  - repeats of a key in that window become one summary line for that key
+    (its `host`/`ip`/`port`, `bytes_*` summed, `ms_*` null, `"count": N`,
+    the number of repeats);
+  - at most 64 distinct keys per `(proto, via, verdict, reason)` get
+    individual lines in a window; the rest become one overflow summary line
+    with `host`/`ip` null, `port` 0, `"count"` (flows) and `"distinct"`
+    (distinct destinations among them).
+
+  Summary lines are written by a timer within about 1.2 s. Totals not
+  written individually are in `/state` as `suppressed`.
+- **Only refusals made before any dial are aggregated.** A flow on which a
+  dial through the tunnel (or a lookup for a CONNECT/SOCKS5 name, or a DNS
+  query sent upstream) started is written individually whatever its reason,
+  so `tunnel_failed` / `tunnel_stopped` after a dial started are ordinary
+  lines with their destination, like `connect_timeout`, `connect_failed`,
+  `resolve_failed`, `upstream_failed`, `client_gone` and every carried flow.
+  Before aggregation, 100 000 malformed datagrams per second produced about
+  72 000 lines per second.
+- **Full: room is kept for flows already open.** The file is capped at
+  `AIRLOCK_FLOWLOG_MAX_BYTES` (64 MiB), counted when a line is queued. At
+  `max - AIRLOCK_FLOWLOG_HEADROOM_BYTES` (4 MiB of headroom) the log is
+  full; that is also checked when the file is opened, so an exit restarted
+  on a full file refuses from its first connection. While full, new box
+  connections and DNS queries are refused `flowlog_full` and **no traffic
+  crosses**. Only flows that were already open when it became full are still
+  written, into the headroom; lines of flows begun later (their refusals
+  included) are not written to the file but kept in the ring and counted in
+  `flowlog_dropped`, so a flood cannot use up the headroom. Nothing is
+  rotated or overwritten. To resume, move the file away and restart `exit`.
+- **Failed: no traffic without a log.** Lines are written by a dedicated
+  thread fed by a bounded queue, so a slow disk never blocks a connection. A
+  line that cannot be written (a write error, or the queue full) is counted
+  in `flowlog_errors` and sets `flowlog_failed`: from then on every box
+  connection and DNS query is refused `flowlog_failed`, and open relays are
+  cut (their lines end with reason `flowlog_failed`; they reach the ring and
+  `/flows`, the file may not have them). A restart is needed to resume.
 
 ## Configuration
 
@@ -389,6 +444,7 @@ plus `seq` and, on summary lines only, `count`:
 | `AIRLOCK_FLOW_LOG` (`off` for none) | `/var/log/airlock/flows.jsonl` |
 | `AIRLOCK_FLOW_RING` | `100000` |
 | `AIRLOCK_FLOWLOG_MAX_BYTES` | `67108864` (64 MiB) |
+| `AIRLOCK_FLOWLOG_HEADROOM_BYTES` (full, refusing new work, at `max - headroom`; below the cap) | `4194304` (4 MiB; a quarter of a cap under 8 MiB) |
 | `AIRLOCK_MAX_CONNS` | `256` |
 | `AIRLOCK_HANDSHAKE_TIMEOUT_MS` | `10000` |
 | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |

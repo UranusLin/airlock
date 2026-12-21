@@ -35,6 +35,11 @@ pub struct Opts {
     pub exit_opts: ExitOptions,
     /// The flow-log file's cap.
     pub flowlog_max_bytes: u64,
+    /// Bytes below the cap kept for the end-lines of flows already open.
+    pub flowlog_headroom: u64,
+    /// A flow log to use instead of a file in a temp dir (e.g. one whose
+    /// sink fails).
+    pub log: Option<Arc<FlowLog>>,
     /// Lines kept in memory for `GET /flows`.
     pub flow_ring: usize,
 }
@@ -53,6 +58,8 @@ impl Default for Opts {
             resolver_opts: ResolverOptions::default(),
             exit_opts: ExitOptions::manual(),
             flowlog_max_bytes: airlock_exit::flowlog::DEFAULT_MAX_BYTES,
+            flowlog_headroom: airlock_exit::flowlog::DEFAULT_HEADROOM,
+            log: None,
             flow_ring: 10_000,
         }
     }
@@ -85,7 +92,16 @@ pub struct DnsAddrs {
 pub async fn start(opts: Opts) -> Stack {
     let dir = tempfile::tempdir().unwrap();
     let log_path = dir.path().join("flows.jsonl");
-    let log = FlowLog::open_with(Some(&log_path), opts.flow_ring, opts.flowlog_max_bytes).unwrap();
+    let log = match opts.log {
+        Some(l) => l,
+        None => FlowLog::open_with(
+            Some(&log_path),
+            opts.flow_ring,
+            opts.flowlog_max_bytes,
+            opts.flowlog_headroom,
+        )
+        .unwrap(),
+    };
     let factory = Arc::new(FakeFactory::new(opts.gate_open));
     let exit = Exit::with_options(factory.clone(), opts.exit_opts);
     exit.start();

@@ -2,7 +2,7 @@
 // the errors should name the exact flag.
 
 /** Where `airlock run` runs the command. */
-export type Mode = 'box' | 'control' | 'guard' | 'proxy-env';
+export type Mode = 'box' | 'control' | 'guard';
 
 export type Command =
   | { kind: 'help' }
@@ -29,13 +29,17 @@ export const USAGE = `usage: airlock <command>
   down                              stop and remove the containers
   status                            print exit's /state
   flows [--since <seq>] [--follow]  print flow-log lines after a seq cursor
-  run [--control|--guard|--proxy-env] -- <cmd...>
+  run [--control|--guard] -- <cmd...>
                                     run a command once in the box (default), in the
-                                    control container, or on the host with proxy variables
+                                    control container (NOT tunnelled); --guard is not available yet
   survey [--builds <n>] [--watch <s>] [--every <s>] [--ipr <address>] [--out <dir>] [--keep]
                                     build tunnels one after another and record how long each lasts
 
-The exit is pinned with --ipr or AIRLOCK_IPR; a pinned exit that is offline fails, never falls back.`;
+The exit is pinned with --ipr or AIRLOCK_IPR; a pinned exit that is offline fails, never falls back.
+
+Exit codes: a command run in a container passes its own code through (128+n if
+signal n ended it); 64 usage; 70 Docker failed before the command started;
+75 exit not ready; 128+n airlock interrupted by signal n; 1 other errors.`;
 
 function int(flag: string, v: string | undefined, min: number): number {
   if (v === undefined || !/^\d+$/.test(v)) {
@@ -99,10 +103,9 @@ export function parseArgs(argv: string[]): Command {
       for (const f of flags) {
         if (f === '--control') modes.push('control');
         else if (f === '--guard') modes.push('guard');
-        else if (f === '--proxy-env') modes.push('proxy-env');
         else throw new UsageError(`run: unknown argument ${f}`);
       }
-      if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard, --proxy-env');
+      if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard');
       return { kind: 'run', mode: modes[0] ?? 'box', argv: command };
     }
     case 'survey': {

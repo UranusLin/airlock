@@ -31,16 +31,28 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | --- | --- |
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
-| `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison |
+| `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
 | `airlock run --guard -- <cmd…>` | reserved for the in-process guard comparison (Task 5); not built yet |
-| `airlock run --proxy-env -- <cmd…>` | runs on the host with `HTTP(S)_PROXY`/`ALL_PROXY` set to `AIRLOCK_PROXY` (default `http://127.0.0.1:15002`). Cooperative only: a program that ignores the variables is not stopped. Needs an `airlock-exit` listening there; the Docker exit listens on the inner network only |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
-| `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` |
-| `airlock down` | stops and removes the containers and the stale socket |
+| `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
+| `airlock down` | stops and removes the containers; the control socket is removed only if that worked |
 
-Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`,
-`proxy-env`) inside the command's environment.
+Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`)
+inside the command's environment. A command gets a TTY only when
+both stdin and stdout are terminals. `AIRLOCK_STATE_DIR` (default
+`.airlock`) is resolved to an absolute path once and passed to every compose
+call. The control socket is judged stale by connecting to it (nothing
+listens: removed; the check itself failed: kept), never from `compose ps`.
+
+The cooperative `--proxy-env` mode of the design was removed: as shipped the
+exit listens only on the box's inner network, so nothing on the host could
+use it.
+
+Exit codes: a command run in a container passes its own code through (128+n
+if signal n ended it); 64 usage; 70 Docker failed before the command started
+(no daemon, a compose error, no `docker`); 75 exit is not ready; 128+n
+`airlock` itself was interrupted by signal n (`survey`); 1 anything else.
 
 Examples:
 
@@ -55,9 +67,12 @@ airlock down
 
 On macOS the control socket cannot be reached from the host through Docker
 Desktop's bind mount, so the CLI sends each control request through a
-throwaway container with no network (`docker run --network none`) that mounts
-`.airlock/run`. On Linux it connects to the socket directly
-(`AIRLOCK_CONTROL_HELPER=1` forces the container).
+throwaway container that mounts `.airlock/run` and runs with no network,
+no capabilities, a read-only root, as the socket's owner (`--network none
+--cap-drop ALL --read-only --user ${AIRLOCK_UID:-10001}`), from the local
+image only (`--pull never docker.io/library/airlock-box:dev`). On Linux it
+connects to the socket directly (`AIRLOCK_CONTROL_HELPER=1` forces the
+container).
 
 ## What is in the box image
 
@@ -68,13 +83,42 @@ variables (`goclient <url>`), and `@bnb-chain/mcp` 1.6.0, `@bnbagent/sdk`
 
 ## Reliability, measured
 
-Nym tunnels often stop carrying data soon after they are built. The exit
+Nym tunnels used to stop carrying data soon after they were built. The exit
 probes every new tunnel with a real DNS-over-HTTPS query before calling it
 ready, its watchdog replaces a tunnel that stops answering, and `airlock
-survey` measures how long tunnels last. In `runs/survey-20261221-063138`, 8
-of 10 new tunnels went ready and 3 of those 8 kept answering for 180 s. Pinning
-the best exit (`runs/survey-20261221-070611`) did not repeat its result, so
-no exit is pinned by default (details in `docs/box-networking.md`).
+survey` measures how long tunnels last: 10 builds, each ready tunnel probed
+every 10 s for 180 s, plus a fresh `eth_chainId` request from the box every
+10 s (by name, and to a fixed address).
+
+| | before: `runs/survey-20261221-063138` | after: `runs/survey-20261221-091637` |
+|---|---|---|
+| nym-sdk | 4.0.0 as published | patched (below) |
+| probe limit (open connection / whole probe) | 4 s / 12 s | 10 s / 20 s |
+| ready | 8 of 10 | 8 of 10 |
+| every probe passed for 180 s | 0 | 7 |
+| no two failed probes in a row (the watchdog keeps the tunnel) | 3 | 8 |
+| probes passed, all ready tunnels | 86 of 144 | 143 of 144 |
+| fresh request by name (15 s) | 42 of 144 | 67 of 144 |
+| fresh request to a fixed address (15 s) | 36 of 144 | 63 of 144 |
+
+The "after" survey changed two things at once, the patched SDK and the
+longer probe limits, so it does not isolate either; the diagnosis
+(`runs/diag-20261221-152824`) separates them. Fresh connections through the
+mixnet still complete within 15 s only about half the time. Pinning an exit
+(`runs/survey-20261221-070611`, before the patch) did not repeat its
+result, so no exit is pinned by default (details in `docs/box-networking.md`).
+
+## Patched Nym SDK
+
+Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0, built against a
+patched copy of `nym-sdk` 4.0.0 in `vendor/nym-sdk` (Apache-2.0; licence text
+and `NOTICE.airlock` there). The one functional change: a stream's reorder
+buffer skips a missing frame once a later frame has waited 2 s behind it
+(all overdue gaps at once after a silence), instead of holding everything
+until 8 MiB are pending, which froze a tunnel for good after one lost frame.
+TCP inside the tunnel retransmits what is skipped. Full diff:
+[`vendor/nym-sdk.airlock.diff`](vendor/nym-sdk.airlock.diff); evidence:
+[`runs/diag-20261221-152824/`](runs/diag-20261221-152824/).
 
 ## Documentation
 
@@ -84,4 +128,5 @@ no exit is pinned by default (details in `docs/box-networking.md`).
 
 ## License
 
-MIT.
+Apache-2.0 (`LICENSE`). `vendor/nym-sdk` is Nym's, Apache-2.0, modified as
+listed in its `NOTICE.airlock`.

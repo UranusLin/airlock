@@ -324,6 +324,9 @@ impl TunnelResolver {
             return refuse(flow, dnsmsg::RCODE_SERVFAIL, self.exit.phase().refusal());
         }
         // Fail closed: nothing crosses while the flow log cannot record it.
+        if self.log.is_failed() {
+            return refuse(flow, dnsmsg::RCODE_SERVFAIL, "flowlog_failed");
+        }
         if self.log.is_full() {
             return refuse(flow, dnsmsg::RCODE_SERVFAIL, "flowlog_full");
         }
@@ -347,7 +350,14 @@ impl TunnelResolver {
         let (out, cached) = self.lookup_a(&q.name, &q.wire_name).await;
         let r = match out {
             Ok(r) => r,
-            Err(reason) => return refuse(flow, dnsmsg::RCODE_SERVFAIL, reason),
+            Err(reason) => {
+                // Unless the cache answered, the query went upstream: an
+                // exchange, so the line is not aggregated.
+                if !cached {
+                    flow.mark_dialed();
+                }
+                return refuse(flow, dnsmsg::RCODE_SERVFAIL, reason);
+            }
         };
         let ttl = r.ttl_left();
         let addrs: Vec<(Ipv4Addr, u32)> = r.addrs.iter().map(|ip| (*ip, ttl)).collect();

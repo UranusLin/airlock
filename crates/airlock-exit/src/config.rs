@@ -8,7 +8,8 @@
 //! | `AIRLOCK_CONTROL` (`host:port` on loopback, or `unix:/path`) | `127.0.0.1:15080` |
 //! | `AIRLOCK_FLOW_LOG` (empty or `off` for none) | `/var/log/airlock/flows.jsonl` |
 //! | `AIRLOCK_FLOW_RING` (lines kept for `GET /flows`) | `100000` |
-//! | `AIRLOCK_FLOWLOG_MAX_BYTES` (file cap; at the cap nothing more is written and the exit fails closed) | `67108864` (64 MiB) |
+//! | `AIRLOCK_FLOWLOG_MAX_BYTES` (file cap; nothing is written past it) | `67108864` (64 MiB) |
+//! | `AIRLOCK_FLOWLOG_HEADROOM_BYTES` (at `max - headroom` the exit refuses new work; the headroom is for end-lines of flows already open; must be below the cap) | `4194304` (4 MiB), or a quarter of a cap under 8 MiB |
 //! | `AIRLOCK_MAX_CONNS` (open box connections across the three TCP listeners) | `256` |
 //! | `AIRLOCK_HANDSHAKE_TIMEOUT_MS` (CONNECT head / SOCKS5 negotiation) | `10000` |
 //! | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |
@@ -44,6 +45,8 @@ pub struct Config {
     pub flow_log: Option<PathBuf>,
     pub flow_ring: usize,
     pub flowlog_max_bytes: u64,
+    /// Full (refusing new work) at `flowlog_max_bytes - flowlog_headroom`.
+    pub flowlog_headroom: u64,
     pub max_conns: usize,
     pub handshake_timeout: Duration,
     pub inner_net: Ipv4Net,
@@ -148,6 +151,17 @@ impl Config {
             "AIRLOCK_FLOWLOG_MAX_BYTES",
             crate::flowlog::DEFAULT_MAX_BYTES,
         )?;
+        let default_headroom = if flowlog_max_bytes >= 2 * crate::flowlog::DEFAULT_HEADROOM {
+            crate::flowlog::DEFAULT_HEADROOM
+        } else {
+            flowlog_max_bytes / 4
+        };
+        let flowlog_headroom = ms("AIRLOCK_FLOWLOG_HEADROOM_BYTES", default_headroom)?;
+        if flowlog_headroom >= flowlog_max_bytes {
+            return Err(format!(
+                "AIRLOCK_FLOWLOG_HEADROOM_BYTES={flowlog_headroom}: must be below AIRLOCK_FLOWLOG_MAX_BYTES ({flowlog_max_bytes})"
+            ));
+        }
         let max_conns = ms("AIRLOCK_MAX_CONNS", 256)?;
         if max_conns == 0 {
             return Err("AIRLOCK_MAX_CONNS=0: must be at least 1".into());
@@ -182,6 +196,7 @@ impl Config {
             flow_log,
             flow_ring,
             flowlog_max_bytes,
+            flowlog_headroom,
             max_conns: max_conns as usize,
             handshake_timeout: Duration::from_millis(ms("AIRLOCK_HANDSHAKE_TIMEOUT_MS", 10_000)?),
             inner_net,
@@ -247,6 +262,7 @@ mod tests {
     fn flowlog_cap_and_connection_limits() {
         let c = cfg(&[]).unwrap();
         assert_eq!(c.flowlog_max_bytes, 64 * 1024 * 1024);
+        assert_eq!(c.flowlog_headroom, 4 * 1024 * 1024);
         assert_eq!(c.max_conns, 256);
         assert_eq!(c.handshake_timeout, Duration::from_secs(10));
         let c = cfg(&[
@@ -256,10 +272,18 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(c.flowlog_max_bytes, 4096);
+        assert_eq!(c.flowlog_headroom, 1024, "a quarter of a small cap");
         assert_eq!(c.max_conns, 8);
         assert_eq!(c.handshake_timeout, Duration::from_millis(250));
         assert!(cfg(&[("AIRLOCK_MAX_CONNS", "0")]).is_err());
         assert!(cfg(&[("AIRLOCK_FLOWLOG_MAX_BYTES", "big")]).is_err());
+        assert!(
+            cfg(&[
+                ("AIRLOCK_FLOWLOG_MAX_BYTES", "4096"),
+                ("AIRLOCK_FLOWLOG_HEADROOM_BYTES", "4096")
+            ])
+            .is_err()
+        );
     }
 
     #[test]

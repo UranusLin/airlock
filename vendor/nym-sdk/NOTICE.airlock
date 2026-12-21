@@ -1,0 +1,50 @@
+nym-sdk 4.0.0, modified for Airlock
+===================================
+
+This directory is the nym-sdk crate, version 4.0.0, as published on
+crates.io (https://crates.io/crates/nym-sdk/4.0.0), copyright the Nym
+Technologies authors, licensed under the Apache License, Version 2.0
+(Cargo.toml: license = "Apache-2.0"). The published crate carries no licence
+file; LICENSE here is the standard Apache-2.0 text from
+https://www.apache.org/licenses/LICENSE-2.0.txt, added by Airlock.
+
+Airlock uses it through [patch.crates-io] in the repository's Cargo.toml, so
+nym-smolmix 4.0.0 builds against this copy.
+
+Files changed (full diff against the registry crate:
+../nym-sdk.airlock.diff; the files added are LICENSE, this NOTICE and a
+rustfmt.toml that keeps the root `cargo fmt` off this crate, and the
+published crate's own Cargo.lock is not kept because the workspace lock
+applies):
+
+1. src/mixnet/stream/mod.rs (marked "AIRLOCK PATCH")
+   What: a stream's reorder buffer no longer holds every later frame until
+   8 MiB are pending when one frame is missing. A gap is skipped once a
+   frame waiting behind it has waited 2 s (GAP_SKIP_AFTER); the skip is
+   reported in-band as StreamFailure::DataLoss, which IpMixStream already
+   treats as a lost packet. Each pending frame's arrival time is kept, so a
+   gap's deadline counts from when the oldest frame waiting behind it
+   arrived: after a long silence every overdue gap is skipped at once
+   instead of one per 2 s. Three unit tests are added
+   (airlock_a_gap_older_than_the_limit_is_skipped_on_the_next_frame,
+   airlock_overdue_gaps_after_a_silence_are_skipped_together,
+   airlock_a_gap_filled_in_time_is_not_data_loss).
+   Why: nym-smolmix carries a tunnel's IP packets in one ordered stream.
+   With the stock buffer one lost frame froze the tunnel for good (reply
+   messages kept arriving, nothing reached the TCP/IP stack). TCP inside the
+   tunnel retransmits what is skipped. Evidence: runs/diag-20261221-152824/
+   in the Airlock repository.
+
+2. Cargo.toml
+   What: a [dev-dependencies] section (nym-test-utils 4.0.0, tokio with
+   test-util).
+   Why: the published manifest has none, so the stream module's unit tests
+   (including the ones above) could not build.
+
+3. src/mixnet/paths.rs
+   What: one test module is disabled (#[cfg(any())] instead of #[cfg(test)]).
+   Why: it needs test helpers that the published nym-test-utils 4.0.0 does
+   not have; nothing outside tests changes.
+
+Upgrading nym-sdk means re-applying change 1, or dropping it if upstream
+fixes the stall.

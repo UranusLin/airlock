@@ -13,6 +13,12 @@
 // --resolve` with an address looked up on the host at the start, so no DoH).
 // A tunnel whose by-address request works while DoH fails is alive. A failed
 // build is a row too, with its readiness probe's error.
+//
+// The files are rewritten after every build (`complete: false` until the
+// end). On every way out (normal end, --keep, SIGINT/SIGTERM, a crash) the
+// exit is either torn down (one this survey started) or recreated with the
+// normal probe interval (--keep, or an exit that was already running, which
+// the survey says before it recreates it).
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +27,7 @@ import { runBox } from './compose.js';
 import { getState } from './control.js';
 import type { StateView } from './control.js';
 import type { Deps } from './commands.js';
-import { down, up } from './commands.js';
+import { down, Interrupted, isExitRunning, startExit, up, where } from './commands.js';
 
 export interface ProbeSample {
   /** Seconds after the tunnel went ready. */
@@ -88,6 +94,10 @@ export interface SurveyRow {
 export interface SurveyResult {
   mode: 'box';
   kind: 'tunnel-survival-survey';
+  /** False while it runs, and if it was stopped early. */
+  complete: boolean;
+  /** Why it ended early (an interrupt, an error); null when complete. */
+  stopped: string | null;
   started: string;
   finished: string;
   builds: number;
@@ -190,7 +200,7 @@ async function post(d: Deps, path: string): Promise<{ status: number; body: stri
 }
 
 /** Stops, starts, and waits for this attempt to end. */
-async function attempt(d: Deps, build: number, timeoutMs: number): Promise<{ row: SurveyRow; ready?: StateView }> {
+async function attempt(d: Deps, build: number, timeoutMs: number, nap: (ms: number) => Promise<void>): Promise<{ row: SurveyRow; ready?: StateView }> {
   const startedMs = d.now();
   await post(d, '/tunnel/stop');
   const st = await post(d, '/tunnel/start');
@@ -228,7 +238,7 @@ async function attempt(d: Deps, build: number, timeoutMs: number): Promise<{ row
   };
   const deadline = startedMs + timeoutMs;
   while (d.now() < deadline) {
-    await d.sleep(1000);
+    await nap(1000);
     const s = await getState(d.control);
     if (!s) continue;
     if (generation === null) generation = s.generation;
@@ -256,7 +266,7 @@ async function attempt(d: Deps, build: number, timeoutMs: number): Promise<{ row
 /** The address an echo service sees from the box, or null. */
 async function exitIp(d: Deps): Promise<string | null> {
   const r = await d.runner.run(
-    runBox(d.root, ['curl', '-s', '-m', '30', 'https://api.ipify.org'], false),
+    runBox(where(d), ['curl', '-s', '-m', '30', 'https://api.ipify.org'], false),
     'pipe',
   );
   const ip = r.stdout.trim();
@@ -268,7 +278,7 @@ async function neutral(d: Deps, t_s: number, ip: string | null = null): Promise<
   const host = new URL(NEUTRAL_URL).hostname;
   const r = await d.runner.run(
     runBox(
-      d.root,
+      where(d),
       [
         'curl', '-sS', '-m', '15', ...(ip ? ['--resolve', `${host}:443:${ip}`] : []),
         '-X', 'POST', '-H', 'content-type: application/json',
@@ -291,11 +301,12 @@ async function watch(
   watchS: number,
   everyS: number,
   neutralIp: string | null,
+  nap: (ms: number) => Promise<void>,
 ): Promise<void> {
   for (let k = 1; k * everyS <= watchS; k++) {
     const at = readyMs + k * everyS * 1000;
     const wait = at - d.now();
-    if (wait > 0) await d.sleep(wait);
+    if (wait > 0) await nap(wait);
     const t_s = Math.round((d.now() - readyMs) / 1000);
     const control = neutral(d, t_s);
     const controlIp = neutralIp ? neutral(d, t_s, neutralIp) : null;
@@ -327,6 +338,7 @@ export function markdown(res: SurveyResult): string {
   const lines = [
     `# Tunnel survival survey`,
     '',
+    ...(res.complete ? [] : [`**incomplete**: ${res.stopped ?? 'still running'}; ${res.rows.length} of ${res.builds} builds recorded.`, '']),
     `${res.rows.length} builds, ${res.started} to ${res.finished}. Each ready tunnel was probed every ${res.every_s} s for ${res.watch_s} s (${res.probe}). Exit ${res.ipr_pinned ? `pinned: ${res.ipr_pinned}` : 'chosen by the Nym client (not pinned)'}.`,
     '',
     '| # | exit gateway | outcome | setup ms | first probe ms | exit IP | probes ok | neutral by name ok | neutral by address ok | first failure (s) | 2 failures in a row (s) | probe failures by stage |',
@@ -362,39 +374,22 @@ export function markdown(res: SurveyResult): string {
   return lines.join('\n');
 }
 
+const PROBE_TEXT =
+  'POST /probe: one DoH A query for example.com on the connection the readiness probe opened (one cold reconnect, across both upstreams, before it counts as failed); ok = NOERROR; limit 20 s, 10 s on the open connection (readiness 20 s); neutral: box curl POST eth_chainId to https://bsc-testnet-rpc.publicnode.com, by name (box resolver, DoH) and by a fixed address (--resolve, no DoH), 15 s each';
+const NOTE_TEXT =
+  'The exit gateway is read from the Nym SDK\'s "Connecting to IP packet router at <address>" log line (nym-smolmix 4.0.0 exposes no API for it); the exit IP is what api.ipify.org saw from the box. A probe reuses the connection the readiness probe opened and reconnects once before it fails; the neutral requests open a new connection (tunnel connect, TLS) every time, so they also measure how often fresh connects through the mixnet complete. "2 failures in a row" is what exit\'s watchdog acts on.';
+
 export async function survey(d: Deps, o: SurveyOpts): Promise<{ dir: string; result: SurveyResult }> {
   const startedMs = d.now();
   d.err(`survey: ${o.builds} builds, probe every ${o.everyS} s for ${o.watchS} s each${o.ipr ? `, pinned to ${o.ipr}` : ''}`);
-  // The watchdog's periodic probe is off: the survey probes, and no tunnel is
-  // swapped during a watch.
-  await up(
-    d,
-    { build: false, recreate: true, extraEnv: { AIRLOCK_PROBE_INTERVAL_MS: '0' }, ...(o.ipr ? { ipr: o.ipr } : {}) },
-    d.err,
-  );
-  const neutralIp = await d.lookup(new URL(NEUTRAL_URL).hostname);
-  d.err(`survey: neutral request by address uses ${neutralIp ?? 'no address (lookup failed)'}`);
+  const dir = join(o.out, `survey-${runId(startedMs)}`);
   const rows: SurveyRow[] = [];
-  for (let b = 1; b <= o.builds; b++) {
-    const { row, ready } = await attempt(d, b, o.attemptTimeoutMs ?? 150_000);
-    if (ready) {
-      const readyMs = d.now();
-      const ip = exitIp(d);
-      await watch(d, row, readyMs, o.watchS, o.everyS, neutralIp);
-      row.exit_ip = await ip;
-    }
-    finishRow(row);
-    rows.push(row);
-    d.err(
-      `survey: build ${b}: ${row.outcome}${row.error ? ` (${row.error})` : ''}, gateway ${row.gateway ?? '?'}` +
-        (row.outcome === 'ready'
-          ? `, setup ${row.setup_ms} + ${row.first_probe_ms} ms, probes ${row.probes_ok}/${row.probes.length}, first failure ${row.first_failure_s ?? 'none'}`
-          : ''),
-    );
-  }
-  const result: SurveyResult = {
+  let neutralIp: string | null = null;
+  const result = (complete: boolean, stopped: string | null): SurveyResult => ({
     mode: 'box',
     kind: 'tunnel-survival-survey',
+    complete,
+    stopped,
     started: iso(startedMs),
     finished: iso(d.now()),
     builds: o.builds,
@@ -402,15 +397,90 @@ export async function survey(d: Deps, o: SurveyOpts): Promise<{ dir: string; res
     every_s: o.everyS,
     ipr_pinned: o.ipr ?? null,
     neutral_ip: neutralIp,
-    probe: 'POST /probe: one DoH A query for example.com on the connection the readiness probe opened (one cold reconnect, across both upstreams, before it counts as failed); ok = NOERROR; limit 20 s, 10 s on the open connection (readiness 20 s); neutral: box curl POST eth_chainId to https://bsc-testnet-rpc.publicnode.com, by name (box resolver, DoH) and by a fixed address (--resolve, no DoH), 15 s each',
-    note:
-      'The exit gateway is read from the Nym SDK\'s "Connecting to IP packet router at <address>" log line (nym-smolmix 4.0.0 exposes no API for it); the exit IP is what api.ipify.org saw from the box. A probe reuses the connection the readiness probe opened and reconnects once before it fails; the neutral requests open a new connection (tunnel connect, TLS) every time, so they also measure how often fresh connects through the mixnet complete. "2 failures in a row" is what exit\'s watchdog acts on.',
+    probe: PROBE_TEXT,
+    note: NOTE_TEXT,
     rows,
+  });
+  const save = (r: SurveyResult): void => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'survey.json'), `${JSON.stringify(r, null, 2)}\n`);
+    writeFileSync(join(dir, 'survey.md'), markdown(r));
   };
-  const dir = join(o.out, `survey-${runId(startedMs)}`);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'survey.json'), `${JSON.stringify(result, null, 2)}\n`);
-  writeFileSync(join(dir, 'survey.md'), markdown(result));
-  if (!o.keep) await down(d);
-  return { dir, result };
+
+  // A signal stops the survey at its next wait; cleanup runs below.
+  let interrupted: NodeJS.Signals | null = null;
+  let wake: (() => void) | null = null;
+  const unhook = d.onInterrupt((sig) => {
+    interrupted ??= sig;
+    d.err(`survey: ${sig}: stopping after cleanup`);
+    wake?.();
+  });
+  const check = (): void => {
+    if (interrupted) throw new Interrupted(interrupted);
+  };
+  const nap = async (ms: number): Promise<void> => {
+    check();
+    await Promise.race([d.sleep(ms), new Promise<void>((r) => (wake = r))]);
+    wake = null;
+    check();
+  };
+
+  const wasRunning = await isExitRunning(d);
+  if (wasRunning) {
+    d.err('survey: exit is already running (not started by this survey); it is recreated with its watchdog probe off, and recreated with the normal probe interval at the end');
+  }
+  let stopped: string | null = null;
+  try {
+    // The watchdog's periodic probe is off: the survey probes, and no
+    // tunnel is swapped during a watch.
+    await up(
+      d,
+      { build: false, recreate: true, extraEnv: { AIRLOCK_PROBE_INTERVAL_MS: '0' }, ...(o.ipr ? { ipr: o.ipr } : {}) },
+      d.err,
+    );
+    check();
+    neutralIp = await d.lookup(new URL(NEUTRAL_URL).hostname);
+    d.err(`survey: neutral request by address uses ${neutralIp ?? 'no address (lookup failed)'}`);
+    for (let b = 1; b <= o.builds; b++) {
+      check();
+      const { row, ready } = await attempt(d, b, o.attemptTimeoutMs ?? 150_000, nap);
+      if (ready) {
+        const readyMs = d.now();
+        const ip = exitIp(d);
+        await watch(d, row, readyMs, o.watchS, o.everyS, neutralIp, nap);
+        row.exit_ip = await ip;
+      }
+      finishRow(row);
+      rows.push(row);
+      save(result(false, null));
+      d.err(
+        `survey: build ${b}: ${row.outcome}${row.error ? ` (${row.error})` : ''}, gateway ${row.gateway ?? '?'}` +
+          (row.outcome === 'ready'
+            ? `, setup ${row.setup_ms} + ${row.first_probe_ms} ms, probes ${row.probes_ok}/${row.probes.length}, first failure ${row.first_failure_s ?? 'none'}`
+            : ''),
+      );
+    }
+  } catch (e) {
+    stopped = e instanceof Interrupted ? `interrupted by ${e.signal}` : `error: ${e instanceof Error ? e.message : String(e)}`;
+    throw e;
+  } finally {
+    save(result(stopped === null, stopped));
+    unhook();
+    if (o.keep || wasRunning) {
+      d.err('survey: recreating exit with the normal probe interval');
+      try {
+        await startExit(d, {
+          build: false,
+          recreate: true,
+          extraEnv: { AIRLOCK_PROBE_INTERVAL_MS: d.env['AIRLOCK_PROBE_INTERVAL_MS'] || '30000' },
+          ...(o.ipr ? { ipr: o.ipr } : {}),
+        });
+      } catch (e) {
+        d.err(`survey: could not restore exit (${e instanceof Error ? e.message : String(e)}); its probe may still be off: run airlock down`);
+      }
+    } else {
+      await down(d).catch((e: unknown) => d.err(`survey: airlock down failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
+  }
+  return { dir, result: result(true, null) };
 }

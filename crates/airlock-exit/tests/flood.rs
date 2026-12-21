@@ -199,6 +199,7 @@ async fn a_full_flow_log_keeps_its_first_lines_and_the_exit_fails_closed() {
     let st = start(Opts {
         dns_upstream: Some(up.clone()),
         flowlog_max_bytes: 2000,
+        flowlog_headroom: 0,
         ..Opts::default()
     })
     .await;

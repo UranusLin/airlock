@@ -107,11 +107,13 @@ impl Phase {
 /// | `last_probe_error` | string \| null | why the most recent probe failed: the stage (`tcp`, `tls`, `h2`, `dns`, or `timeout at <stage>`), the upstream and the error; null after a success |
 /// | `flowlog_errors` | number | flow-log lines that could not be written to the file (filled in by the control endpoint) |
 /// | `generation` | number | bumped by every lifecycle change (build, stop, failure); a new value means a different tunnel |
-/// | `flowlog_full` | bool | the flow-log file reached its cap; new box connections and DNS queries are refused `flowlog_full` |
+/// | `flowlog_full` | bool | the flow-log file reached `max - headroom`; new box connections and DNS queries are refused `flowlog_full` (flows already open are still written) |
+/// | `flowlog_failed` | bool | a line could not be written (write error, full writer queue): everything is refused `flowlog_failed` and open relays were cut |
 /// | `flowlog_dropped` | number | lines not written to the file because it was full |
 /// | `suppressed` | object | cheap refusals not written individually, by reason (counted in summary lines) |
 /// | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (no flow line) |
 /// | `ipr_connected` | string \| null | the exit (IPR address, `client.key@gateway`) of the current tunnel, or while none is ready of the latest build attempt, as the Nym SDK logged it; null before a build completes or if it was not seen |
+/// | `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | where `ipr_connected` came from: the SDK's connect message, or `"unknown"` when a build completed and the message was not seen (a reworded SDK message shows here); null before a build completes |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -127,10 +129,12 @@ pub struct StateView {
     pub flowlog_errors: u64,
     pub generation: u64,
     pub flowlog_full: bool,
+    pub flowlog_failed: bool,
     pub flowlog_dropped: u64,
     pub suppressed: BTreeMap<String, u64>,
     pub aaaa_empty: u64,
     pub ipr_connected: Option<String>,
+    pub ipr_source: Option<&'static str>,
 }
 
 /// Health probing and automatic recovery.
@@ -249,6 +253,8 @@ struct Inner {
     build_task: Option<AbortHandle>,
     /// The exit of the latest build attempt (the ready tunnel's once ready).
     last_ipr: Option<String>,
+    /// Where `last_ipr` came from; `None` before a build completes.
+    ipr_source: Option<&'static str>,
 }
 
 pub struct Exit {
@@ -297,6 +303,7 @@ impl Exit {
                 last_probe_error: None,
                 build_task: None,
                 last_ipr: None,
+                ipr_source: None,
             }),
             phase_tx,
         })
@@ -329,6 +336,7 @@ impl Exit {
         inner.setup_ms = None;
         inner.first_probe_ms = None;
         inner.last_ipr = None;
+        inner.ipr_source = None;
         inner.error = None;
         self.set_phase(&mut inner, Phase::Connecting);
         let generation = inner.generation;
@@ -384,9 +392,27 @@ impl Exit {
     /// probe failed, or whose generation ended meanwhile, is shut down.
     async fn attempt(&self, generation: u64) -> Attempt {
         let limit = self.opts.build_timeout;
-        let built = tokio::time::timeout(limit, self.factory.build())
-            .await
-            .unwrap_or_else(|_| Err(format!("build took longer than {} s", limit.as_secs())));
+        // The build runs in a task of its own that owns it to the end. If
+        // this attempt is abandoned (build limit, a new start, a stop), the
+        // receiver is gone when the build finishes, and the task shuts the
+        // tunnel down: dropping a build future halfway would leave a
+        // half-built Nym client running.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let factory = self.factory.clone();
+        tokio::spawn(async move {
+            let built = factory.build().await;
+            if let Err(Ok(orphan)) = tx.send(built) {
+                tracing::info!(
+                    "a build finished after its attempt was abandoned; shutting it down"
+                );
+                let _ = tokio::time::timeout(Duration::from_secs(5), orphan.shutdown()).await;
+            }
+        });
+        let built = match tokio::time::timeout(limit, rx).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) => Err("build task ended without a result".to_string()),
+            Err(_) => Err(format!("build took longer than {} s", limit.as_secs())),
+        };
         let tunnel = match built {
             Ok(t) => t,
             Err(e) => {
@@ -403,6 +429,11 @@ impl Exit {
             if current {
                 inner.setup_ms = Some(inner.attempt_started.elapsed().as_millis() as u64);
                 inner.last_ipr = tunnel.ipr();
+                inner.ipr_source = Some(if inner.last_ipr.is_some() {
+                    crate::tunnel::IPR_FROM_SDK_LOG
+                } else {
+                    crate::tunnel::IPR_UNKNOWN
+                });
             }
             current
         };
@@ -572,6 +603,7 @@ impl Exit {
                 inner.setup_ms = None;
                 inner.first_probe_ms = None;
                 inner.last_ipr = None;
+                inner.ipr_source = None;
                 generation = inner.generation;
             }
             tracing::info!(generation, attempt = attempt + 1, "rebuilding tunnel");
@@ -709,10 +741,12 @@ impl Exit {
             flowlog_errors: 0,
             generation: inner.generation,
             flowlog_full: false,
+            flowlog_failed: false,
             flowlog_dropped: 0,
             suppressed: BTreeMap::new(),
             aaaa_empty: 0,
             ipr_connected: inner.last_ipr.clone(),
+            ipr_source: inner.ipr_source,
         }
     }
 

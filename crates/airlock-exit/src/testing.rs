@@ -350,6 +350,7 @@ pub struct FakeFactory {
     attempts: AtomicUsize,
     builds: AtomicUsize,
     current: Mutex<Option<Arc<FakeTunnel>>>,
+    all: Mutex<Vec<Arc<FakeTunnel>>>,
 }
 
 impl FakeFactory {
@@ -360,6 +361,7 @@ impl FakeFactory {
             attempts: AtomicUsize::new(0),
             builds: AtomicUsize::new(0),
             current: Mutex::new(None),
+            all: Mutex::new(Vec::new()),
         }
     }
 
@@ -399,6 +401,11 @@ impl FakeFactory {
     pub fn current(&self) -> Option<Arc<FakeTunnel>> {
         self.current.lock().unwrap().clone()
     }
+
+    /// Every tunnel built, in order.
+    pub fn all(&self) -> Vec<Arc<FakeTunnel>> {
+        self.all.lock().unwrap().clone()
+    }
 }
 
 impl TunnelFactory for FakeFactory {
@@ -413,6 +420,7 @@ impl TunnelFactory for FakeFactory {
                 dead: watch::channel(None).0,
             });
             *self.current.lock().unwrap() = Some(t.clone());
+            self.all.lock().unwrap().push(t.clone());
             Ok(t as Arc<dyn Tunnel>)
         })
     }

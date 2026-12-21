@@ -5,7 +5,10 @@
 //! This is the only module that may use `UdpSocket`, and it may only answer:
 //! `tests/no_direct_dial.rs` forbids `.connect(` and connected sends here, and
 //! requires every `send_to` to go to `peer`, which is only ever bound from a
-//! `recv_from` result (the sender of the datagram being answered).
+//! `recv_from` result (the sender of the datagram being answered). The
+//! socket never leaves this module: [`bind`] returns an opaque [`Bound`]
+//! that only [`serve_dns`] and [`serve_sink`] can use (the scan refuses any
+//! public item or `impl` that would hand the `UdpSocket` out).
 //!
 //! The sink logs `proto:"udp"`, `refused`, `udp_not_carried` (aggregated by
 //! the flow log like every cheap refusal). The original destination of a
@@ -23,17 +26,27 @@ use tokio::sync::Semaphore;
 use crate::dns::TunnelResolver;
 use crate::flowlog::FlowLog;
 
+/// A bound UDP socket, usable only by [`serve_dns`] and [`serve_sink`].
+pub struct Bound(UdpSocket);
+
+impl Bound {
+    /// The address the socket is bound to.
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
 /// Binds a UDP socket for [`serve_dns`] or [`serve_sink`].
-pub async fn bind(addr: SocketAddr) -> io::Result<UdpSocket> {
-    UdpSocket::bind(addr).await
+pub async fn bind(addr: SocketAddr) -> io::Result<Bound> {
+    Ok(Bound(UdpSocket::bind(addr).await?))
 }
 
 /// DNS over UDP: one task per datagram, the answer goes back to the sender.
 /// At most [`TunnelResolver::max_queries`] are answered at once; beyond, a
 /// query gets SERVFAIL at once, so a flood cannot hold the listener past its
 /// own duration.
-pub async fn serve_dns(sock: UdpSocket, r: Arc<TunnelResolver>) {
-    let sock = Arc::new(sock);
+pub async fn serve_dns(sock: Bound, r: Arc<TunnelResolver>) {
+    let sock = Arc::new(sock.0);
     let limit = Arc::new(Semaphore::new(r.max_queries()));
     let mut buf = vec![0u8; 4096];
     loop {
@@ -64,7 +77,8 @@ pub async fn serve_dns(sock: UdpSocket, r: Arc<TunnelResolver>) {
 
 /// Every non-DNS UDP datagram from the box: dropped (never answered, never
 /// sent on) and logged `proto:"udp"`, `refused`, `udp_not_carried`.
-pub async fn serve_sink(sock: UdpSocket, log: Arc<FlowLog>) {
+pub async fn serve_sink(sock: Bound, log: Arc<FlowLog>) {
+    let sock = sock.0;
     let mut buf = vec![0u8; 2048];
     loop {
         let n = match sock.recv_from(&mut buf).await {

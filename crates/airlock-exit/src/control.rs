@@ -94,6 +94,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
         let mut view = exit.snapshot();
         view.flowlog_errors = log.errors();
         view.flowlog_full = log.is_full();
+        view.flowlog_failed = log.is_failed();
         view.flowlog_dropped = log.dropped();
         view.suppressed = log.suppressed();
         view.aaaa_empty = log.counter("aaaa_empty");
