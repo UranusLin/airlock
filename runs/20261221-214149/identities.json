@@ -1,0 +1,717 @@
+{
+  "format": "airlock-identities/2",
+  "run_id": "20261221-214149",
+  "started": "2026-12-21T22:17:04.879Z",
+  "finished": "2026-12-21T22:20:38.043Z",
+  "settings": {
+    "labels": [
+      "measure-a",
+      "measure-b"
+    ],
+    "tries": 3,
+    "timeout_s": 40,
+    "pause_ms": 1000,
+    "echo": "https://api.ipify.org",
+    "rpc": "https://bsc-testnet-rpc.publicnode.com",
+    "ready_wait_ms": 300000,
+    "client": "curl in the box, through the proxy settings box-entry.sh sets for AIRLOCK_IDENTITY (HTTPS_PROXY: exit's CONNECT listener, the identity in Proxy-Authorization)"
+  },
+  "tunnels": [
+    {
+      "label": "default",
+      "identity": null,
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": null,
+      "first_probe_ms": null,
+      "total_ms": null,
+      "builds": null,
+      "build_failures": null,
+      "ipr_connected": "SGQE7FrTTghQ6iBDPntCD1heTqK4AUF3wKPWooy8gZR.CHhmEQeM724L6wH9BTXyVmx11azpjBTFeTwzdnvs4emT@8tvsbPCdjjJHeFecZVKhrzkbhpgsV9qSgpndPKugXRVv",
+      "gateway": "8tvsbPCdjjJHeFecZVKhrzkbhpgsV9qSgpndPKugXRVv",
+      "at_end": {
+        "state": "ready",
+        "builds": 6,
+        "build_failures": 1,
+        "error": null,
+        "ipr_connected": "SGQE7FrTTghQ6iBDPntCD1heTqK4AUF3wKPWooy8gZR.CHhmEQeM724L6wH9BTXyVmx11azpjBTFeTwzdnvs4emT@8tvsbPCdjjJHeFecZVKhrzkbhpgsV9qSgpndPKugXRVv"
+      }
+    },
+    {
+      "label": "measure-a",
+      "identity": "measure-a",
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": 12466,
+      "first_probe_ms": 6481,
+      "total_ms": 18947,
+      "builds": 1,
+      "build_failures": 0,
+      "ipr_connected": "Dn7DMekd3EmJVjzm5MBECt953LYtAW1c2DBYhrJGuYCk.De7mbnor5PxWQPyLabrdVSQreW7vHSaqnq61ydy9Hm6i@8M6az38s9mPWDJCsSRc1Pgr9nBMstrgkVMemC5cgYd3V",
+      "gateway": "8M6az38s9mPWDJCsSRc1Pgr9nBMstrgkVMemC5cgYd3V",
+      "at_end": {
+        "state": "ready",
+        "builds": 1,
+        "build_failures": 0,
+        "error": null,
+        "ipr_connected": "Dn7DMekd3EmJVjzm5MBECt953LYtAW1c2DBYhrJGuYCk.De7mbnor5PxWQPyLabrdVSQreW7vHSaqnq61ydy9Hm6i@8M6az38s9mPWDJCsSRc1Pgr9nBMstrgkVMemC5cgYd3V"
+      }
+    },
+    {
+      "label": "measure-b",
+      "identity": "measure-b",
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": 7290,
+      "first_probe_ms": 6236,
+      "total_ms": 13526,
+      "builds": 1,
+      "build_failures": 0,
+      "ipr_connected": "3jkmJSUCe4DUZV7xxtfXxgs4MWS4U2DKuv6ssjdxJazb.FRJtX9EoJeTpzSbaWnXFxhnKjaMsUxr8xNoTDAuwr92N@EhHsJjtZxcK4FFX7kd2BmHZMSUuyEVqYk2LbSa8NBXSu",
+      "gateway": "EhHsJjtZxcK4FFX7kd2BmHZMSUuyEVqYk2LbSa8NBXSu",
+      "at_end": {
+        "state": "ready",
+        "builds": 1,
+        "build_failures": 0,
+        "error": null,
+        "ipr_connected": "3jkmJSUCe4DUZV7xxtfXxgs4MWS4U2DKuv6ssjdxJazb.FRJtX9EoJeTpzSbaWnXFxhnKjaMsUxr8xNoTDAuwr92N@EhHsJjtZxcK4FFX7kd2BmHZMSUuyEVqYk2LbSa8NBXSu"
+      }
+    }
+  ],
+  "builds_outer": {
+    "destinations": [
+      {
+        "address": "185.246.188.209",
+        "class": "nym-gateway",
+        "packets": 7991,
+        "ports": [
+          "tcp/9001"
+        ],
+        "identified_by": "an address in the Nym API's node directory; port 9001",
+        "shared_hosting": false
+      },
+      {
+        "address": "138.226.252.58",
+        "class": "nym-gateway",
+        "packets": 4839,
+        "ports": [
+          "tcp/9001"
+        ],
+        "identified_by": "an address in the Nym API's node directory; port 9001",
+        "shared_hosting": false
+      },
+      {
+        "address": "151.245.106.89",
+        "class": "nym-gateway",
+        "packets": 2027,
+        "ports": [
+          "tcp/9001"
+        ],
+        "identified_by": "an address in the Nym API's node directory; port 9001",
+        "shared_hosting": false
+      },
+      {
+        "address": "92.39.63.14",
+        "class": "nym-api",
+        "packets": 1257,
+        "ports": [
+          "tcp/443"
+        ],
+        "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "149.112.112.112",
+        "class": "nym-client-resolver",
+        "packets": 42,
+        "ports": [
+          "tcp/443"
+        ],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "1.0.0.1",
+        "class": "nym-client-resolver",
+        "packets": 38,
+        "ports": [
+          "tcp/443"
+        ],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "1.1.1.1",
+        "class": "nym-client-resolver",
+        "packets": 36,
+        "ports": [
+          "tcp/443"
+        ],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "9.9.9.9",
+        "class": "nym-client-resolver",
+        "packets": 22,
+        "ports": [
+          "tcp/853"
+        ],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 853",
+        "shared_hosting": false
+      }
+    ],
+    "by_class": {
+      "nym-gateway": 3,
+      "nym-api": 1,
+      "nym-client-resolver": 4,
+      "other": 0
+    },
+    "other": [],
+    "shared_hosting": [],
+    "capture": {
+      "read_exit": 0,
+      "packets": 16252,
+      "ok": true,
+      "error": null
+    },
+    "result": "PASS",
+    "interface": "exit's outer interface, while airlock-identity-builds ran"
+  },
+  "runs": [
+    {
+      "label": "default",
+      "identity": null,
+      "exit_code": 0,
+      "routes": [
+        "default via 10.77.0.2 dev eth0 ",
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": null,
+      "nolabel": null,
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T22:17:48.021Z",
+          "ms": 9552,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "85.17.180.165",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T22:17:58.578Z",
+          "ms": 7352,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "85.17.180.165",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T22:18:06.937Z",
+          "ms": 5109,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "85.17.180.165",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 6,
+        "tunnelled": 3,
+        "refused": 0,
+        "on_own_tunnel": 3,
+        "elsewhere": 0,
+        "identity_required": 0,
+        "refused_lines": [],
+        "flow_seqs": [
+          3039,
+          3040,
+          3041,
+          3042,
+          3043,
+          3044
+        ]
+      },
+      "outer": {
+        "destinations": [
+          {
+            "address": "151.245.106.89",
+            "class": "nym-gateway",
+            "packets": 5908,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "138.226.252.58",
+            "class": "nym-gateway",
+            "packets": 5848,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "185.246.188.209",
+            "class": "nym-gateway",
+            "packets": 5710,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "92.39.63.14",
+            "class": "nym-api",
+            "packets": 12,
+            "ports": [
+              "tcp/443"
+            ],
+            "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+            "shared_hosting": false
+          }
+        ],
+        "by_class": {
+          "nym-gateway": 3,
+          "nym-api": 1,
+          "nym-client-resolver": 0,
+          "other": 0
+        },
+        "other": [],
+        "shared_hosting": [],
+        "capture": {
+          "read_exit": 0,
+          "packets": 17478,
+          "ok": true,
+          "error": null
+        },
+        "result": "PASS",
+        "interface": "exit's outer interface, for the whole run"
+      }
+    },
+    {
+      "label": "measure-a",
+      "identity": "measure-a",
+      "exit_code": 0,
+      "routes": [
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": {
+        "target": "https://1.1.1.1",
+        "curl": 7,
+        "ms": 4,
+        "error": "curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Could not connect to server"
+      },
+      "nolabel": {
+        "target": "https://api.ipify.org",
+        "curl": 56,
+        "http_connect": 407,
+        "ms": 4,
+        "error": "curl: (56) CONNECT tunnel failed, response 407"
+      },
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T22:18:32.424Z",
+          "ms": 10638,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "209.200.246.110",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T22:18:44.064Z",
+          "ms": 4667,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "209.200.246.110",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T22:18:49.742Z",
+          "ms": 4439,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "209.200.246.110",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 1,
+          "t": "2026-12-21T22:18:55.184Z",
+          "ms": 4868,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 2,
+          "t": "2026-12-21T22:19:01.064Z",
+          "ms": 4822,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 3,
+          "t": "2026-12-21T22:19:06.890Z",
+          "ms": 5548,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 7,
+        "tunnelled": 6,
+        "refused": 1,
+        "on_own_tunnel": 6,
+        "elsewhere": 0,
+        "identity_required": 1,
+        "refused_lines": [
+          {
+            "seq": 3045,
+            "via": "connect",
+            "reason": "identity_required",
+            "host": "api.ipify.org",
+            "ip": null,
+            "port": 443
+          }
+        ],
+        "flow_seqs": [
+          3045,
+          3046,
+          3047,
+          3048,
+          3049,
+          3050,
+          3051
+        ]
+      },
+      "outer": {
+        "destinations": [
+          {
+            "address": "151.245.106.89",
+            "class": "nym-gateway",
+            "packets": 10202,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "138.226.252.58",
+            "class": "nym-gateway",
+            "packets": 9479,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "185.246.188.209",
+            "class": "nym-gateway",
+            "packets": 9437,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "92.39.63.14",
+            "class": "nym-api",
+            "packets": 23,
+            "ports": [
+              "tcp/443"
+            ],
+            "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+            "shared_hosting": false
+          }
+        ],
+        "by_class": {
+          "nym-gateway": 3,
+          "nym-api": 1,
+          "nym-client-resolver": 0,
+          "other": 0
+        },
+        "other": [],
+        "shared_hosting": [],
+        "capture": {
+          "read_exit": 0,
+          "packets": 29141,
+          "ok": true,
+          "error": null
+        },
+        "result": "PASS",
+        "interface": "exit's outer interface, for the whole run"
+      }
+    },
+    {
+      "label": "measure-b",
+      "identity": "measure-b",
+      "exit_code": 0,
+      "routes": [
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": {
+        "target": "https://1.1.1.1",
+        "curl": 7,
+        "ms": 4,
+        "error": "curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Could not connect to server"
+      },
+      "nolabel": {
+        "target": "https://api.ipify.org",
+        "curl": 56,
+        "http_connect": 407,
+        "ms": 4,
+        "error": "curl: (56) CONNECT tunnel failed, response 407"
+      },
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T22:19:32.996Z",
+          "ms": 10678,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "62.164.130.174",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T22:19:44.685Z",
+          "ms": 7283,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "62.164.130.174",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T22:19:52.973Z",
+          "ms": 5075,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "62.164.130.174",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 1,
+          "t": "2026-12-21T22:19:59.054Z",
+          "ms": 8150,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 2,
+          "t": "2026-12-21T22:20:08.208Z",
+          "ms": 5005,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 3,
+          "t": "2026-12-21T22:20:14.221Z",
+          "ms": 4886,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 7,
+        "tunnelled": 6,
+        "refused": 1,
+        "on_own_tunnel": 6,
+        "elsewhere": 0,
+        "identity_required": 1,
+        "refused_lines": [
+          {
+            "seq": 3052,
+            "via": "connect",
+            "reason": "identity_required",
+            "host": "api.ipify.org",
+            "ip": null,
+            "port": 443
+          }
+        ],
+        "flow_seqs": [
+          3052,
+          3053,
+          3054,
+          3055,
+          3056,
+          3057,
+          3058
+        ]
+      },
+      "outer": {
+        "destinations": [
+          {
+            "address": "151.245.106.89",
+            "class": "nym-gateway",
+            "packets": 10532,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "138.226.252.58",
+            "class": "nym-gateway",
+            "packets": 10520,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "185.246.188.209",
+            "class": "nym-gateway",
+            "packets": 10129,
+            "ports": [
+              "tcp/9001"
+            ],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "92.39.63.14",
+            "class": "nym-api",
+            "packets": 62,
+            "ports": [
+              "tcp/443"
+            ],
+            "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+            "shared_hosting": false
+          },
+          {
+            "address": "149.112.112.112",
+            "class": "nym-client-resolver",
+            "packets": 12,
+            "ports": [
+              "tcp/443"
+            ],
+            "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+            "shared_hosting": false
+          }
+        ],
+        "by_class": {
+          "nym-gateway": 3,
+          "nym-api": 1,
+          "nym-client-resolver": 1,
+          "other": 0
+        },
+        "other": [],
+        "shared_hosting": [],
+        "capture": {
+          "read_exit": 0,
+          "packets": 31255,
+          "ok": true,
+          "error": null
+        },
+        "result": "PASS",
+        "interface": "exit's outer interface, for the whole run"
+      }
+    }
+  ],
+  "addresses": {
+    "default": [
+      "85.17.180.165"
+    ],
+    "measure-a": [
+      "209.200.246.110"
+    ],
+    "measure-b": [
+      "62.164.130.174"
+    ]
+  },
+  "in_directory": {
+    "85.17.180.165": true,
+    "209.200.246.110": true,
+    "62.164.130.174": true
+  },
+  "comparison": {
+    "identities_differ": true,
+    "shared_between_identities": [],
+    "shared_with_default": [],
+    "gateways_differ": true
+  },
+  "notes": [
+    "two tunnels ending at different exits is not guaranteed by construction: the Nym client is pinned to a distinct exit gateway per identity, and the address an echo service sees is what was measured, once, in this run",
+    "separate tunnels are not unlinkability: the entry gateways see this machine for every tunnel, timing can correlate them, and the RPC provider sees what is asked",
+    "names the box's own resolver looks up (port 53) always go through the default tunnel's DNS over HTTPS, whatever the identity; with an identity, proxied requests carry the name to exit, which resolves it through that identity's tunnel",
+    "with an identity the box has no default route, and exit holds the box address in identity-required mode while the box runs: a request that names no identity, and a program that ignores the proxy settings, are refused (identity_required), never carried by the default tunnel; plain-HTTP requests through the HTTP proxy are refused (CONNECT only)",
+    "an identity is a label the program in the box chooses, not access control: a program can name another identity's label; identities separate the flows of a cooperating agent onto different tunnels, they do not isolate mutually distrusting programs in one box",
+    "each identity build reads the Nym API's exit directory over the clearnet from this machine, to pin an exit (captured: builds_outer)"
+  ],
+  "seq_from": 3039,
+  "seq_to": 3058,
+  "code_commit": "7bdbc40d3e8e3c629c1f76f8a5f03c437aeb8c97",
+  "code_dirty": false
+}

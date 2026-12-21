@@ -1,0 +1,157 @@
+{
+  "run_id": "20261221-214149",
+  "rules_version": "task-5b-7-review/2026-12-21",
+  "code_commit": "7bdbc40d3e8e3c629c1f76f8a5f03c437aeb8c97",
+  "code_dirty": false,
+  "run_commit": "7bdbc40d3e8e3c629c1f76f8a5f03c437aeb8c97",
+  "run_dirty": false,
+  "run_rules_version": "task-5b-7-review/2026-12-21",
+  "images": {
+    "exit": "sha256:f1741eb3fbd83a8403992af278e473ef41f4094eed27a68b05b5205bc79394a8",
+    "box": "sha256:ad9346e6530f46e6e8cffd5e3001e760de77d71a267fc8809e3216412f51eb43",
+    "tools": "sha256:5e086ce8d7e210f40c6a7ad08351eac59e3b1ee4049e698d5fc719d5da40646b"
+  },
+  "reassembled": false,
+  "decided_at": "2026-12-21T22:00:35.468Z",
+  "interface": "exit's outer interface, whole box column",
+  "classes": {
+    "nym-gateway": "an address in the Nym API's node directory (/api/v1/nym-nodes/described)",
+    "nym-api": "an address of a Nym API host of nym-network-defaults 4.0.0 (validator.nymtech.net, cdn1.media-platform.net, nym-frontdoor.global.ssl.fastly.net, fastly-support.global.ssl.fastly.net, yelp.global.ssl.fastly.net, pypi.global.ssl.fastly.net, nym-frontdoor.vercel.app, vercel.app, vercel.com, nym-api-signer-1.nymtech.net, nym-api-signer-2.nymtech.net), resolved on the host",
+    "nym-client-resolver": "the Nym client's own DNS resolvers, nym-http-api-client 4.0.0 default_nameserver_group (9.9.9.9, 149.112.112.112, 2620:fe::fe, 2620:fe::9, 1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001) on ports 443, 853",
+    "other": "anything else; any other fails the run",
+    "shared_hosting": "identified_by says how each address was found; shared_hosting: true when it is known only as an address a shared-hosting name (a CDN or hosting platform) resolved to, or the name was not recorded: such an address may also serve sites that are not Nym"
+  },
+  "destinations": [
+    {
+      "address": "37.221.208.234",
+      "class": "nym-gateway",
+      "packets": 22897,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "185.99.2.145",
+      "class": "nym-gateway",
+      "packets": 6928,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "185.100.84.186",
+      "class": "nym-gateway",
+      "packets": 5844,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "85.120.229.173",
+      "class": "nym-gateway",
+      "packets": 5494,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "185.246.188.209",
+      "class": "nym-gateway",
+      "packets": 4368,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "91.226.227.49",
+      "class": "nym-gateway",
+      "packets": 4330,
+      "ports": [
+        "tcp/9001"
+      ],
+      "identified_by": "an address in the Nym API's node directory; port 9001",
+      "shared_hosting": false
+    },
+    {
+      "address": "92.39.63.14",
+      "class": "nym-api",
+      "packets": 1909,
+      "ports": [
+        "tcp/443"
+      ],
+      "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+      "shared_hosting": false
+    },
+    {
+      "address": "149.112.112.112",
+      "class": "nym-client-resolver",
+      "packets": 130,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ],
+      "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443, 853",
+      "shared_hosting": false
+    },
+    {
+      "address": "1.0.0.1",
+      "class": "nym-client-resolver",
+      "packets": 90,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ],
+      "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443, 853",
+      "shared_hosting": false
+    },
+    {
+      "address": "1.1.1.1",
+      "class": "nym-client-resolver",
+      "packets": 82,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ],
+      "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443, 853",
+      "shared_hosting": false
+    },
+    {
+      "address": "9.9.9.9",
+      "class": "nym-client-resolver",
+      "packets": 39,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ],
+      "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443, 853",
+      "shared_hosting": false
+    }
+  ],
+  "by_class": {
+    "nym-gateway": 6,
+    "nym-api": 1,
+    "nym-client-resolver": 4,
+    "other": 0
+  },
+  "other": [],
+  "shared_hosting": [],
+  "capture": {
+    "read_exit": 0,
+    "packets": 52111,
+    "ok": true,
+    "error": null,
+    "recorded": true,
+    "basis": "every packet read back"
+  },
+  "result": "PASS"
+}

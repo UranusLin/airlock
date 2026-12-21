@@ -1,0 +1,73 @@
+{
+  "format": "airlock-reproduce/1",
+  "run_id": "20261221-214149",
+  "started": "2026-12-21T21:41:49.106Z",
+  "finished": "2026-12-21T22:22:32.920Z",
+  "key": true,
+  "tunnel_setup": {
+    "setup_ms": 10015,
+    "first_probe_ms": 11414,
+    "total_ms": 21429,
+    "generation": 1,
+    "at": "2026-12-21T21:42:15.646Z"
+  },
+  "stages": {
+    "up": {
+      "status": "done",
+      "started": "2026-12-21T21:41:49.107Z",
+      "seq_from": 2682,
+      "note": "tunnel ready after 21429 ms (build 10015 + first probe 11414), generation 1",
+      "finished": "2026-12-21T21:42:15.647Z",
+      "seq_to": 2681
+    },
+    "escape": {
+      "status": "done",
+      "started": "2026-12-21T21:42:15.649Z",
+      "seq_from": 2682,
+      "note": "PASS; box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+      "finished": "2026-12-21T22:00:35.480Z",
+      "seq_to": 2857
+    },
+    "agent": {
+      "status": "done",
+      "started": "2026-12-21T22:00:35.481Z",
+      "seq_from": 2858,
+      "note": "routing PASS (where the agent's traffic went, not whether its steps succeeded); steps: 4 ok, 1 skipped, 0 failed",
+      "finished": "2026-12-21T22:03:03.204Z",
+      "seq_to": 2898
+    },
+    "measure": {
+      "status": "done",
+      "started": "2026-12-21T22:03:03.205Z",
+      "seq_from": 2899,
+      "note": "source IP differs; 0 incomplete flow(s); identities: identity addresses differ (default 85.17.180.165; measure-a 209.200.246.110; measure-b 62.164.130.174)",
+      "finished": "2026-12-21T22:20:38.050Z",
+      "seq_to": 3058
+    },
+    "report": {
+      "status": "done",
+      "started": "2026-12-21T22:20:38.054Z",
+      "seq_from": 3059,
+      "pass": true,
+      "note": "377 flow lines; PASS, PASS, PASS, PASS",
+      "finished": "2026-12-21T22:20:38.396Z",
+      "seq_to": 3058
+    },
+    "evidence": {
+      "status": "done",
+      "started": "2026-12-21T22:20:38.397Z",
+      "seq_from": 3059,
+      "note": "evidence step ok: anchor on chain 97 done; extras: opBNB anchor not done: no balance on chain 5611; Greenfield upload not done: no balance on Greenfield testnet",
+      "finished": "2026-12-21T22:22:32.427Z",
+      "seq_to": 3074
+    },
+    "down": {
+      "status": "done",
+      "started": "2026-12-21T22:22:32.430Z",
+      "seq_from": 3075,
+      "note": "containers removed",
+      "finished": "2026-12-21T22:22:32.919Z",
+      "seq_to": 3074
+    }
+  }
+}
