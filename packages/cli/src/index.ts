@@ -157,6 +157,11 @@ async function main(argv: string[]): Promise<number> {
     }
     const ids = await runIdentities(stageDeps(deps), { out, id });
     deps.err(`measure: identities: ${identitiesLine(ids)}`);
+    if (cmd.only === 'identities') {
+      // A run of its own: its slice of the flow log goes beside it (a full run gets it from the report stage).
+      const n = writeFlowSlice(join(stateDir, 'log', 'flows.jsonl'), join(out, id), ids.seq_from, ids.seq_to, await hostDirectFromEcho());
+      deps.err(`measure: ${n} flow lines (seq ${ids.seq_from} to ${ids.seq_to}) written to flows.jsonl`);
+    }
     deps.out(join(out, id, 'identities.json'));
     return 0;
   }
