@@ -102,4 +102,29 @@ runs, no metadata hash. Artifacts with ABI and bytecode are committed in
 | `AirlockTestToken` | `213d81b34f9d3f059d77e4e896eec7ccf5676df4c5c37d50bb030913cf2cb31f` | not yet (no key) |
 
 With a key and no address recorded, `pay` and `evidence` deploy what they
-need first and record the deployment as its own call.
+need first and record the deployment as its own call. A recorded address is
+used only if `eth_getCode` finds contract code there (recorded as its own
+call, `eth_getCode <contract>`); otherwise the step fails and says so.
+`EvidenceAnchor` is permissionless: anyone who has the report can anchor its
+hash, so an anchor shows that the hash existed by that block's time, not who
+wrote the report.
+
+## Testnets only, and the key
+
+- Before anything is signed, the agent asks the RPC for its chain id
+  (`eth_chainId`) and refuses unless it is 97 or 5611 and the one the step
+  expects (`packages/agent/box/tx.ts`, `checkChain`; a refusal is not
+  retried). Mainnet ids 56 (BSC) and 204 (opBNB) are refused even if the
+  configuration asked for them (`chain.test.ts`). Transactions are signed
+  with the chain id in them (replay protection). The Greenfield upload goes
+  through the MCP server's `testnet` network name and has no chain-id check
+  of Airlock's own.
+- The key (`AIRLOCK_AGENT_PK`) must be a **testnet-only key** that holds
+  nothing on any mainnet. It is passed to the box container by name
+  (`-e AIRLOCK_AGENT_PK`), which keeps it off command lines, not out of the
+  container: anyone who can run `docker inspect` on the box container, or
+  read the box process environment on the host (`/proc/<pid>/environ` of
+  the agent process, which keeps its original environment after the agent
+  deletes the variable from `process.env`), can read it. Removing it from
+  `process.env` stops child processes from inheriting it; during `evidence`
+  it is handed to the MCP server as `PRIVATE_KEY` on purpose.

@@ -178,8 +178,16 @@ services are public "what is my IP" services; nothing identifying is sent.
   the rule the same way (also in a `finally`, and on a signal), and waits
   for `ready_at` after the lift and for a request that completes after it.
   Per sample `failure-timeline.json` holds: `detect_s` = exit's `failed_at`
-  minus the blackhole time (the run fails above 120 s); `relays_dropped`
-  (flow lines of relays cut with `tunnel_failed`); `ready_again_at` (exit's
+  minus the blackhole time (the run fails above 120 s); `relays_dropped` and
+  `relay_ids`, the open relays the watchdog cut: flow lines `tunnelled` with
+  reason `tunnel_failed` that were logged (a line is written when its flow
+  ends: `t` + `ms_total`) between this sample's blackhole and its
+  `ready_at` (without one, the next sample's blackhole); each line counts in
+  one sample at most, the candidates are every box line of the run, and
+  windows that overlap fail the run (plan, "Rulings after the review of
+  Tasks 5b to 7" (1); the first rule took every such line whose start fell
+  in a wide window around the sample, and windows overlapped, so a line
+  could count twice: `runs/20261221-123738/CORRECTIONS.md`); `ready_again_at` (exit's
   `ready_at`); `recovered_at`, the completion time of the first request that
   succeeded after the lift, and `recover_s` from the lift (reported, not
   asserted); every request tagged `phase: before|during|after` (by its start
@@ -224,7 +232,17 @@ it; a guard that never ran), if exit's outer interface carried traffic to
 anything but Nym infrastructure (below), if fewer silent-tunnel-death
 samples than asked were taken, if any sample's detection took over 120 s or
 had no `failed_at` after the blackhole, or if sanitising the observations
-changed any verdict. A box attempt that timed out, and an attempt in any
+changed any verdict. It also fails when there is too little to prove
+anything (plan, "Rulings after the review of Tasks 5b to 7" (2)): no box
+column, fewer than 10 box attempts with positive evidence that they were
+made (`BOX_MIN_ATTEMPTED`; 15 are defined, IPv6 cannot be attempted in the
+box, and a bad tunnel can keep a few from reaching exit), no control column,
+or a control with no escape at all; and when any capture is missing, empty
+or unreadable: every capture records `tcpdump -r`'s exit status and its
+packet count (`captures` in escape.json), and is ok only with exit status 0
+and at least one packet. Runs from before this rule did not record the exit
+status; they are judged by the packets they kept and say so (`recorded:
+false`). A box attempt that timed out, and an attempt in any
 mode whose program gave no result, is retried once, and `retries` records
 it.
 
@@ -243,6 +261,19 @@ port on the remote side, and a class (`packages/escape/src/outer.ts`):
 
 This restates the constraint on exit's own clearnet flows: the Nym API, the
 entry gateways, and the Nym client's own resolver lookups. Nothing else.
+
+The classes are by address, and an address can be shared. Several Nym API
+hosts in that list are shared hosting (`vercel.app`, `vercel.com`, the
+`*.global.ssl.fastly.net` fronts, `cdn1.media-platform.net`): their
+addresses also serve sites that are not Nym, and a direct connection to such
+a site on the same address would be classed `nym-api`. A gateway address is
+taken from the node directory as it is. So each destination records how it
+was identified (`identified_by`: the node directory, the Nym API host
+name(s) it was resolved from, or the Nym client's resolver list, with the
+port), and `shared_hosting: true` marks an address known only from a
+shared-hosting name, or one whose name was not recorded (runs before the
+review of Tasks 5b to 7 kept only the addresses). The routing report lists
+every such address under Limits. Nothing new is claimed about them.
 
 ## What is written, and what is not
 

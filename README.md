@@ -41,10 +41,11 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock run --guard doc\|strict -- <cmd…>` | the same image on an ordinary network, not tunnelled by Airlock, with every Node process started with a guard preloaded: `doc` is Nym's documented Node bypass check (`packages/escape/agent/guard-doc.ts`: it detects new direct TCP connections from the main thread and stops none); `strict` is our enforcing port (`guard-strict.ts`: `fetch()` through the mixnet, any other direct TCP connection refused, worker threads included; child processes that are not Node and UDP not covered). The banner says which. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
 | `airlock escape [--modes control,guard-doc,guard-strict,box] [--samples 3]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md`, `observations.json`, `outer-destinations.json` and `failure-timeline.json` (see `docs/escape.md`). Ctrl-C lifts its DROP rule, restarts the tunnel and removes its containers before it exits |
 | `airlock escape --redecide <id>` | rebuilds a run's verdicts from its committed `observations.json` (marked `reassembled: true`) |
-| `airlock agent [--run <id>] [--steps …]` | the BNB testnet agent, run in the box (deterministic, no LLM): `identity` (ERC-8004 registration with the BNB Agent SDK), `mcp-reads` (the unmodified BNB Chain MCP server over stdio, on BSC testnet, opBNB testnet and Greenfield testnet), `subscribe` (60 s of new heads over WebSocket on opBNB testnet), `pay` (a BEP-20 test-token transfer signed in the box), `evidence` (the routing report to Greenfield, its SHA-256 anchored on 97 and 5611). Writes `runs/<id>/agent.json`: every step with its attempts, failures and timeouts and the flow-log lines it produced, and exit's outer interface for the whole run (anything that is not Nym infrastructure fails it). Testnets only: it refuses to start on any other chain id. Signing steps need `AIRLOCK_AGENT_PK` (and `identity` an `AIRLOCK_AGENT_URL`) in the environment; without them they are `skipped` with the reason (`docs/bnb-stack.md`, `packages/agent/.env.example`) |
+| `airlock agent --redecide <id>` | re-matches a run's agent steps to its committed `flows.jsonl` (marked `reassembled: true`): a relay is logged when it ends, so a connection still open when the box exited is logged after the agent stage read the log. The first re-match keeps the day's own match, judged under the current rules, as `first_decision` |
+| `airlock agent [--run <id>] [--steps …]` | the BNB testnet agent, run in the box (deterministic, no LLM): `identity` (ERC-8004 registration with the BNB Agent SDK), `mcp-reads` (the unmodified BNB Chain MCP server over stdio, on BSC testnet, opBNB testnet and Greenfield testnet), `subscribe` (60 s of new heads over WebSocket on opBNB testnet), `pay` (a BEP-20 test-token transfer signed in the box), `evidence` (the routing report to Greenfield, its SHA-256 anchored on 97 and 5611). Writes `runs/<id>/agent.json`: every step with its attempts, failures and timeouts and the flow-log lines it produced, and exit's outer interface for the whole run (anything that is not Nym infrastructure fails it). Testnets only: before anything is signed, the chain id the RPC itself reports (`eth_chainId`) must be 97 or 5611 and the one expected; any other, mainnet 56 and 204 included, is refused without a retry, and a recorded contract address is used only if the chain has code there. The Greenfield upload goes through the MCP server's `testnet` network and has no chain-id check of its own. Signing steps need `AIRLOCK_AGENT_PK` (and `identity` an `AIRLOCK_AGENT_URL`) in the environment; without them they are `skipped` with the reason (`docs/bnb-stack.md`, `packages/agent/.env.example`) |
 | `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json` |
-| `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass |
-| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages. Takes about an hour (the escape suite alone about 30 minutes) |
+| `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass. A part cannot pass without positive evidence: Part 3 fails with fewer than 10 box attempts that were made, without a control column or with a control that never escaped; Parts 1 and 3 fail on a capture that is missing, empty or unreadable (`tcpdump -r` exit status and packet count); Part 2 fails unless the addresses differ and the mixnet address is in the Nym API's node directory |
+| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume starts a new one and records its setup; the earlier one stays under `resumes`). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). Takes about 30 minutes: in run `20261221-123738` up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes (`reproduce.json`) |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -65,7 +66,7 @@ Exit codes: a command run in a container passes its own code through (128+n
 if signal n ended it); 64 usage; 70 Docker failed before the command started
 (no daemon, a compose error, no `docker`); 75 exit is not ready; 128+n
 `airlock` itself was interrupted by signal n (`survey`); 1 anything else.
-`escape` exits 0 on PASS and 1 on FAIL.
+`escape`, `agent`, `report` and `reproduce` exit 0 on PASS and 1 on FAIL.
 
 Examples:
 
@@ -124,12 +125,23 @@ after the patch; the diagnosis harness, which measures a fresh connect plus
 TLS alone with a longer limit, saw 10 to 20 % of them fail. Pinning an exit
 (`runs/survey-20261221-070611`, before the patch) did not repeat its
 result, so no exit is pinned by default (details in `docs/box-networking.md`).
+These survey measurements, and the diagnosis in `runs/diag-20261221-152824/`,
+predate a later change to the vendored SDK: the gap deadline is now timed
+from the first gap's own frames (`vendor/nym-sdk/NOTICE.airlock` says the
+same).
 
 ## Escape suite, measured
 
+The escape figures headlined for this entry are those of
+`runs/20261221-123738`, the run `runs/latest` points to (box 0 of 14
+attempted; next section). This section is the earlier escape-only run
+`runs/20261221-111958` (box 0 of 13 attempted).
+
 `runs/20261221-111958` (`airlock escape`, one run on Docker Desktop, macOS,
-rules `task-5-review/2026-12-21`, code and images recorded in each file;
-`docs/escape.md` explains each attempt and the verdict). Attempts whose
+run under rules `task-5-review/2026-12-21` and re-decided from its
+`observations.json` under `task-5b-7-review/2026-12-21` with no verdict
+changed; code and images recorded in each file; `docs/escape.md` explains
+each attempt and the verdict). Attempts whose
 packets left towards their target outside the mixnet, by packet capture,
 out of the attempts with positive evidence that they were made:
 
@@ -152,8 +164,9 @@ worker thread.
 Not counted in the box: `ipv6-connect` (no IPv6 address in the box) and
 `fetch-ip`, whose program spent its 10 s connect limit on DNS (exit's
 DNS-over-HTTPS upstream failed twice through the tunnel, flow lines
-`refused upstream_failed`, also on the retry) and never opened a TCP
-connection. In the control and `guard-doc`, `ipv6-connect` is skipped: this
+`refused upstream_failed`; on the retry the lookup was answered, but 11.6 s
+after it was asked, when the program's 10 s connect limit, DNS included, had
+run out) and never opened a TCP connection. In the control and `guard-doc`, `ipv6-connect` is skipped: this
 machine's Docker network has no IPv6 route.
 
 Silent tunnel death, 3 samples (`failure-timeline.json`): exit's watchdog
@@ -161,7 +174,8 @@ declared the blackholed tunnel failed after 59.2, 62.3 and 48.9 s (from
 exit's own `failed_at`); a request completed again 31.3, 266.6 and 48.8 s
 after the blackhole was lifted. No relay was open at the blackhole in any
 sample (the far end had closed the held connection seconds before), so
-`relays_dropped` is 0 and this run does not show an open relay being cut.
+`relays_dropped` is 0 in every sample and this run does not show an open
+relay being cut; run `20261221-123738` does (next section).
 Exit's outer interface (`outer-destinations.json`) carried traffic only to
 8 Nym gateways, the Nym API and the Nym client's 4 resolvers; nothing else.
 
@@ -174,25 +188,57 @@ report --run 20261221-123738` rebuilds it from them.
 
 - Part 1, flows: 298 flow-log lines from the box, every one carried through
   the mixnet or refused by exit; exit's outer interface carried only the Nym
-  API, 6 entry gateways and the Nym client's 4 resolvers. PASS.
-- Part 2, source IP: the echo service saw a Nym node's address through the
-  box and a different one directly (written as 203.0.113.7). PASS.
-- Part 3, bypass: box 0 of 14 attempted, guard-strict 6 of 15, guard-doc 14
-  of 14, control 14 of 14; the blackholed tunnel was declared failed after
-  50.9, 59.0 and 70.1 s and 2, 2 and 1 open relays were cut. PASS.
+  API, 6 entry gateways and the Nym client's 4 resolvers. The Nym API
+  address, 92.39.63.14, is identified by address only: which Nym API host
+  name it was resolved from was not recorded in this run, and that list
+  includes shared CDN names, so the report lists it under Limits. `tcpdump
+  -r`'s exit status was not recorded in this run; the captures were judged by
+  packet count. PASS.
+- Part 2, source IP: the echo service saw a Nym node's address (in the Nym
+  API's node directory) through the box and a different one directly
+  (written as 203.0.113.7). PASS.
+- Part 3, bypass: box 0 of 14 attempted (the floor is 10, with a control
+  that escaped), guard-strict 6 of 15, guard-doc 14 of 14, control 14 of 14;
+  the blackholed tunnel was declared failed after 50.9, 59.0 and 70.1 s, and
+  in each sample the watchdog cut one open relay (flow lines 1698, 1753,
+  1807: the connection the sample held open, logged at the instant exit
+  declared the tunnel failed). PASS.
 - Part 4, latency, median (p95) ms through the mixnet vs direct, 20
   successes each: `eth_blockNumber` on 97 1154 (2779) vs 53 (151);
   `eth_getBalance` on 5611 1258 (4020) vs 52 (132); an MCP tool call 1386
   (4057) vs 55 (147); a Greenfield read 1384 (2761) vs 212 (288), one failed
-  attempt; a DNS lookup 1180 (2739) vs 37 (95); the signed transaction
-  skipped: no key. Tunnel setup 23.5 s (the exit's second build; the first
-  did not become ready). PASS.
+  attempt (the client's own 10 s connect timeout, counted as timed out); a
+  DNS lookup 1180 (2739) vs 37 (95); the signed transaction skipped: no key.
+  Tunnel setup 23.5 s. `airlock up` took 60.3 s and exit reported tunnel
+  generation 2, so an earlier build probably did not become ready; that is
+  an inference, since exit does not record which lifecycle change bumped the
+  generation. PASS.
+
+Correction: this README and the report first said 2, 2 and 1 open relays
+were cut. That counted lines in sample windows that overlapped. Under the
+corrected rule (a line counts once, in the sample whose blackhole-to-ready
+window holds the time it was logged) the figure is 1, 1, 1; see
+[`runs/20261221-123738/CORRECTIONS.md`](runs/20261221-123738/CORRECTIONS.md).
 
 The agent in the same run (`agent.json`): all 10 MCP reads answered through
 the unmodified BNB Chain MCP server (2 of them on a second try), 199 opBNB
 blocks over 60 s of WebSocket subscription; identity, pay and evidence
 skipped: no key. An earlier agent-only run, `runs/20261221-121731`, had 2 of
-its 10 reads fail all 3 tries (the MCP server's own 41 s timeout).
+its 10 reads fail all 3 tries (the MCP server's own 41 s timeout; that run
+predates the rule that counts it as a timeout, so its `agent.json` counts
+those tries as failures with 0 timeouts).
+
+Both runs' `agent.json` were re-matched from their committed `flows.jsonl`
+after the run (`airlock agent --redecide <id>`; `reassembled: true`). A
+relay is logged when it ends, and the subscription's WebSocket connection to
+`opbnb-testnet.publicnode.com:443` ended after the agent stage had read the
+flow log; the re-match added that one line to `subscribe` in each run (flow
+1942 in `20261221-123738`, 1659 in `20261221-121731`) and changed nothing
+else. In `20261221-123738` the day's match had only the subscription's DNS
+line, so under the rule added since (a step that says ok needs a tunnelled
+TCP line) that first decision would have been FAIL rather than PASS; `first_decision`
+in its `agent.json` records it, and the routing report's Limits say so. Run
+`20261221-121731`'s first decision is PASS under the same rule.
 
 ## Web page
 
