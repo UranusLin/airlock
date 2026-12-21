@@ -1,0 +1,40 @@
+{"at":9.1,"ev":"build","gateway":"63MTXcLL2yo15HtP2Tf7jsjeVFDDVjuxsxGTrDSAJuEF","ipr":"EuFvuBP9MtmDCuNZte1w6arccGgKk8kn9YpPb5vXCKxM.3XovydPzu4mPstwWh773EhfVARQZvEAU66sVJNTqqanZ@BW1Aia6qDBL53jYQfjo97T4EDHafzECNNTLECkS9ra9q","label":"docker-1","ms":9118,"ok":true}
+{"at":21.8,"error":null,"ev":"ready","ms":12651,"ok":true}
+{"at":27.2,"ev":"held_open","ms":5440,"ok":true}
+{"at":38.1,"error":null,"ev":"probe","ms":896,"ok":true,"tick":10}
+{"at":38.1,"error":null,"ev":"held","ms":896,"ok":true,"tick":10}
+{"at":41.1,"connect_ms":1024,"error":null,"ev":"fresh","tick":10,"tls_ms":3917}
+{"at":48.1,"error":null,"ev":"held","ms":875,"ok":true,"tick":20}
+{"at":49.9,"error":null,"ev":"probe","ms":2639,"ok":true,"tick":20}
+{"at":51.3,"connect_ms":984,"error":null,"ev":"fresh","tick":20,"tls_ms":4044}
+{"at":57.9,"error":null,"ev":"probe","ms":716,"ok":true,"tick":30}
+{"at":58.2,"error":null,"ev":"held","ms":952,"ok":true,"tick":30}
+{"at":79.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12001,"ok":false,"tick":40}
+{"at":82.2,"error":"timeout 15 s","ev":"held","ms":15003,"ok":false,"tick":40}
+{"at":89.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12001,"ok":false,"tick":50}
+{"at":92.2,"error":"timeout 15 s","ev":"held","ms":15003,"ok":false,"tick":50}
+{"at":99.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12004,"ok":false,"tick":60}
+{"at":102.2,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":60}
+{"at":109.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12002,"ok":false,"tick":70}
+{"at":112.2,"error":"timeout 15 s","ev":"held","ms":15004,"ok":false,"tick":70}
+{"at":117.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":30,"tls_ms":null}
+{"at":119.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12005,"ok":false,"tick":80}
+{"at":122.2,"error":"timeout 15 s","ev":"held","ms":15003,"ok":false,"tick":80}
+{"at":127.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":40,"tls_ms":null}
+{"at":129.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12001,"ok":false,"tick":90}
+{"at":132.2,"error":"timeout 15 s","ev":"held","ms":15005,"ok":false,"tick":90}
+{"at":137.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":50,"tls_ms":null}
+{"at":139.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12002,"ok":false,"tick":100}
+{"at":142.2,"error":"timeout 15 s","ev":"held","ms":15003,"ok":false,"tick":100}
+{"at":147.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":60,"tls_ms":null}
+{"at":149.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12006,"ok":false,"tick":110}
+{"at":152.2,"error":"timeout 15 s","ev":"held","ms":15006,"ok":false,"tick":110}
+{"at":157.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":70,"tls_ms":null}
+{"at":159.2,"error":"timeout at tcp cloudflare-dns.com","ev":"probe","ms":12001,"ok":false,"tick":120}
+{"at":162.2,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":120}
+{"at":167.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":80,"tls_ms":null}
+{"at":177.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
+{"at":187.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":197.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}
+{"at":207.2,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":120,"tls_ms":null}
+{"at":207.2,"build_ms":9118,"ev":"summary","first_probe_fail":40,"fresh_tls_15s":2,"fresh_tls_any":2,"gateway":"63MTXcLL2yo15HtP2Tf7jsjeVFDDVjuxsxGTrDSAJuEF","held_ok":3,"ipr":"EuFvuBP9MtmDCuNZte1w6arccGgKk8kn9YpPb5vXCKxM.3XovydPzu4mPstwWh773EhfVARQZvEAU66sVJNTqqanZ@BW1Aia6qDBL53jYQfjo97T4EDHafzECNNTLECkS9ra9q","label":"docker-1","outcome":"ready","probes_ok":3,"ready_at":21.769853634,"ticks":12}

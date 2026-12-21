@@ -1,0 +1,40 @@
+{"at":10.4,"ev":"build","gateway":"53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H","ipr":"BuHNBqbWpo8zeJ6gykmP3vZ6XdF98ukYY1wzUW5Qowr1.9H4UypXSgfqT8KGFqEBYuEmp9KXoGQtNR2fh2LpJiEa7@53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H","label":"docker-1","ms":10428,"ok":true}
+{"at":17.9,"error":null,"ev":"ready","ms":7498,"ok":true}
+{"at":24.7,"ev":"held_open","ms":6807,"ok":true}
+{"at":36.8,"error":null,"ev":"held","ms":2056,"ok":true,"tick":10}
+{"at":36.8,"error":null,"ev":"probe","ms":2056,"ok":true,"tick":10}
+{"at":41.6,"connect_ms":2056,"error":null,"ev":"fresh","tick":10,"tls_ms":6834}
+{"at":45.8,"error":null,"ev":"probe","ms":1041,"ok":true,"tick":20}
+{"at":46.0,"error":null,"ev":"held","ms":1224,"ok":true,"tick":20}
+{"at":50.8,"connect_ms":1224,"error":null,"ev":"fresh","tick":20,"tls_ms":6063}
+{"at":55.5,"error":null,"ev":"probe","ms":764,"ok":true,"tick":30}
+{"at":56.4,"error":null,"ev":"held","ms":1646,"ok":true,"tick":30}
+{"at":62.0,"connect_ms":1119,"error":null,"ev":"fresh","tick":30,"tls_ms":7219}
+{"at":65.6,"error":null,"ev":"probe","ms":909,"ok":true,"tick":40}
+{"at":65.9,"error":null,"ev":"held","ms":1127,"ok":true,"tick":40}
+{"at":69.8,"connect_ms":1423,"error":null,"ev":"fresh","tick":40,"tls_ms":5084}
+{"at":75.8,"error":null,"ev":"held","ms":1040,"ok":true,"tick":50}
+{"at":77.7,"error":null,"ev":"probe","ms":2950,"ok":true,"tick":50}
+{"at":80.9,"connect_ms":1040,"error":null,"ev":"fresh","tick":50,"tls_ms":6169}
+{"at":85.8,"error":null,"ev":"probe","ms":1026,"ok":true,"tick":60}
+{"at":87.3,"error":null,"ev":"held","ms":2590,"ok":true,"tick":60}
+{"at":106.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":70}
+{"at":109.7,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":70}
+{"at":116.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":80}
+{"at":119.7,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":80}
+{"at":126.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":90}
+{"at":129.7,"error":"timeout 15 s","ev":"held","ms":15005,"ok":false,"tick":90}
+{"at":136.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12004,"ok":false,"tick":100}
+{"at":139.7,"error":"timeout 15 s","ev":"held","ms":15005,"ok":false,"tick":100}
+{"at":144.7,"connect_ms":1068,"error":"timeout at tls after 60 s","ev":"fresh","tick":60,"tls_ms":null}
+{"at":146.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12004,"ok":false,"tick":110}
+{"at":149.7,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":110}
+{"at":154.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":70,"tls_ms":null}
+{"at":156.7,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":120}
+{"at":159.7,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":120}
+{"at":164.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":80,"tls_ms":null}
+{"at":174.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
+{"at":184.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":194.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}
+{"at":204.7,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":120,"tls_ms":null}
+{"at":204.7,"build_ms":10428,"ev":"summary","first_probe_fail":70,"fresh_tls_15s":5,"fresh_tls_any":5,"gateway":"53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H","held_ok":6,"ipr":"BuHNBqbWpo8zeJ6gykmP3vZ6XdF98ukYY1wzUW5Qowr1.9H4UypXSgfqT8KGFqEBYuEmp9KXoGQtNR2fh2LpJiEa7@53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H","label":"docker-1","outcome":"ready","probes_ok":6,"ready_at":17.927322966,"ticks":12}

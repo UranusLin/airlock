@@ -1,0 +1,28 @@
+2026-12-21T07:40:54.220188Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T07:40:54.220525Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T07:40:57.209682Z  INFO nym_sdk::ip_packet_client::discovery: Found 613 Exit Gateways
+2026-12-21T07:40:57.209745Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: HuT38UbPGZjyZiPiKoWSwRqShx8HzEZTSJwDu18wibE5.GKGyjSfQr9zpCpj3hfBGw6GdzXfSVw7uKP3yL8i3afM6@9AHi1PfuFEH2XAM4czMpB7DbD389QQ4eCxTV87YeKZ2t (Gateway: 9AHi1PfuFEH2XAM4czMpB7DbD389QQ4eCxTV87YeKZ2t, version: 1.46.0)
+2026-12-21T07:40:57.601662Z  INFO nym_client_core::init::helpers: nym api reports 620 gateways
+2026-12-21T07:40:57.601949Z  INFO nym_client_core::init::helpers: Found 608 valid gateways after filtering
+2026-12-21T07:40:59.797882Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T07:40:59.798361Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T07:41:00.059837Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T07:41:00.059988Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T07:41:00.059999Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T07:41:00.060696Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T07:41:01.383589Z  INFO nym_client_core::client::base_client: Starting topology refresher...
+2026-12-21T07:41:02.617103Z  INFO perform_initial_authentication{gateway=3vK8umDkMXeuFekzANTx96rzqeFrv6dkjMuKe97DrgN6 gateway_address=wss://kh1.oceanus-nym-vpn-exit.ch:9001/}: nym_gateway_client::bandwidth: remaining bandwidth: 0.00 B. in 'upgrade mode': false
+2026-12-21T07:41:02.617308Z  INFO nym_gateway_client::client: Claiming more bandwidth with existing credentials. Stop the process now if you don't want that to happen.
+2026-12-21T07:41:02.617363Z  WARN nym_gateway_client::client: Not enough bandwidth. Trying to get more bandwidth, this might take a while
+2026-12-21T07:41:02.617391Z  INFO nym_gateway_client::client: The client is running in disabled credentials mode - attempting to claim bandwidth without a credential
+2026-12-21T07:41:02.818395Z  INFO nym_gateway_client::client: managed to claim testnet bandwidth
+2026-12-21T07:41:02.818467Z  INFO nym_client_core::client::base_client: Starting received messages buffer controller...
+2026-12-21T07:41:02.818481Z  INFO nym_client_core::client::base_client: Starting mix traffic controller...
+2026-12-21T07:41:02.818494Z  INFO nym_client_core::client::base_client: Starting real traffic stream...
+2026-12-21T07:41:02.818521Z  INFO nym_client_core::client::base_client: Starting loop cover traffic stream...
+2026-12-21T07:41:02.818577Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connecting to IP packet router at HuT38UbPGZjyZiPiKoWSwRqShx8HzEZTSJwDu18wibE5.GKGyjSfQr9zpCpj3hfBGw6GdzXfSVw7uKP3yL8i3afM6@9AHi1PfuFEH2XAM4czMpB7DbD389QQ4eCxTV87YeKZ2t
+2026-12-21T07:41:02.818592Z  INFO nym_client_core::client::real_messages_control::message_handler: using QskD2CRNGCdiNN4Zx8wXKv for all anonymous messages sent to HuT38UbPGZjyZiPiKoWSwRqShx8HzEZTSJwDu18wibE5.GKGyjSfQr9zpCpj3hfBGw6GdzXfSVw7uKP3yL8i3afM6@9AHi1PfuFEH2XAM4czMpB7DbD389QQ4eCxTV87YeKZ2t
+2026-12-21T07:41:05.098310Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connected — IPv4: 10.0.34.142, IPv6: fc00::228e, MTU: 1500
+2026-12-21T07:41:05.098452Z  INFO nym_smolmix::bridge: Starting bridge
+2026-12-21T07:41:05.098471Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.34.142
+2026-12-21T07:41:22.820670Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 4, avg delay: 20ms (1)

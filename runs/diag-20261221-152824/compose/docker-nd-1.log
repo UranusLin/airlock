@@ -1,0 +1,37 @@
+2026-12-21T07:31:14.727178Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T07:31:14.730067Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T07:31:17.269773Z  INFO nym_sdk::ip_packet_client::discovery: Found 614 Exit Gateways
+2026-12-21T07:31:17.269815Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: BuHNBqbWpo8zeJ6gykmP3vZ6XdF98ukYY1wzUW5Qowr1.9H4UypXSgfqT8KGFqEBYuEmp9KXoGQtNR2fh2LpJiEa7@53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H (Gateway: 53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H, version: 1.46.0)
+2026-12-21T07:31:17.540028Z  INFO nym_client_core::init::helpers: nym api reports 621 gateways
+2026-12-21T07:31:17.540269Z  INFO nym_client_core::init::helpers: Found 608 valid gateways after filtering
+2026-12-21T07:31:20.064025Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T07:31:20.064283Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T07:31:20.332229Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T07:31:20.332646Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T07:31:20.332727Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T07:31:20.334543Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T07:31:21.447406Z  INFO nym_client_core::client::base_client: Starting topology refresher...
+2026-12-21T07:31:23.205915Z  INFO perform_initial_authentication{gateway=53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H gateway_address=wss://austria3.nymgateway.com:9001/}: nym_gateway_client::bandwidth: remaining bandwidth: 0.00 B. in 'upgrade mode': false
+2026-12-21T07:31:23.205948Z  INFO nym_gateway_client::client: Claiming more bandwidth with existing credentials. Stop the process now if you don't want that to happen.
+2026-12-21T07:31:23.205953Z  WARN nym_gateway_client::client: Not enough bandwidth. Trying to get more bandwidth, this might take a while
+2026-12-21T07:31:23.205955Z  INFO nym_gateway_client::client: The client is running in disabled credentials mode - attempting to claim bandwidth without a credential
+2026-12-21T07:31:23.526282Z  INFO nym_gateway_client::client: managed to claim testnet bandwidth
+2026-12-21T07:31:23.526449Z  INFO nym_client_core::client::base_client: Starting received messages buffer controller...
+2026-12-21T07:31:23.526476Z  INFO nym_client_core::client::base_client: Starting mix traffic controller...
+2026-12-21T07:31:23.526484Z  INFO nym_client_core::client::base_client: Starting real traffic stream...
+2026-12-21T07:31:23.526508Z  INFO nym_client_core::client::base_client: Starting loop cover traffic stream...
+2026-12-21T07:31:23.526575Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connecting to IP packet router at BuHNBqbWpo8zeJ6gykmP3vZ6XdF98ukYY1wzUW5Qowr1.9H4UypXSgfqT8KGFqEBYuEmp9KXoGQtNR2fh2LpJiEa7@53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H
+2026-12-21T07:31:23.526830Z  INFO nym_client_core::client::real_messages_control::message_handler: using FLdxsWpCVuMj1kJJKVCeSB for all anonymous messages sent to BuHNBqbWpo8zeJ6gykmP3vZ6XdF98ukYY1wzUW5Qowr1.9H4UypXSgfqT8KGFqEBYuEmp9KXoGQtNR2fh2LpJiEa7@53KvnfRtSdESbdraE3HpD3kE3PfszDWnFbJyoJLYJF5H
+2026-12-21T07:31:25.155617Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connected — IPv4: 10.0.162.235, IPv6: fc00::a2eb, MTU: 1500
+2026-12-21T07:31:25.155681Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.162.235
+2026-12-21T07:31:25.155762Z  INFO nym_smolmix::bridge: Starting bridge
+2026-12-21T07:31:33.529857Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 2, avg delay: 20ms (1)
+2026-12-21T07:31:38.527805Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 3, avg delay: 20ms (1)
+2026-12-21T07:34:39.473423Z  INFO nym_smolmix::tunnel: Shutting down tunnel
+2026-12-21T07:34:39.473900Z  INFO nym_smolmix::bridge: Bridge received shutdown signal packets_sent=180 packets_received=118
+2026-12-21T07:34:39.473931Z  INFO nym_smolmix::bridge: Disconnecting from mixnet...
+2026-12-21T07:34:39.473959Z  INFO nym_task::cancellation::manager: sending cancellation after receiving shutdown signal
+2026-12-21T07:34:39.473990Z  INFO nym_client_core_surb_storage: PersistentReplyStorage is flushing all reply-related data to underlying storage
+2026-12-21T07:34:39.473995Z  INFO nym_client_core_surb_storage: Data flush is complete
+2026-12-21T07:34:39.474502Z  INFO nym_smolmix::bridge: Disconnected
+2026-12-21T07:34:39.474748Z  INFO nym_smolmix::tunnel: Tunnel shut down

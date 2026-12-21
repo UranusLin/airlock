@@ -1,0 +1,38 @@
+{"at":11.0,"ev":"build","gateway":"7ZSAnzcZsmVJnFwoGj5SvbvJWqbPEYL8f3LUgmkxMrMP","ipr":"CLdZSBzyivvhTxrAX7oPCWkPWhevYsj6m1s8k7nMNH4z.4xcvFYgYaGiZgFa8YEF5nmdbxCPHyGbk5C8jgkUEUbmc@9Lf7mj1iHMiV72anBpJEkEaTkXLKJeHC9Ex9fV5ZJu81","label":"native-3","ms":10968,"ok":true}
+{"at":18.0,"error":null,"ev":"ready","ms":7030,"ok":true}
+{"at":38.0,"error":"timeout 20 s","ev":"held_open","ok":false}
+{"at":48.0,"error":"no held connection","ev":"held","ok":false,"tick":10}
+{"at":58.0,"error":"no held connection","ev":"held","ok":false,"tick":20}
+{"at":60.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":10}
+{"at":68.0,"error":"no held connection","ev":"held","ok":false,"tick":30}
+{"at":70.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":20}
+{"at":78.0,"error":"no held connection","ev":"held","ok":false,"tick":40}
+{"at":80.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":30}
+{"at":88.0,"error":"no held connection","ev":"held","ok":false,"tick":50}
+{"at":90.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":40}
+{"at":98.0,"error":"no held connection","ev":"held","ok":false,"tick":60}
+{"at":100.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":50}
+{"at":108.0,"error":"no held connection","ev":"held","ok":false,"tick":70}
+{"at":108.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":10,"tls_ms":null}
+{"at":110.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":60}
+{"at":118.0,"error":"no held connection","ev":"held","ok":false,"tick":80}
+{"at":118.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":20,"tls_ms":null}
+{"at":120.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":70}
+{"at":128.0,"error":"no held connection","ev":"held","ok":false,"tick":90}
+{"at":128.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":30,"tls_ms":null}
+{"at":130.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":80}
+{"at":138.0,"error":"no held connection","ev":"held","ok":false,"tick":100}
+{"at":138.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":40,"tls_ms":null}
+{"at":140.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":90}
+{"at":148.0,"error":"no held connection","ev":"held","ok":false,"tick":110}
+{"at":148.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":50,"tls_ms":null}
+{"at":150.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":100}
+{"at":158.0,"error":"no held connection","ev":"held","ok":false,"tick":120}
+{"at":158.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":60,"tls_ms":null}
+{"at":160.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":110}
+{"at":168.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":70,"tls_ms":null}
+{"at":170.0,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":120}
+{"at":178.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":80,"tls_ms":null}
+{"at":188.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
+{"at":198.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":208.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}

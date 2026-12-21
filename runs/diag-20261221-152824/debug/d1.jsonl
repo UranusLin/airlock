@@ -1,0 +1,3 @@
+{"at":10.3,"ev":"build","gateway":"7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f","ipr":"GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU","label":"debug-d1","ms":10331,"ok":true}
+{"at":30.3,"error":"timeout at tls dns10.quad9.net","ev":"ready","ms":20001,"ok":false}
+{"at":30.3,"build_ms":10331,"ev":"summary","gateway":"7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f","ipr":"GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU","label":"debug-d1","outcome":"not_ready"}

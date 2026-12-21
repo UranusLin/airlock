@@ -1,0 +1,148 @@
+2026-12-21T07:37:05.194595Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T07:37:05.197676Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T07:37:07.735802Z  INFO nym_sdk::ip_packet_client::discovery: Found 614 Exit Gateways
+2026-12-21T07:37:07.735832Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU (Gateway: 4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU, version: 1.46.0)
+2026-12-21T07:37:08.010638Z  INFO nym_client_core::init::helpers: nym api reports 621 gateways
+2026-12-21T07:37:08.010826Z  INFO nym_client_core::init::helpers: Found 608 valid gateways after filtering
+2026-12-21T07:37:08.012697Z DEBUG nym_gateway_client::client: Attempting to establish connection to gateway at: wss://austria4.nymgateway.com:9001/, with fallback at: ws://89.36.161.171:9000/
+2026-12-21T07:37:09.817500Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: supported gateway protocol: 6
+2026-12-21T07:37:09.817534Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: registering with gateway
+2026-12-21T07:37:10.475016Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T07:37:10.475164Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T07:37:10.815988Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T07:37:10.816314Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T07:37:10.816563Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T07:37:10.817254Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T07:37:11.881058Z  INFO nym_client_core::client::base_client: Starting topology refresher...
+2026-12-21T07:37:11.881132Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: Attempting to establish connection to gateway at: wss://austria4.nymgateway.com:9001/, with fallback at: ws://89.36.161.171:9000/
+2026-12-21T07:37:13.220332Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: supported gateway protocol: 6
+2026-12-21T07:37:13.220365Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: authenticating with gateway
+2026-12-21T07:37:13.220368Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: using v2 authentication
+2026-12-21T07:37:13.624838Z  INFO perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::bandwidth: remaining bandwidth: 0.00 B. in 'upgrade mode': false
+2026-12-21T07:37:13.624873Z DEBUG perform_initial_authentication{gateway=7qfL9eDPrkadPDq7ZGdSdtFiGN6cozVv4EENUHrBuM2f gateway_address=wss://austria4.nymgateway.com:9001/}: nym_gateway_client::client: authenticated: true, bandwidth remaining: 0
+2026-12-21T07:37:13.624886Z  INFO nym_gateway_client::client: Claiming more bandwidth with existing credentials. Stop the process now if you don't want that to happen.
+2026-12-21T07:37:13.624890Z  WARN nym_gateway_client::client: Not enough bandwidth. Trying to get more bandwidth, this might take a while
+2026-12-21T07:37:13.624893Z  INFO nym_gateway_client::client: The client is running in disabled credentials mode - attempting to claim bandwidth without a credential
+2026-12-21T07:37:13.960058Z  INFO nym_gateway_client::client: managed to claim testnet bandwidth
+2026-12-21T07:37:13.960391Z  INFO nym_client_core::client::base_client: Starting received messages buffer controller...
+2026-12-21T07:37:13.960411Z  INFO nym_client_core::client::base_client: Starting mix traffic controller...
+2026-12-21T07:37:13.960422Z  INFO nym_client_core::client::base_client: Starting real traffic stream...
+2026-12-21T07:37:13.960536Z  INFO nym_client_core::client::base_client: Starting loop cover traffic stream...
+2026-12-21T07:37:13.960678Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connecting to IP packet router at GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU
+2026-12-21T07:37:13.960869Z DEBUG nym_client_core::client::mix_traffic: Started MixTrafficController with graceful shutdown support
+2026-12-21T07:37:13.960879Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Started OutQueueControl with graceful shutdown support
+2026-12-21T07:37:13.960911Z DEBUG nym_client_core::client::replies::reply_controller: Started ReplyController with graceful shutdown support
+2026-12-21T07:37:13.960930Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::input_message_listener: Started InputMessageListener with graceful shutdown support
+2026-12-21T07:37:13.960933Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::acknowledgement_listener: Started AcknowledgementListener with graceful shutdown support
+2026-12-21T07:37:13.960945Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: Started RetransmissionRequestListener with graceful shutdown support
+2026-12-21T07:37:13.960947Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:13.960953Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::sent_notification_listener: Started SentNotificationListener with graceful shutdown support
+2026-12-21T07:37:13.960958Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Started ActionController with graceful shutdown support
+2026-12-21T07:37:13.960953Z DEBUG nym_client_core::client::real_messages_control::message_handler: creating new sender tag for GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU
+2026-12-21T07:37:13.960975Z  INFO nym_client_core::client::real_messages_control::message_handler: using CrgUEdMMcreiXLnrUSX8Zg for all anonymous messages sent to GryMBWNo5vY8aC9BJjqQzzSXMYcGp5Ps9TvVBp4i1WSx.7JNgLuf71tdahNz4z58eQjd7emkJak1sKnPq4L5159WN@4X2LMqg9mvqDQVKNzVFVyFzoZaZUz3zddEAsEsuEQ5VU
+2026-12-21T07:37:13.962242Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: , avg delay: 20ms (1)
+2026-12-21T07:37:13.970618Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:13.970731Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:13.974826Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:13.980592Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:13.980647Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:14.998989Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending additional reply SURBs with packet type Mix
+2026-12-21T07:37:15.023903Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:15.024059Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 15 fragments
+2026-12-21T07:37:15.525757Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connected — IPv4: 10.0.189.234, IPv6: fc00::bdea, MTU: 1500
+2026-12-21T07:37:15.525810Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.189.234
+2026-12-21T07:37:15.525818Z  INFO nym_smolmix::bridge: Starting bridge
+2026-12-21T07:37:15.525918Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=1
+2026-12-21T07:37:15.525931Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:15.531004Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:15.531059Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:15.894345Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:15.894382Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:16.270593Z DEBUG nym_smolmix::bridge: Packets received packets_received=1
+2026-12-21T07:37:16.270653Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=2
+2026-12-21T07:37:16.270659Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:16.277133Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:16.277193Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:16.308510Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=3
+2026-12-21T07:37:16.308524Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:16.312430Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:16.312466Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 4 fragments
+2026-12-21T07:37:16.778239Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:16.778262Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:16.808890Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:16.809264Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:17.166198Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:17.166260Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:17.437703Z DEBUG nym_smolmix::bridge: Packets received packets_received=2
+2026-12-21T07:37:17.437783Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=4
+2026-12-21T07:37:17.437790Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:17.443820Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:17.443888Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:17.484196Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 870173375 @ 9
+2026-12-21T07:37:18.020780Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:18.020837Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:18.173798Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:18.173905Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:18.362621Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:18.362665Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:18.550735Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=5
+2026-12-21T07:37:18.550787Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:18.559395Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:18.559468Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 4 fragments
+2026-12-21T07:37:18.817604Z DEBUG nym_smolmix::bridge: Packets received packets_received=3
+2026-12-21T07:37:18.817695Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=6
+2026-12-21T07:37:18.817704Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:18.823715Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:18.823777Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:18.955847Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:18.955881Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:18.964273Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: , avg delay: 20ms (1)
+2026-12-21T07:37:19.214300Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 1720234008 @ 3
+2026-12-21T07:37:19.346504Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 1568109092 @ 4
+2026-12-21T07:37:19.495631Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 870173375 @ 1
+2026-12-21T07:37:19.556753Z DEBUG nym_smolmix::bridge: Packets received packets_received=4
+2026-12-21T07:37:19.849904Z DEBUG nym_smolmix::bridge: Packets received packets_received=5
+2026-12-21T07:37:19.849929Z DEBUG nym_smolmix::bridge: Packets received packets_received=6
+2026-12-21T07:37:19.850524Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=7
+2026-12-21T07:37:19.850650Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:19.857770Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:19.857810Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:20.520155Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:20.520169Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:21.290557Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 850656174 @ 3
+2026-12-21T07:37:22.036108Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=8
+2026-12-21T07:37:22.036145Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:22.040730Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:22.040789Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:22.587559Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 484511486 @ 2
+2026-12-21T07:37:22.749342Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: Tried to REMOVE pending ack that is already gone! - 850656174 @ 3
+2026-12-21T07:37:23.962262Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: , avg delay: 20ms (1)
+2026-12-21T07:37:26.415052Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=9
+2026-12-21T07:37:26.415084Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:26.420100Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:26.420151Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:28.167176Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: retransmitting normal packet...
+2026-12-21T07:37:28.167251Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending single chunk with packet type Mix
+2026-12-21T07:37:28.963577Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: , avg delay: 20ms (1)
+2026-12-21T07:37:33.965269Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: , avg delay: 20ms (1)
+2026-12-21T07:37:35.153130Z DEBUG nym_smolmix::bridge: Packet sent packets_sent=10
+2026-12-21T07:37:35.153201Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending message with reply SURBs with packet type Mix
+2026-12-21T07:37:35.159636Z DEBUG nym_client_core::client::real_messages_control::message_handler: Sending non-reply message with packet type Mix
+2026-12-21T07:37:35.159721Z DEBUG nym_client_core::client::real_messages_control::message_handler: Splitting message into 3 fragments
+2026-12-21T07:37:35.528132Z  INFO nym_smolmix::tunnel: Shutting down tunnel
+2026-12-21T07:37:35.528162Z  INFO nym_smolmix::bridge: Bridge received shutdown signal packets_sent=10 packets_received=6
+2026-12-21T07:37:35.528173Z  INFO nym_smolmix::bridge: Disconnecting from mixnet...
+2026-12-21T07:37:35.528194Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::retransmission_request_listener: RetransmissionRequestListener: Exiting
+2026-12-21T07:37:35.528206Z DEBUG nym_client_core::client::replies::reply_controller: ReplyController: Exiting
+2026-12-21T07:37:35.528207Z DEBUG nym_client_core::client::real_messages_control::real_traffic_stream: OutQueueControl: Exiting
+2026-12-21T07:37:35.528213Z DEBUG nym_client_core::client::mix_traffic: MixTrafficController: Exiting
+2026-12-21T07:37:35.528212Z  INFO nym_task::cancellation::manager: sending cancellation after receiving shutdown signal
+2026-12-21T07:37:35.528218Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::input_message_listener: InputMessageListener: Exiting
+2026-12-21T07:37:35.528225Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::action_controller: ActionController: Exiting
+2026-12-21T07:37:35.528225Z DEBUG nym_gateway_client::socket_state: GatewayClient listener: Exiting
+2026-12-21T07:37:35.528235Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::acknowledgement_listener: AcknowledgementListener: Exiting
+2026-12-21T07:37:35.528244Z DEBUG nym_client_core::client::real_messages_control::acknowledgement_control::sent_notification_listener: SentNotificationListener: Exiting
+2026-12-21T07:37:35.528246Z  INFO nym_client_core_surb_storage: PersistentReplyStorage is flushing all reply-related data to underlying storage
+2026-12-21T07:37:35.528250Z  INFO nym_client_core_surb_storage: Data flush is complete
+2026-12-21T07:37:35.528393Z  INFO nym_smolmix::bridge: Disconnected
+2026-12-21T07:37:35.528472Z  INFO nym_smolmix::tunnel: Tunnel shut down

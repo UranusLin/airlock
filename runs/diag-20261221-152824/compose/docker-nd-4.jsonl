@@ -1,0 +1,40 @@
+{"at":10.2,"ev":"build","gateway":"9xtDjLxby9EZJFKxsXdnqkcszWMCdgaTwQQf5aTLCu2D","ipr":"JDzvfCrkjYo4FFP2mR6uJrMEjQqGhZSHi7UrXdaeQxsM.FgcumBakaAcme7K1jTg6AZCAMMbRouwnstfpfxg8w9U8@HQ6ppDFwJD5tyKzGwKv79pzeYajmyKgAtGnLft5hZyMY","label":"docker-4","ms":10231,"ok":true}
+{"at":23.1,"error":null,"ev":"ready","ms":12900,"ok":true}
+{"at":30.1,"ev":"held_open","ms":6978,"ok":true}
+{"at":41.0,"error":null,"ev":"held","ms":881,"ok":true,"tick":10}
+{"at":42.0,"error":null,"ev":"probe","ms":1869,"ok":true,"tick":10}
+{"at":62.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":20}
+{"at":65.1,"error":"timeout 15 s","ev":"held","ms":15003,"ok":false,"tick":20}
+{"at":72.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":30}
+{"at":75.1,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":30}
+{"at":82.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":40}
+{"at":85.1,"error":"timeout 15 s","ev":"held","ms":15000,"ok":false,"tick":40}
+{"at":92.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12004,"ok":false,"tick":50}
+{"at":95.1,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":50}
+{"at":100.1,"connect_ms":1217,"error":"timeout at tls after 60 s","ev":"fresh","tick":10,"tls_ms":null}
+{"at":102.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":60}
+{"at":105.1,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":60}
+{"at":110.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":20,"tls_ms":null}
+{"at":112.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":70}
+{"at":115.1,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":70}
+{"at":120.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":30,"tls_ms":null}
+{"at":122.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12006,"ok":false,"tick":80}
+{"at":125.1,"error":"timeout 15 s","ev":"held","ms":15004,"ok":false,"tick":80}
+{"at":130.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":40,"tls_ms":null}
+{"at":132.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":90}
+{"at":135.1,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":90}
+{"at":140.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":50,"tls_ms":null}
+{"at":142.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":100}
+{"at":145.1,"error":"timeout 15 s","ev":"held","ms":15002,"ok":false,"tick":100}
+{"at":150.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":60,"tls_ms":null}
+{"at":152.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":110}
+{"at":155.1,"error":"timeout 15 s","ev":"held","ms":15000,"ok":false,"tick":110}
+{"at":160.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":70,"tls_ms":null}
+{"at":162.1,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12006,"ok":false,"tick":120}
+{"at":165.1,"error":"timeout 15 s","ev":"held","ms":15001,"ok":false,"tick":120}
+{"at":170.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":80,"tls_ms":null}
+{"at":180.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
+{"at":190.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":200.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}
+{"at":210.1,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":120,"tls_ms":null}
+{"at":210.1,"build_ms":10231,"ev":"summary","first_probe_fail":20,"fresh_tls_15s":0,"fresh_tls_any":0,"gateway":"9xtDjLxby9EZJFKxsXdnqkcszWMCdgaTwQQf5aTLCu2D","held_ok":1,"ipr":"JDzvfCrkjYo4FFP2mR6uJrMEjQqGhZSHi7UrXdaeQxsM.FgcumBakaAcme7K1jTg6AZCAMMbRouwnstfpfxg8w9U8@HQ6ppDFwJD5tyKzGwKv79pzeYajmyKgAtGnLft5hZyMY","label":"docker-4","outcome":"ready","probes_ok":1,"ready_at":23.132599011,"ticks":12}

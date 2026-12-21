@@ -1,0 +1,40 @@
+{"at":10.8,"ev":"build","gateway":"FrC4uixaJTC4gEJyNX2hgjf6UAyiNThRNaifKPkHg9Dz","ipr":"D9QTCTEP6JWR2AhfzAWBFqe7QPgddF1MJuKW3jH1PkZZ.4uWYmExNqSBK3b3sciTNNpi7XRBaAJjtaEU6Dm2ZdWh7@8h489z12rHrbXDZ25H7fEcbeSFusdQ8xD4jkntWyGEqr","label":"native-1","ms":10746,"ok":true}
+{"at":18.8,"error":null,"ev":"ready","ms":8095,"ok":true}
+{"at":38.9,"error":"timeout 20 s","ev":"held_open","ok":false}
+{"at":48.9,"error":"no held connection","ev":"held","ok":false,"tick":10}
+{"at":58.9,"error":"no held connection","ev":"held","ok":false,"tick":20}
+{"at":60.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":10}
+{"at":68.9,"error":"no held connection","ev":"held","ok":false,"tick":30}
+{"at":70.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":20}
+{"at":78.9,"error":"no held connection","ev":"held","ok":false,"tick":40}
+{"at":80.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":30}
+{"at":88.9,"error":"no held connection","ev":"held","ok":false,"tick":50}
+{"at":90.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":40}
+{"at":98.9,"error":"no held connection","ev":"held","ok":false,"tick":60}
+{"at":100.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":50}
+{"at":108.9,"error":"no held connection","ev":"held","ok":false,"tick":70}
+{"at":108.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":10,"tls_ms":null}
+{"at":110.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":60}
+{"at":118.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":20,"tls_ms":null}
+{"at":118.9,"error":"no held connection","ev":"held","ok":false,"tick":80}
+{"at":120.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":70}
+{"at":128.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":30,"tls_ms":null}
+{"at":128.9,"error":"no held connection","ev":"held","ok":false,"tick":90}
+{"at":130.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":80}
+{"at":138.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":40,"tls_ms":null}
+{"at":138.9,"error":"no held connection","ev":"held","ok":false,"tick":100}
+{"at":140.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":90}
+{"at":148.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":50,"tls_ms":null}
+{"at":148.9,"error":"no held connection","ev":"held","ok":false,"tick":110}
+{"at":150.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":100}
+{"at":158.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":60,"tls_ms":null}
+{"at":158.9,"error":"no held connection","ev":"held","ok":false,"tick":120}
+{"at":160.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":110}
+{"at":168.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":70,"tls_ms":null}
+{"at":170.9,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12001,"ok":false,"tick":120}
+{"at":178.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":80,"tls_ms":null}
+{"at":188.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
+{"at":198.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":208.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}
+{"at":218.9,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":120,"tls_ms":null}
+{"at":218.9,"build_ms":10746,"ev":"summary","first_probe_fail":10,"fresh_tls_15s":0,"fresh_tls_any":0,"gateway":"FrC4uixaJTC4gEJyNX2hgjf6UAyiNThRNaifKPkHg9Dz","held_ok":0,"ipr":"D9QTCTEP6JWR2AhfzAWBFqe7QPgddF1MJuKW3jH1PkZZ.4uWYmExNqSBK3b3sciTNNpi7XRBaAJjtaEU6Dm2ZdWh7@8h489z12rHrbXDZ25H7fEcbeSFusdQ8xD4jkntWyGEqr","label":"native-1","outcome":"ready","probes_ok":0,"ready_at":18.851186166,"ticks":12}

@@ -1,0 +1,3 @@
+{"at":12.3,"ev":"build","gateway":"77aRs7y33css1aE9Xc5HNXYCtMbDEq9mNZjob7Y4jDVD","ipr":"6gNBTmAk9d6cWqQe66uE4BiH6YazDfApTk9VMZ2Mbv9i.2sFD9frk9N5i7p4KWTnjyqX4nsvSeLRiXPZhqneUW8CA@EG3ZYhYs4ZT3bngcyLaKyzFz9bV2GyxHA6MEj9h7eAPD","label":"native-3","ms":12269,"ok":true}
+{"at":32.3,"error":"timeout at tcp dns10.quad9.net","ev":"ready","ms":20003,"ok":false}
+{"at":32.3,"build_ms":12269,"ev":"summary","gateway":"77aRs7y33css1aE9Xc5HNXYCtMbDEq9mNZjob7Y4jDVD","ipr":"6gNBTmAk9d6cWqQe66uE4BiH6YazDfApTk9VMZ2Mbv9i.2sFD9frk9N5i7p4KWTnjyqX4nsvSeLRiXPZhqneUW8CA@EG3ZYhYs4ZT3bngcyLaKyzFz9bV2GyxHA6MEj9h7eAPD","label":"native-3","outcome":"not_ready"}

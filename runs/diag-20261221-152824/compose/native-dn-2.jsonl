@@ -1,0 +1,3 @@
+{"at":10.5,"ev":"build","gateway":"ZWqqqYrw2qnWfahUucW3kr6FTZxSTtYyFpsKrHiQGKJ","ipr":"3BFefefvY2BQzEcmr73Y6wC3xL4tzthKybTsa3gKVnP3.Bfn91rGaCNuSoo39mAniCRXwbu5VSnu5WmZjB2BVSS8m@7Z6BJang9EW3KraJh6M8tNZXeSRR2D4y8UT2jfVjj3dw","label":"native-2","ms":10491,"ok":true}
+{"at":30.5,"error":"timeout at tls cloudflare-dns.com","ev":"ready","ms":20001,"ok":false}
+{"at":30.5,"build_ms":10491,"ev":"summary","gateway":"ZWqqqYrw2qnWfahUucW3kr6FTZxSTtYyFpsKrHiQGKJ","ipr":"3BFefefvY2BQzEcmr73Y6wC3xL4tzthKybTsa3gKVnP3.Bfn91rGaCNuSoo39mAniCRXwbu5VSnu5WmZjB2BVSS8m@7Z6BJang9EW3KraJh6M8tNZXeSRR2D4y8UT2jfVjj3dw","label":"native-2","outcome":"not_ready"}

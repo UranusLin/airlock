@@ -1,0 +1,3 @@
+{"at":9.9,"ev":"build","gateway":"41qyp56rWCZ4qyZvzspdUo15z4kLgMN3SJ5br1iBEa1r","ipr":"8Whr8q9jzqGgcHrW7m8NFos8XZU9Fkxfa1bejUXMg3Z2.DtUBJwQdeSm4oE3ffYXDuexQDoJ2i5QjgbvaPEyDjxy8@ZWqqqYrw2qnWfahUucW3kr6FTZxSTtYyFpsKrHiQGKJ","label":"docker-3","ms":9930,"ok":true}
+{"at":29.9,"error":"timeout at tls dns10.quad9.net","ev":"ready","ms":20011,"ok":false}
+{"at":29.9,"build_ms":9930,"ev":"summary","gateway":"41qyp56rWCZ4qyZvzspdUo15z4kLgMN3SJ5br1iBEa1r","ipr":"8Whr8q9jzqGgcHrW7m8NFos8XZU9Fkxfa1bejUXMg3Z2.DtUBJwQdeSm4oE3ffYXDuexQDoJ2i5QjgbvaPEyDjxy8@ZWqqqYrw2qnWfahUucW3kr6FTZxSTtYyFpsKrHiQGKJ","label":"docker-3","outcome":"not_ready"}
