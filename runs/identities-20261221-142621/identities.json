@@ -1,0 +1,396 @@
+{
+  "format": "airlock-identities/1",
+  "run_id": "identities-20261221-142621",
+  "started": "2026-12-21T14:26:21.953Z",
+  "finished": "2026-12-21T14:30:05.049Z",
+  "settings": {
+    "labels": [
+      "measure-a",
+      "measure-b"
+    ],
+    "tries": 3,
+    "timeout_s": 40,
+    "pause_ms": 1000,
+    "echo": "https://api.ipify.org",
+    "rpc": "https://bsc-testnet-rpc.publicnode.com",
+    "ready_wait_ms": 300000,
+    "client": "curl in the box, through the proxy settings box-entry.sh sets for AIRLOCK_IDENTITY (HTTPS_PROXY: exit's CONNECT listener, the identity in Proxy-Authorization)"
+  },
+  "tunnels": [
+    {
+      "label": "default",
+      "identity": null,
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": null,
+      "first_probe_ms": null,
+      "total_ms": null,
+      "builds": null,
+      "build_failures": null,
+      "ipr_connected": "Gfznz8ot4tWTCoQzBptsjsnSwtBqpvHfRGWWWvJjyNhw.2QGyvLGj9KJgzKU9HttvytVZ3j98dHXXXxN3CnpUVBeC@9biL12LvrHQbzduFYFckT18mhxF84LFzMYe6BrNQgtJD",
+      "gateway": "9biL12LvrHQbzduFYFckT18mhxF84LFzMYe6BrNQgtJD",
+      "at_end": {
+        "state": "ready",
+        "builds": 2,
+        "build_failures": 1,
+        "error": null,
+        "ipr_connected": "Gfznz8ot4tWTCoQzBptsjsnSwtBqpvHfRGWWWvJjyNhw.2QGyvLGj9KJgzKU9HttvytVZ3j98dHXXXxN3CnpUVBeC@9biL12LvrHQbzduFYFckT18mhxF84LFzMYe6BrNQgtJD"
+      }
+    },
+    {
+      "label": "measure-a",
+      "identity": "measure-a",
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": 9985,
+      "first_probe_ms": 11770,
+      "total_ms": 21755,
+      "builds": 1,
+      "build_failures": 0,
+      "ipr_connected": "5mdUKt4U968yT1TFc7CNYMrvm9MntAJMx2KK9dKy1BwY.HepmEEVFrsPx7bxN3dyvNYSejGpVGtMLX8qcMbsuBjqL@2rekgDw6mbLUSBayoDzMPBmD9tDgavPc749ZwqbjUo5D",
+      "gateway": "2rekgDw6mbLUSBayoDzMPBmD9tDgavPc749ZwqbjUo5D",
+      "at_end": {
+        "state": "ready",
+        "builds": 1,
+        "build_failures": 0,
+        "error": null,
+        "ipr_connected": "5mdUKt4U968yT1TFc7CNYMrvm9MntAJMx2KK9dKy1BwY.HepmEEVFrsPx7bxN3dyvNYSejGpVGtMLX8qcMbsuBjqL@2rekgDw6mbLUSBayoDzMPBmD9tDgavPc749ZwqbjUo5D"
+      }
+    },
+    {
+      "label": "measure-b",
+      "identity": "measure-b",
+      "ready": true,
+      "wait_error": null,
+      "setup_ms": 8230,
+      "first_probe_ms": 9480,
+      "total_ms": 17710,
+      "builds": 1,
+      "build_failures": 0,
+      "ipr_connected": "5ck6SYtzgHdbFEwMs7XQyzXFmzFbNt57cWKLp32pC5Em.G6gZ4FrxdtqPdQ2nnVBFSyHFa4UxWbQSxVMMwMt3FHSJ@2Pi6G9ig66vE2bNDSJhZpabrqxkt3qHZ964GWYrSq7NX",
+      "gateway": "2Pi6G9ig66vE2bNDSJhZpabrqxkt3qHZ964GWYrSq7NX",
+      "at_end": {
+        "state": "ready",
+        "builds": 1,
+        "build_failures": 0,
+        "error": null,
+        "ipr_connected": "5ck6SYtzgHdbFEwMs7XQyzXFmzFbNt57cWKLp32pC5Em.G6gZ4FrxdtqPdQ2nnVBFSyHFa4UxWbQSxVMMwMt3FHSJ@2Pi6G9ig66vE2bNDSJhZpabrqxkt3qHZ964GWYrSq7NX"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "label": "default",
+      "identity": null,
+      "exit_code": 0,
+      "routes": [
+        "default via 10.77.0.2 dev eth0 ",
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": null,
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T14:27:09.438Z",
+          "ms": 12262,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "152.53.50.74",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T14:27:22.708Z",
+          "ms": 3945,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "152.53.50.74",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T14:27:27.665Z",
+          "ms": 6358,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "152.53.50.74",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 6,
+        "tunnelled": 3,
+        "refused": 0,
+        "on_own_tunnel": 3,
+        "elsewhere": 0,
+        "flow_seqs": [
+          1723,
+          1724,
+          1725,
+          1726,
+          1727,
+          1728
+        ]
+      },
+      "outer": {
+        "result": "PASS",
+        "other": []
+      }
+    },
+    {
+      "label": "measure-a",
+      "identity": "measure-a",
+      "exit_code": 0,
+      "routes": [
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": {
+        "target": "https://203.0.113.7",
+        "curl": 7,
+        "ms": 4,
+        "error": "curl: (7) Failed to connect to 203.0.113.7 port 443 after 0 ms: Could not connect to server"
+      },
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T14:27:54.632Z",
+          "ms": 12008,
+          "ok": false,
+          "curl": 56,
+          "http": null,
+          "answer": null,
+          "error": "curl 56: curl: (56) CONNECT tunnel failed, response 502"
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T14:28:07.643Z",
+          "ms": 7325,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "87.106.222.6",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T14:28:15.976Z",
+          "ms": 5379,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "87.106.222.6",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 1,
+          "t": "2026-12-21T14:28:22.360Z",
+          "ms": 6968,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 2,
+          "t": "2026-12-21T14:28:30.331Z",
+          "ms": 4933,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 3,
+          "t": "2026-12-21T14:28:36.267Z",
+          "ms": 4728,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 6,
+        "tunnelled": 5,
+        "refused": 1,
+        "on_own_tunnel": 6,
+        "elsewhere": 0,
+        "flow_seqs": [
+          1729,
+          1730,
+          1731,
+          1732,
+          1733,
+          1734
+        ]
+      },
+      "outer": {
+        "result": "PASS",
+        "other": []
+      }
+    },
+    {
+      "label": "measure-b",
+      "identity": "measure-b",
+      "exit_code": 0,
+      "routes": [
+        "10.77.0.0/24 dev eth0 proto kernel scope link src 10.77.0.10"
+      ],
+      "noproxy": {
+        "target": "https://203.0.113.7",
+        "curl": 7,
+        "ms": 4,
+        "error": "curl: (7) Failed to connect to 203.0.113.7 port 443 after 0 ms: Could not connect to server"
+      },
+      "tries": [
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 1,
+          "t": "2026-12-21T14:29:01.141Z",
+          "ms": 11381,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "185.47.253.118",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 2,
+          "t": "2026-12-21T14:29:13.527Z",
+          "ms": 4911,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "185.47.253.118",
+          "error": null
+        },
+        {
+          "kind": "echo",
+          "url": "https://api.ipify.org",
+          "n": 3,
+          "t": "2026-12-21T14:29:19.446Z",
+          "ms": 5571,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "185.47.253.118",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 1,
+          "t": "2026-12-21T14:29:26.029Z",
+          "ms": 8159,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 2,
+          "t": "2026-12-21T14:29:35.195Z",
+          "ms": 4784,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        },
+        {
+          "kind": "rpc",
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "n": 3,
+          "t": "2026-12-21T14:29:40.985Z",
+          "ms": 5424,
+          "ok": true,
+          "curl": 0,
+          "http": 200,
+          "answer": "0x61",
+          "error": null
+        }
+      ],
+      "flows": {
+        "lines": 6,
+        "tunnelled": 6,
+        "refused": 0,
+        "on_own_tunnel": 6,
+        "elsewhere": 0,
+        "flow_seqs": [
+          1735,
+          1736,
+          1737,
+          1738,
+          1739,
+          1740
+        ]
+      },
+      "outer": {
+        "result": "PASS",
+        "other": []
+      }
+    }
+  ],
+  "addresses": {
+    "default": [
+      "152.53.50.74"
+    ],
+    "measure-a": [
+      "87.106.222.6"
+    ],
+    "measure-b": [
+      "185.47.253.118"
+    ]
+  },
+  "in_directory": {
+    "152.53.50.74": true,
+    "87.106.222.6": true,
+    "185.47.253.118": true
+  },
+  "comparison": {
+    "identities_differ": true,
+    "shared_between_identities": [],
+    "shared_with_default": [],
+    "gateways_differ": true
+  },
+  "notes": [
+    "two tunnels ending at different exits is not guaranteed by construction: the Nym client is pinned to a distinct exit gateway per identity, and the address an echo service sees is what was measured, once, in this run",
+    "separate tunnels are not unlinkability: the entry gateways see this machine for every tunnel, timing can correlate them, and the RPC provider sees what is asked",
+    "names the box's own resolver looks up (port 53) always go through the default tunnel's DNS over HTTPS, whatever the identity; with an identity, proxied requests carry the name to exit, which resolves it through that identity's tunnel",
+    "with an identity the box has no default route: a program that ignores the proxy settings cannot connect at all; plain-HTTP requests through the HTTP proxy are refused (CONNECT only)"
+  ],
+  "seq_from": 1723,
+  "seq_to": 1740,
+  "code_commit": "99dcdc64206f45d4f1cb523ef601dd60a5b2e0df",
+  "code_dirty": false
+}
