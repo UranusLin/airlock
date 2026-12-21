@@ -1273,7 +1273,10 @@ mod tests {
         // Past the limit: the next frame skips the gap.
         tokio::time::advance(GAP_SKIP_AFTER).await;
         map.send_to_stream(&id, 4, vec![4]).await;
-        assert!(matches!(rx.try_recv().unwrap(), Err(StreamFailure::DataLoss)));
+        assert!(matches!(
+            rx.try_recv().unwrap(),
+            Err(StreamFailure::DataLoss)
+        ));
         for want in 2..=4u8 {
             assert_eq!(rx.try_recv().unwrap().unwrap(), vec![want]);
         }
@@ -1285,7 +1288,10 @@ mod tests {
         map.send_to_stream(&id, 6, vec![6]).await;
         tokio::time::advance(GAP_SKIP_AFTER / 2).await;
         map.send_to_stream(&id, 7, vec![7]).await;
-        assert!(rx.try_recv().is_err(), "the new gap inherited the old clock");
+        assert!(
+            rx.try_recv().is_err(),
+            "the new gap inherited the old clock"
+        );
     }
 
     #[tokio::test(start_paused = true)]

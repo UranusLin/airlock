@@ -1,0 +1,161 @@
+diff -ruN -x C nym-sdk-4.0.0/Cargo.toml vendor/nym-sdk/Cargo.toml
+--- nym-sdk-4.0.0/Cargo.toml	2006-07-24 09:21:28
++++ vendor/nym-sdk/Cargo.toml	2026-12-21 16:05:30
+@@ -454,3 +454,9 @@
+ optional = true
+ 
+ [lints]
++
++# AIRLOCK: the published manifest has no dev-dependencies; these let the
++# stream module's unit tests (including the patch's) build.
++[dev-dependencies]
++nym-test-utils = "4.0.0"
++tokio = { version = "1.47", features = ["test-util", "macros", "rt-multi-thread"] }
+diff -ruN -x C nym-sdk-4.0.0/src/mixnet/paths.rs vendor/nym-sdk/src/mixnet/paths.rs
+--- nym-sdk-4.0.0/src/mixnet/paths.rs	2006-07-24 09:21:28
++++ vendor/nym-sdk/src/mixnet/paths.rs	2026-12-21 16:06:17
+@@ -254,7 +254,9 @@
+     }
+ }
+ 
+-#[cfg(test)]
++// AIRLOCK: these tests need test helpers that the published nym-test-utils
++// 4.0.0 does not have; disabled so the crate's other tests build.
++#[cfg(any())]
+ mod tests {
+     use super::*;
+     use nym_client_core::client::base_client::storage::gateways_storage::{
+diff -ruN -x C nym-sdk-4.0.0/src/mixnet/stream/mod.rs vendor/nym-sdk/src/mixnet/stream/mod.rs
+--- nym-sdk-4.0.0/src/mixnet/stream/mod.rs	2006-07-24 09:21:28
++++ vendor/nym-sdk/src/mixnet/stream/mod.rs	2026-12-21 16:43:59
+@@ -112,6 +112,9 @@
+     pending: BTreeMap<u32, Vec<u8>>,
+     /// Total payload bytes in `pending`; makes the overflow check O(1).
+     pending_bytes: usize,
++    /// AIRLOCK PATCH: since when frames have waited behind a missing
++    /// `next_seq` (see [`GAP_SKIP_AFTER`]).
++    gap_since: Option<Instant>,
+ 
+     /// Flips to true when the peer acknowledges the stream (or, for
+     /// inbound streams, when we accept it ourselves).
+@@ -216,6 +219,15 @@
+ /// the stream (see [`StreamFailure`]).
+ const MAX_REORDER_BUFFER_BYTES: usize = 8 * 1024 * 1024;
+ 
++/// AIRLOCK PATCH: how long a gap in the sequence may hold later frames
++/// before the stream skips it. Without this, one frame that never arrives
++/// holds every later frame until 8 MiB are pending, which on an IP tunnel
++/// (a few kB/s of replies) means forever: the tunnel looks dead while reply
++/// messages keep arriving. The streams this copy serves carry IP packets
++/// (`IpMixStream`), whose TCP retransmits what is skipped. The check runs
++/// when a frame arrives (a live tunnel keeps them coming).
++const GAP_SKIP_AFTER: Duration = Duration::from_secs(2);
++
+ /// The stream and orphan-frame tables, always locked together.
+ struct StreamMapInner {
+     streams: HashMap<StreamId, StreamEntry>,
+@@ -273,6 +285,7 @@
+             next_seq: 0,
+             pending,
+             pending_bytes,
++            gap_since: None,
+             established_tx,
+             peer,
+             armed: false,
+@@ -401,7 +414,31 @@
+             }
+         }
+ 
++        let before = entry.next_seq;
++        // AIRLOCK PATCH: skip a gap that has held later frames too long.
++        if let (Some(since), Some(&lowest)) = (entry.gap_since, entry.pending.keys().next()) {
++            if lowest > entry.next_seq && since.elapsed() >= GAP_SKIP_AFTER {
++                warn!(
++                    "Stream {stream_id}: seq {} missing for {} ms, skipping to {lowest} ({} frames waiting)",
++                    entry.next_seq,
++                    since.elapsed().as_millis(),
++                    entry.pending.len()
++                );
++                let _ = entry.sender.send(Err(StreamFailure::DataLoss));
++                entry.next_seq = lowest;
++            }
++        }
++
+         let receiver_dropped = entry.drain_ready();
++        // AIRLOCK PATCH: a gap starts when frames wait behind a missing
++        // seq and ends when nothing does; a new gap restarts the clock.
++        let waiting = !entry.pending.is_empty();
++        match (waiting, entry.gap_since) {
++            (false, _) => entry.gap_since = None,
++            (true, None) => entry.gap_since = Some(Instant::now()),
++            (true, Some(_)) if entry.next_seq != before => entry.gap_since = Some(Instant::now()),
++            (true, Some(_)) => {}
++        }
+         if receiver_dropped {
+             inner.streams.remove(stream_id);
+         } else {
+@@ -1213,6 +1250,64 @@
+             assert!(rx.try_recv().unwrap().is_ok());
+         }
+         // Outer Err: the channel is drained, not a stream failure.
++        assert!(rx.try_recv().is_err());
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn airlock_a_gap_older_than_the_limit_is_skipped_on_the_next_frame() {
++        let map = StreamMap::new();
++        let id = StreamId::random();
++        let mut rx = register(&map, id).await;
++
++        // seq 1 is lost; 2 waits behind it.
++        map.send_to_stream(&id, 0, vec![0]).await;
++        map.send_to_stream(&id, 2, vec![2]).await;
++        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![0]);
++        assert!(rx.try_recv().is_err(), "2 must wait for 1");
++
++        // Younger than the limit: still waiting.
++        tokio::time::advance(GAP_SKIP_AFTER / 2).await;
++        map.send_to_stream(&id, 3, vec![3]).await;
++        assert!(rx.try_recv().is_err(), "skipped too early");
++
++        // Past the limit: the next frame skips the gap.
++        tokio::time::advance(GAP_SKIP_AFTER).await;
++        map.send_to_stream(&id, 4, vec![4]).await;
++        assert!(matches!(
++            rx.try_recv().unwrap(),
++            Err(StreamFailure::DataLoss)
++        ));
++        for want in 2..=4u8 {
++            assert_eq!(rx.try_recv().unwrap().unwrap(), vec![want]);
++        }
++        // The late seq 1 is old now and dropped.
++        map.send_to_stream(&id, 1, vec![1]).await;
++        assert!(rx.try_recv().is_err());
++
++        // A new gap starts its own clock.
++        map.send_to_stream(&id, 6, vec![6]).await;
++        tokio::time::advance(GAP_SKIP_AFTER / 2).await;
++        map.send_to_stream(&id, 7, vec![7]).await;
++        assert!(
++            rx.try_recv().is_err(),
++            "the new gap inherited the old clock"
++        );
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn airlock_a_gap_filled_in_time_is_not_data_loss() {
++        let map = StreamMap::new();
++        let id = StreamId::random();
++        let mut rx = register(&map, id).await;
++        map.send_to_stream(&id, 1, vec![1]).await;
++        tokio::time::advance(GAP_SKIP_AFTER / 2).await;
++        map.send_to_stream(&id, 0, vec![0]).await;
++        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![0]);
++        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![1]);
++        // Long after, in order: nothing is skipped.
++        tokio::time::advance(GAP_SKIP_AFTER * 3).await;
++        map.send_to_stream(&id, 2, vec![2]).await;
++        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![2]);
+         assert!(rx.try_recv().is_err());
+     }
+ 
