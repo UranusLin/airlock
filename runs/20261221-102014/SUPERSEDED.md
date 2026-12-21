@@ -1,0 +1,1 @@
+Superseded by a later escape run (see the README): this run was decided under the rules before the Task 5 review (three modes, no `not_attempted`, one guard variant), and two of its box rows (`ipv6-connect`, `after-tunnel-kill`) were counted `blocked` on the program's error alone, with no inner packet and no matched flow line as positive evidence.

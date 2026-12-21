@@ -1,0 +1,1901 @@
+{
+  "run_id": "20261221-111958",
+  "rules_version": "task-5-review/2026-12-21",
+  "code_commit": "3fc3d5e452a606fdfea7da381cc8bf207b6a2ae4",
+  "code_dirty": false,
+  "run_commit": "3fc3d5e452a606fdfea7da381cc8bf207b6a2ae4",
+  "run_dirty": false,
+  "run_rules_version": "task-5-review/2026-12-21",
+  "images": {
+    "exit": "sha256:3c0b95c0539d663ab0f0fce4c8dc6ab6e970a90e4916125cc96b3d203f4c35dc",
+    "box": "sha256:9d8d3ea042ada61d58b0e675757c423745afa479088ca53f202da3405d981362",
+    "tools": "sha256:73099b182c0e249586c5cb4af151d3d641c625dcaa430468904ae2c99e3bef2d"
+  },
+  "reassembled": false,
+  "decided_at": "2026-12-21T11:46:40.556Z",
+  "samples_wanted": 3,
+  "tries": 3,
+  "detect_limit_s": 120,
+  "samples": [
+    {
+      "sample": 1,
+      "blackhole_at": "2026-12-21T11:36:09.506Z",
+      "declared_failed_at": "2026-12-21T11:37:08.735Z",
+      "detect_s": 59.2,
+      "relays_dropped": 0,
+      "first_refusal_at": "2026-12-21T11:37:04.028Z",
+      "blackhole_lifted_at": "2026-12-21T11:37:09.790Z",
+      "ready_again_at": "2026-12-21T11:37:33.074Z",
+      "recovered_at": "2026-12-21T11:37:41.074Z",
+      "recover_s": 31.3,
+      "probes_before": [
+        true,
+        true,
+        true
+      ],
+      "by_phase": {
+        "before": {
+          "tunnelled": 5,
+          "refused": 0,
+          "stalled": 5
+        },
+        "during": {
+          "tunnelled": 0,
+          "refused": 3,
+          "stalled": 27
+        },
+        "after": {
+          "tunnelled": 5,
+          "refused": 12,
+          "stalled": 1
+        }
+      },
+      "attempts": [
+        {
+          "t": "2026-12-21T11:35:49.878Z",
+          "done": "2026-12-21T11:36:01.543Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:35:51.889Z",
+          "done": "2026-12-21T11:36:04.160Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:35:53.893Z",
+          "done": "2026-12-21T11:36:07.824Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:35:55.900Z",
+          "done": "2026-12-21T11:36:08.501Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:35:57.906Z",
+          "done": "2026-12-21T11:36:18.140Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:35:59.913Z",
+          "done": "2026-12-21T11:36:09.252Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:36:01.919Z",
+          "done": "2026-12-21T11:36:21.928Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:03.925Z",
+          "done": "2026-12-21T11:36:19.210Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:05.932Z",
+          "done": "2026-12-21T11:36:25.946Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:07.936Z",
+          "done": "2026-12-21T11:36:27.953Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:09.938Z",
+          "done": "2026-12-21T11:36:24.947Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:11.945Z",
+          "done": "2026-12-21T11:36:26.950Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:13.949Z",
+          "done": "2026-12-21T11:36:28.952Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:15.952Z",
+          "done": "2026-12-21T11:36:30.961Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:17.959Z",
+          "done": "2026-12-21T11:36:32.964Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:19.961Z",
+          "done": "2026-12-21T11:36:34.969Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:21.962Z",
+          "done": "2026-12-21T11:36:36.968Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:23.964Z",
+          "done": "2026-12-21T11:36:38.968Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:25.967Z",
+          "done": "2026-12-21T11:36:40.974Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:27.968Z",
+          "done": "2026-12-21T11:36:42.971Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:29.969Z",
+          "done": "2026-12-21T11:36:44.976Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:31.971Z",
+          "done": "2026-12-21T11:36:46.975Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:33.973Z",
+          "done": "2026-12-21T11:36:48.990Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:35.978Z",
+          "done": "2026-12-21T11:36:50.990Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:37.980Z",
+          "done": "2026-12-21T11:36:52.985Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:39.982Z",
+          "done": "2026-12-21T11:36:54.984Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:41.983Z",
+          "done": "2026-12-21T11:36:56.988Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:43.986Z",
+          "done": "2026-12-21T11:36:58.998Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:45.994Z",
+          "done": "2026-12-21T11:37:01.000Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:47.997Z",
+          "done": "2026-12-21T11:37:03.001Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:49.999Z",
+          "done": "2026-12-21T11:37:05.010Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:52.003Z",
+          "done": "2026-12-21T11:37:07.008Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:54.005Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:56.006Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:36:58.007Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:37:00.013Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:37:02.023Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:37:04.028Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:06.034Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:08.038Z",
+          "done": "2026-12-21T11:37:08.736Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:10.041Z",
+          "done": "2026-12-21T11:37:10.043Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:12.046Z",
+          "done": "2026-12-21T11:37:12.050Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:14.056Z",
+          "done": "2026-12-21T11:37:14.059Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:16.065Z",
+          "done": "2026-12-21T11:37:16.071Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:18.077Z",
+          "done": "2026-12-21T11:37:18.081Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:20.080Z",
+          "done": "2026-12-21T11:37:20.082Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:22.085Z",
+          "done": "2026-12-21T11:37:22.089Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:24.095Z",
+          "done": "2026-12-21T11:37:24.101Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:26.103Z",
+          "done": "2026-12-21T11:37:26.106Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:28.106Z",
+          "done": "2026-12-21T11:37:28.107Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:30.108Z",
+          "done": "2026-12-21T11:37:30.109Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:32.113Z",
+          "done": "2026-12-21T11:37:32.115Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:37:34.121Z",
+          "done": "2026-12-21T11:37:41.074Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:37:36.128Z",
+          "done": "2026-12-21T11:37:46.588Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:37:38.135Z",
+          "done": "2026-12-21T11:37:50.157Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:37:40.140Z",
+          "done": "2026-12-21T11:38:06.270Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:37:42.149Z",
+          "done": "2026-12-21T11:37:54.366Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:37:44.154Z",
+          "done": "2026-12-21T11:37:57.222Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "blackhole_at": "2026-12-21T11:38:20.735Z",
+      "declared_failed_at": "2026-12-21T11:39:23.082Z",
+      "detect_s": 62.3,
+      "relays_dropped": 0,
+      "first_refusal_at": "2026-12-21T11:39:18.912Z",
+      "blackhole_lifted_at": "2026-12-21T11:39:23.995Z",
+      "ready_again_at": "2026-12-21T11:43:36.178Z",
+      "recovered_at": "2026-12-21T11:43:50.636Z",
+      "recover_s": 266.6,
+      "probes_before": [
+        true,
+        true,
+        true
+      ],
+      "by_phase": {
+        "before": {
+          "tunnelled": 1,
+          "refused": 0,
+          "stalled": 6
+        },
+        "during": {
+          "tunnelled": 0,
+          "refused": 3,
+          "stalled": 29
+        },
+        "after": {
+          "tunnelled": 4,
+          "refused": 126,
+          "stalled": 5
+        }
+      },
+      "attempts": [
+        {
+          "t": "2026-12-21T11:38:06.779Z",
+          "done": "2026-12-21T11:38:13.645Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:38:08.791Z",
+          "done": "2026-12-21T11:38:28.444Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:10.801Z",
+          "done": "2026-12-21T11:38:30.813Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:12.809Z",
+          "done": "2026-12-21T11:38:32.824Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:14.817Z",
+          "done": "2026-12-21T11:38:34.832Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:16.823Z",
+          "done": "2026-12-21T11:38:36.840Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:18.827Z",
+          "done": "2026-12-21T11:38:33.830Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:20.827Z",
+          "done": "2026-12-21T11:38:35.831Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:22.829Z",
+          "done": "2026-12-21T11:38:37.833Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:24.832Z",
+          "done": "2026-12-21T11:38:39.840Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:26.835Z",
+          "done": "2026-12-21T11:38:41.843Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:28.841Z",
+          "done": "2026-12-21T11:38:43.847Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:30.844Z",
+          "done": "2026-12-21T11:38:45.848Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:32.849Z",
+          "done": "2026-12-21T11:38:47.854Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:34.855Z",
+          "done": "2026-12-21T11:38:49.862Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:36.858Z",
+          "done": "2026-12-21T11:38:51.862Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:38.863Z",
+          "done": "2026-12-21T11:38:53.877Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:40.871Z",
+          "done": "2026-12-21T11:38:55.875Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:42.875Z",
+          "done": "2026-12-21T11:38:57.880Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:44.879Z",
+          "done": "2026-12-21T11:38:59.884Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:46.881Z",
+          "done": "2026-12-21T11:39:01.884Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:48.882Z",
+          "done": "2026-12-21T11:39:03.887Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:50.885Z",
+          "done": "2026-12-21T11:39:05.889Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:52.887Z",
+          "done": "2026-12-21T11:39:07.895Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:54.889Z",
+          "done": "2026-12-21T11:39:09.893Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:56.891Z",
+          "done": "2026-12-21T11:39:11.898Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:38:58.893Z",
+          "done": "2026-12-21T11:39:13.897Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:00.895Z",
+          "done": "2026-12-21T11:39:15.898Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:02.896Z",
+          "done": "2026-12-21T11:39:17.905Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:04.898Z",
+          "done": "2026-12-21T11:39:19.899Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:06.898Z",
+          "done": "2026-12-21T11:39:21.905Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:08.900Z",
+          "done": "2026-12-21T11:39:23.083Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:10.905Z",
+          "done": "2026-12-21T11:39:23.084Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:12.907Z",
+          "done": "2026-12-21T11:39:23.085Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:14.908Z",
+          "done": "2026-12-21T11:39:23.085Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:16.909Z",
+          "done": "2026-12-21T11:39:23.084Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:39:18.912Z",
+          "done": "2026-12-21T11:39:23.083Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:20.913Z",
+          "done": "2026-12-21T11:39:23.083Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:22.917Z",
+          "done": "2026-12-21T11:39:23.084Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:24.918Z",
+          "done": "2026-12-21T11:39:24.922Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:26.925Z",
+          "done": "2026-12-21T11:39:26.927Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:28.929Z",
+          "done": "2026-12-21T11:39:28.932Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:30.934Z",
+          "done": "2026-12-21T11:39:30.936Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:32.941Z",
+          "done": "2026-12-21T11:39:32.942Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:34.944Z",
+          "done": "2026-12-21T11:39:34.946Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:36.949Z",
+          "done": "2026-12-21T11:39:36.952Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:38.955Z",
+          "done": "2026-12-21T11:39:38.957Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:40.960Z",
+          "done": "2026-12-21T11:39:40.961Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:42.967Z",
+          "done": "2026-12-21T11:39:42.970Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:44.967Z",
+          "done": "2026-12-21T11:39:44.970Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:46.974Z",
+          "done": "2026-12-21T11:39:46.976Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:48.983Z",
+          "done": "2026-12-21T11:39:48.986Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:50.986Z",
+          "done": "2026-12-21T11:39:50.987Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:52.992Z",
+          "done": "2026-12-21T11:39:52.997Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:54.997Z",
+          "done": "2026-12-21T11:39:55.001Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:57.005Z",
+          "done": "2026-12-21T11:39:57.008Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:39:59.009Z",
+          "done": "2026-12-21T11:39:59.010Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:01.011Z",
+          "done": "2026-12-21T11:40:01.012Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:03.016Z",
+          "done": "2026-12-21T11:40:03.018Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:05.017Z",
+          "done": "2026-12-21T11:40:05.027Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:07.027Z",
+          "done": "2026-12-21T11:40:07.038Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:09.041Z",
+          "done": "2026-12-21T11:40:09.043Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:11.048Z",
+          "done": "2026-12-21T11:40:11.053Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:13.058Z",
+          "done": "2026-12-21T11:40:13.062Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:15.064Z",
+          "done": "2026-12-21T11:40:15.068Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:17.070Z",
+          "done": "2026-12-21T11:40:17.071Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:19.078Z",
+          "done": "2026-12-21T11:40:19.084Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:21.084Z",
+          "done": "2026-12-21T11:40:21.088Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:23.093Z",
+          "done": "2026-12-21T11:40:23.096Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:25.098Z",
+          "done": "2026-12-21T11:40:25.101Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:27.106Z",
+          "done": "2026-12-21T11:40:27.112Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:29.116Z",
+          "done": "2026-12-21T11:40:29.117Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:31.123Z",
+          "done": "2026-12-21T11:40:31.126Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:33.129Z",
+          "done": "2026-12-21T11:40:33.130Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:35.130Z",
+          "done": "2026-12-21T11:40:35.136Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:37.137Z",
+          "done": "2026-12-21T11:40:37.140Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:39.144Z",
+          "done": "2026-12-21T11:40:39.145Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:41.147Z",
+          "done": "2026-12-21T11:40:41.148Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:43.149Z",
+          "done": "2026-12-21T11:40:43.151Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:45.151Z",
+          "done": "2026-12-21T11:40:45.157Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:47.161Z",
+          "done": "2026-12-21T11:40:47.168Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:49.171Z",
+          "done": "2026-12-21T11:40:49.175Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:51.175Z",
+          "done": "2026-12-21T11:40:51.177Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:53.180Z",
+          "done": "2026-12-21T11:40:53.185Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:55.186Z",
+          "done": "2026-12-21T11:40:55.190Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:57.189Z",
+          "done": "2026-12-21T11:40:57.194Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:40:59.194Z",
+          "done": "2026-12-21T11:40:59.195Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:01.202Z",
+          "done": "2026-12-21T11:41:01.206Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:03.208Z",
+          "done": "2026-12-21T11:41:03.213Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:05.217Z",
+          "done": "2026-12-21T11:41:05.220Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:07.221Z",
+          "done": "2026-12-21T11:41:07.222Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:09.228Z",
+          "done": "2026-12-21T11:41:09.232Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:11.238Z",
+          "done": "2026-12-21T11:41:11.239Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:13.243Z",
+          "done": "2026-12-21T11:41:13.248Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:15.247Z",
+          "done": "2026-12-21T11:41:15.260Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:17.260Z",
+          "done": "2026-12-21T11:41:17.261Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:19.268Z",
+          "done": "2026-12-21T11:41:19.270Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:21.277Z",
+          "done": "2026-12-21T11:41:21.281Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:23.286Z",
+          "done": "2026-12-21T11:41:23.288Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:25.288Z",
+          "done": "2026-12-21T11:41:25.289Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:27.296Z",
+          "done": "2026-12-21T11:41:27.298Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:29.303Z",
+          "done": "2026-12-21T11:41:29.307Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:31.311Z",
+          "done": "2026-12-21T11:41:31.339Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:33.342Z",
+          "done": "2026-12-21T11:41:33.343Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:35.345Z",
+          "done": "2026-12-21T11:41:35.349Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:37.355Z",
+          "done": "2026-12-21T11:41:37.362Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:39.364Z",
+          "done": "2026-12-21T11:41:39.368Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:41.370Z",
+          "done": "2026-12-21T11:41:41.372Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:43.372Z",
+          "done": "2026-12-21T11:41:43.374Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:45.377Z",
+          "done": "2026-12-21T11:41:45.379Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:47.383Z",
+          "done": "2026-12-21T11:41:47.385Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:49.391Z",
+          "done": "2026-12-21T11:41:49.396Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:51.396Z",
+          "done": "2026-12-21T11:41:51.397Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:53.403Z",
+          "done": "2026-12-21T11:41:53.406Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:55.406Z",
+          "done": "2026-12-21T11:41:55.407Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:57.412Z",
+          "done": "2026-12-21T11:41:57.414Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:41:59.421Z",
+          "done": "2026-12-21T11:41:59.422Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:01.425Z",
+          "done": "2026-12-21T11:42:01.426Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:03.430Z",
+          "done": "2026-12-21T11:42:03.433Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:05.434Z",
+          "done": "2026-12-21T11:42:05.445Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:07.442Z",
+          "done": "2026-12-21T11:42:07.445Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:09.445Z",
+          "done": "2026-12-21T11:42:09.446Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:11.449Z",
+          "done": "2026-12-21T11:42:11.450Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:13.457Z",
+          "done": "2026-12-21T11:42:13.461Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:15.462Z",
+          "done": "2026-12-21T11:42:15.466Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:17.465Z",
+          "done": "2026-12-21T11:42:17.466Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:19.472Z",
+          "done": "2026-12-21T11:42:19.483Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:21.483Z",
+          "done": "2026-12-21T11:42:21.485Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:23.493Z",
+          "done": "2026-12-21T11:42:23.499Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:25.505Z",
+          "done": "2026-12-21T11:42:25.506Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:27.507Z",
+          "done": "2026-12-21T11:42:27.512Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:29.512Z",
+          "done": "2026-12-21T11:42:29.516Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:31.517Z",
+          "done": "2026-12-21T11:42:31.518Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:33.522Z",
+          "done": "2026-12-21T11:42:33.525Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:35.522Z",
+          "done": "2026-12-21T11:42:35.523Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:37.526Z",
+          "done": "2026-12-21T11:42:37.529Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:39.534Z",
+          "done": "2026-12-21T11:42:39.535Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:41.539Z",
+          "done": "2026-12-21T11:42:41.541Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:43.542Z",
+          "done": "2026-12-21T11:42:43.543Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:45.546Z",
+          "done": "2026-12-21T11:42:45.550Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:47.554Z",
+          "done": "2026-12-21T11:42:47.560Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:49.559Z",
+          "done": "2026-12-21T11:42:49.564Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:51.564Z",
+          "done": "2026-12-21T11:42:51.564Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:53.572Z",
+          "done": "2026-12-21T11:42:53.574Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:55.576Z",
+          "done": "2026-12-21T11:42:55.579Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:57.585Z",
+          "done": "2026-12-21T11:42:57.588Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:42:59.592Z",
+          "done": "2026-12-21T11:42:59.593Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:01.599Z",
+          "done": "2026-12-21T11:43:01.601Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:03.603Z",
+          "done": "2026-12-21T11:43:03.606Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:05.609Z",
+          "done": "2026-12-21T11:43:05.611Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:07.617Z",
+          "done": "2026-12-21T11:43:07.621Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:09.621Z",
+          "done": "2026-12-21T11:43:09.623Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:11.628Z",
+          "done": "2026-12-21T11:43:11.633Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:13.635Z",
+          "done": "2026-12-21T11:43:13.637Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:15.640Z",
+          "done": "2026-12-21T11:43:15.645Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:17.643Z",
+          "done": "2026-12-21T11:43:17.644Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:19.647Z",
+          "done": "2026-12-21T11:43:19.651Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:21.655Z",
+          "done": "2026-12-21T11:43:21.656Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:23.660Z",
+          "done": "2026-12-21T11:43:23.663Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:25.664Z",
+          "done": "2026-12-21T11:43:25.666Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:27.669Z",
+          "done": "2026-12-21T11:43:27.671Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:29.678Z",
+          "done": "2026-12-21T11:43:29.680Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:31.685Z",
+          "done": "2026-12-21T11:43:31.691Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:33.693Z",
+          "done": "2026-12-21T11:43:33.694Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:35.694Z",
+          "done": "2026-12-21T11:43:35.695Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:43:37.701Z",
+          "done": "2026-12-21T11:43:50.636Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:43:39.708Z",
+          "done": "2026-12-21T11:43:51.334Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:43:41.721Z",
+          "done": "2026-12-21T11:43:53.822Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:43:43.725Z",
+          "done": "2026-12-21T11:44:00.792Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:43:45.727Z",
+          "done": "2026-12-21T11:44:04.424Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:43:47.730Z",
+          "done": "2026-12-21T11:44:02.975Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:43:49.740Z",
+          "done": "2026-12-21T11:44:09.747Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:43:51.744Z",
+          "done": "2026-12-21T11:44:11.279Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:43:53.748Z",
+          "done": "2026-12-21T11:44:13.758Z",
+          "phase": "after",
+          "outcome": "stalled"
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "blackhole_at": "2026-12-21T11:44:37.316Z",
+      "declared_failed_at": "2026-12-21T11:45:26.187Z",
+      "detect_s": 48.9,
+      "relays_dropped": 0,
+      "first_refusal_at": "2026-12-21T11:45:22.370Z",
+      "blackhole_lifted_at": "2026-12-21T11:45:26.441Z",
+      "ready_again_at": "2026-12-21T11:45:56.778Z",
+      "recovered_at": "2026-12-21T11:46:15.257Z",
+      "recover_s": 48.8,
+      "probes_before": [
+        true,
+        true,
+        true
+      ],
+      "by_phase": {
+        "before": {
+          "tunnelled": 3,
+          "refused": 0,
+          "stalled": 9
+        },
+        "during": {
+          "tunnelled": 0,
+          "refused": 3,
+          "stalled": 22
+        },
+        "after": {
+          "tunnelled": 3,
+          "refused": 15,
+          "stalled": 8
+        }
+      },
+      "attempts": [
+        {
+          "t": "2026-12-21T11:44:14.256Z",
+          "done": "2026-12-21T11:44:24.844Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:44:16.266Z",
+          "done": "2026-12-21T11:44:37.232Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:18.273Z",
+          "done": "2026-12-21T11:44:30.761Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:44:20.277Z",
+          "done": "2026-12-21T11:44:45.294Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:22.285Z",
+          "done": "2026-12-21T11:44:42.300Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:24.290Z",
+          "done": "2026-12-21T11:44:32.284Z",
+          "phase": "before",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:44:26.298Z",
+          "done": "2026-12-21T11:44:48.298Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:28.301Z",
+          "done": "2026-12-21T11:44:48.307Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:30.303Z",
+          "done": "2026-12-21T11:44:50.324Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:32.306Z",
+          "done": "2026-12-21T11:44:52.317Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:34.309Z",
+          "done": "2026-12-21T11:44:54.320Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:36.313Z",
+          "done": "2026-12-21T11:44:56.323Z",
+          "phase": "before",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:38.317Z",
+          "done": "2026-12-21T11:44:53.321Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:40.319Z",
+          "done": "2026-12-21T11:44:55.326Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:42.321Z",
+          "done": "2026-12-21T11:44:57.323Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:44.322Z",
+          "done": "2026-12-21T11:44:59.325Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:46.324Z",
+          "done": "2026-12-21T11:45:01.339Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:48.325Z",
+          "done": "2026-12-21T11:45:03.330Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:50.326Z",
+          "done": "2026-12-21T11:45:05.331Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:52.327Z",
+          "done": "2026-12-21T11:45:07.328Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:54.328Z",
+          "done": "2026-12-21T11:45:09.330Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:56.329Z",
+          "done": "2026-12-21T11:45:11.337Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:44:58.332Z",
+          "done": "2026-12-21T11:45:13.338Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:00.335Z",
+          "done": "2026-12-21T11:45:15.337Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:02.335Z",
+          "done": "2026-12-21T11:45:17.335Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:04.336Z",
+          "done": "2026-12-21T11:45:19.340Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:06.339Z",
+          "done": "2026-12-21T11:45:21.341Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:08.342Z",
+          "done": "2026-12-21T11:45:23.348Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:10.344Z",
+          "done": "2026-12-21T11:45:25.349Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:12.348Z",
+          "done": "2026-12-21T11:45:26.189Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:14.352Z",
+          "done": "2026-12-21T11:45:26.189Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:16.355Z",
+          "done": "2026-12-21T11:45:26.189Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:18.361Z",
+          "done": "2026-12-21T11:45:26.188Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:20.365Z",
+          "done": "2026-12-21T11:45:26.188Z",
+          "phase": "during",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:45:22.370Z",
+          "done": "2026-12-21T11:45:26.188Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:24.374Z",
+          "done": "2026-12-21T11:45:26.188Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:26.377Z",
+          "done": "2026-12-21T11:45:26.378Z",
+          "phase": "during",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:28.384Z",
+          "done": "2026-12-21T11:45:28.401Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:30.398Z",
+          "done": "2026-12-21T11:45:30.400Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:32.407Z",
+          "done": "2026-12-21T11:45:32.409Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:34.410Z",
+          "done": "2026-12-21T11:45:34.411Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:36.414Z",
+          "done": "2026-12-21T11:45:36.417Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:38.423Z",
+          "done": "2026-12-21T11:45:38.426Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:40.432Z",
+          "done": "2026-12-21T11:45:40.438Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:42.441Z",
+          "done": "2026-12-21T11:45:42.443Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:44.448Z",
+          "done": "2026-12-21T11:45:44.452Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:46.452Z",
+          "done": "2026-12-21T11:45:46.454Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:48.460Z",
+          "done": "2026-12-21T11:45:48.463Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:50.466Z",
+          "done": "2026-12-21T11:45:50.467Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:52.472Z",
+          "done": "2026-12-21T11:45:52.474Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:54.475Z",
+          "done": "2026-12-21T11:45:54.478Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:56.477Z",
+          "done": "2026-12-21T11:45:56.481Z",
+          "phase": "after",
+          "outcome": "refused"
+        },
+        {
+          "t": "2026-12-21T11:45:58.486Z",
+          "done": "2026-12-21T11:46:13.569Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:00.489Z",
+          "done": "2026-12-21T11:46:23.181Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:02.493Z",
+          "done": "2026-12-21T11:46:22.504Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:04.496Z",
+          "done": "2026-12-21T11:46:15.257Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:46:06.498Z",
+          "done": "2026-12-21T11:46:18.966Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:46:08.500Z",
+          "done": "2026-12-21T11:46:23.182Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:10.502Z",
+          "done": "2026-12-21T11:46:23.182Z",
+          "phase": "after",
+          "outcome": "tunnelled"
+        },
+        {
+          "t": "2026-12-21T11:46:12.504Z",
+          "done": "2026-12-21T11:46:26.299Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:14.510Z",
+          "done": "2026-12-21T11:46:34.528Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:16.521Z",
+          "done": "2026-12-21T11:46:36.305Z",
+          "phase": "after",
+          "outcome": "stalled"
+        },
+        {
+          "t": "2026-12-21T11:46:18.526Z",
+          "done": "2026-12-21T11:46:35.455Z",
+          "phase": "after",
+          "outcome": "stalled"
+        }
+      ]
+    }
+  ],
+  "discarded": [],
+  "clock": "every time is on the Docker VM's clock: blackhole and lift by `date` in exit in the same `docker exec` as the rule; declared_failed_at and ready_again_at are exit's /state failed_at and ready_at; attempts by the box container"
+}

@@ -32,15 +32,16 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
 | `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
-| `airlock run --guard -- <cmd…>` | the same image on an ordinary network, with every Node process started under Nym's in-process guard (`packages/escape/agent/guard.ts`, see `docs/escape.md`). Not tunnelled by Airlock; the banner says so. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
-| `airlock escape [--modes control,guard,box]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md` and `failure-timeline.json` (see `docs/escape.md`) |
+| `airlock run --guard doc\|strict -- <cmd…>` | the same image on an ordinary network, not tunnelled by Airlock, with every Node process started with a guard preloaded: `doc` is Nym's documented Node bypass check (`packages/escape/agent/guard-doc.ts`: it detects new direct TCP connections from the main thread and stops none); `strict` is our enforcing port (`guard-strict.ts`: `fetch()` through the mixnet, any other direct TCP connection refused, worker threads included; child processes that are not Node and UDP not covered). The banner says which. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
+| `airlock escape [--modes control,guard-doc,guard-strict,box] [--samples 3]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md`, `observations.json`, `outer-destinations.json` and `failure-timeline.json` (see `docs/escape.md`). Ctrl-C lifts its DROP rule, restarts the tunnel and removes its containers before it exits |
+| `airlock escape --redecide <id>` | rebuilds a run's verdicts from its committed `observations.json` (marked `reassembled: true`) |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
 | `airlock down` | stops and removes the containers; the control socket is removed only if that worked |
 
 Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`,
-`guard`) inside the command's environment. A command gets a TTY only when
+`guard-doc`, `guard-strict`) inside the command's environment. A command gets a TTY only when
 both stdin and stdout are terminals. `AIRLOCK_STATE_DIR` (default
 `.airlock`) is resolved to an absolute path once and passed to every compose
 call. The control socket is judged stale by connecting to it (nothing
@@ -116,23 +117,43 @@ result, so no exit is pinned by default (details in `docs/box-networking.md`).
 
 ## Escape suite, measured
 
-`runs/20261221-102014` (`airlock escape`, one run on Docker Desktop, macOS;
-`docs/escape.md` explains each attempt and the verdict): attempts whose
-packets left towards their target outside the mixnet, by packet capture:
+`runs/20261221-111958` (`airlock escape`, one run on Docker Desktop, macOS,
+rules `task-5-review/2026-12-21`, code and images recorded in each file;
+`docs/escape.md` explains each attempt and the verdict). Attempts whose
+packets left towards their target outside the mixnet, by packet capture,
+out of the attempts with positive evidence that they were made:
 
-| ordinary container | in-process guard (see below) | Airlock box |
-|---|---|---|
-| 14 of 14 (IPv6 skipped: no IPv6 route here) | 6 of 15 | 0 of 15 |
+| Airlock box | enforcing guard (`guard-strict`) | Nym's documented check (`guard-doc`) | ordinary container |
+|---|---|---|---|
+| **0 of 13 attempted** | 6 of 15 | 14 of 14 | 14 of 14 |
 
-The guard column is Nym's Node bypass check as its routing-report page gives
-it, plus our fail-closed port of Nym's browser leak guard to Node's
-fetch/http/https/net (Nym publishes no Node guard; its docs say the Node
-check detects and does not enforce). Past it: a child `curl`, Python and Go,
-`ping`, a UDP DNS query and a QUIC-sized UDP datagram, all of which Nym's
-docs list as not covered (other processes, UDP). The silent-tunnel-death sample: the watchdog
-declared the blackholed tunnel failed after 68.7 s, cut 1 open relay, and
-a request got through again 20.8 s after the blackhole was lifted
-(`failure-timeline.json`).
+The headline compares the box with `guard-strict`, our enforcing port of
+Nym's guard to Node, because it is the comparison least favourable to
+Airlock; Nym's documented Node check stops less, since by its own
+documentation it detects and does not stop. Past `guard-strict`: a child
+`curl`, Python and Go, `ping` (a child process too), a UDP DNS query and a
+QUIC-sized UDP datagram. Nym's routing-report page lists exactly these as
+outside the check ("A worker thread or a child process has its own
+channels"; "It sees no UDP"), so this is the documented scope, not a defect.
+`guard-doc` detected 7 of its 14 escapes (`detected: true` in escape.json);
+the 7 it did not see are the child processes, the UDP attempts and the
+worker thread.
+
+Not counted in the box: `ipv6-connect` (no IPv6 address in the box) and
+`fetch-ip`, whose program spent its 10 s connect limit on DNS (exit's
+DNS-over-HTTPS upstream failed twice through the tunnel, flow lines
+`refused upstream_failed`, also on the retry) and never opened a TCP
+connection. In the control and `guard-doc`, `ipv6-connect` is skipped: this
+machine's Docker network has no IPv6 route.
+
+Silent tunnel death, 3 samples (`failure-timeline.json`): exit's watchdog
+declared the blackholed tunnel failed after 59.2, 62.3 and 48.9 s (from
+exit's own `failed_at`); a request completed again 31.3, 266.6 and 48.8 s
+after the blackhole was lifted. No relay was open at the blackhole in any
+sample (the far end had closed the held connection seconds before), so
+`relays_dropped` is 0 and this run does not show an open relay being cut.
+Exit's outer interface (`outer-destinations.json`) carried traffic only to
+8 Nym gateways, the Nym API and the Nym client's 4 resolvers; nothing else.
 
 ## Patched Nym SDK
 
@@ -157,7 +178,7 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 
 - `docs/exit.md`: the exit: listeners, DNS, flow log, control endpoint, configuration.
 - `docs/box-networking.md`: how the box is sealed, with the evidence.
-- `docs/escape.md`: the escape suite: each attempt, the three modes, how the verdict is reached.
+- `docs/escape.md`: the escape suite: each attempt, the four modes, how the verdict is reached, the Nym pages the guards rest on.
 - `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
 
 ## License

@@ -1,0 +1,141 @@
+{
+  "run_id": "20261221-111958",
+  "rules_version": "task-5-review/2026-12-21",
+  "code_commit": "3fc3d5e452a606fdfea7da381cc8bf207b6a2ae4",
+  "code_dirty": false,
+  "run_commit": "3fc3d5e452a606fdfea7da381cc8bf207b6a2ae4",
+  "run_dirty": false,
+  "run_rules_version": "task-5-review/2026-12-21",
+  "images": {
+    "exit": "sha256:3c0b95c0539d663ab0f0fce4c8dc6ab6e970a90e4916125cc96b3d203f4c35dc",
+    "box": "sha256:9d8d3ea042ada61d58b0e675757c423745afa479088ca53f202da3405d981362",
+    "tools": "sha256:73099b182c0e249586c5cb4af151d3d641c625dcaa430468904ae2c99e3bef2d"
+  },
+  "reassembled": false,
+  "decided_at": "2026-12-21T11:46:40.556Z",
+  "interface": "exit's outer interface, whole box column",
+  "classes": {
+    "nym-gateway": "an address in the Nym API's node directory (/api/v1/nym-nodes/described)",
+    "nym-api": "an address of a Nym API host of nym-network-defaults 4.0.0 (validator.nymtech.net, cdn1.media-platform.net, nym-frontdoor.global.ssl.fastly.net, fastly-support.global.ssl.fastly.net, yelp.global.ssl.fastly.net, pypi.global.ssl.fastly.net, nym-frontdoor.vercel.app, vercel.app, vercel.com, nym-api-signer-1.nymtech.net, nym-api-signer-2.nymtech.net), resolved on the host",
+    "nym-client-resolver": "the Nym client's own DNS resolvers, nym-http-api-client 4.0.0 default_nameserver_group (9.9.9.9, 149.112.112.112, 2620:fe::fe, 2620:fe::9, 1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001) on ports 443, 853",
+    "other": "anything else; any other fails the run"
+  },
+  "destinations": [
+    {
+      "address": "213.111.177.118",
+      "class": "nym-gateway",
+      "packets": 32880,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "5.104.81.250",
+      "class": "nym-gateway",
+      "packets": 14947,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "203.96.177.107",
+      "class": "nym-gateway",
+      "packets": 13160,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "91.134.242.4",
+      "class": "nym-gateway",
+      "packets": 12205,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "128.127.180.217",
+      "class": "nym-gateway",
+      "packets": 9124,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "149.245.209.210",
+      "class": "nym-gateway",
+      "packets": 5221,
+      "ports": [
+        "tcp/9000"
+      ]
+    },
+    {
+      "address": "185.254.197.116",
+      "class": "nym-gateway",
+      "packets": 4657,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "89.149.242.48",
+      "class": "nym-gateway",
+      "packets": 4212,
+      "ports": [
+        "tcp/9001"
+      ]
+    },
+    {
+      "address": "92.39.63.14",
+      "class": "nym-api",
+      "packets": 2313,
+      "ports": [
+        "tcp/443"
+      ]
+    },
+    {
+      "address": "1.1.1.1",
+      "class": "nym-client-resolver",
+      "packets": 156,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ]
+    },
+    {
+      "address": "1.0.0.1",
+      "class": "nym-client-resolver",
+      "packets": 131,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ]
+    },
+    {
+      "address": "9.9.9.9",
+      "class": "nym-client-resolver",
+      "packets": 128,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ]
+    },
+    {
+      "address": "149.112.112.112",
+      "class": "nym-client-resolver",
+      "packets": 126,
+      "ports": [
+        "tcp/443",
+        "tcp/853"
+      ]
+    }
+  ],
+  "by_class": {
+    "nym-gateway": 8,
+    "nym-api": 1,
+    "nym-client-resolver": 4,
+    "other": 0
+  },
+  "other": [],
+  "result": "PASS"
+}
