@@ -4,19 +4,53 @@ An agent runtime for BNB Chain whose only way to the network is the Nym mixnet.
 The agent and any tool it starts (the unmodified BNB Chain MCP server, a child
 `curl`, a Python or Go program that ignores proxy settings) run in a container
 with no route out. The only exit is a second container, `exit`, that carries
-TCP through one Nym mixnet tunnel, answers DNS through DNS-over-HTTPS inside
-that tunnel, and logs every flow. Testnets only.
+TCP through a Nym mixnet tunnel (a separate one per identity, if asked),
+answers DNS through DNS-over-HTTPS inside the tunnel, and logs every flow.
+Testnets only.
+
+In the committed run `runs/20261221-123738` (no key, Docker Desktop on
+macOS), **none** of the 14 attempts made to get out of the box got past it;
+the same attempts in an ordinary container with an enforcing in-process
+guard (our port of the check Nym documents for Node) got out **6 of 15**
+times. Each attempt is decided by packet capture (`docs/escape.md`).
 
 Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
 exit, the box, the `airlock` command, the escape suite (`airlock escape`,
-`docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`) and the
-routing report (`airlock report`, `pnpm reproduce`) work. No testnet key has
-been supplied yet, so the agent's signing steps (identity, pay, evidence) and
-the signed-transaction latency flow have only run against local chains; in
-the committed runs they are `skipped: no key`. The web page (`apps/web`, see
-"Web page" below) is built from `runs/latest` and tested; it is not deployed
-yet.
-Built with AI coding assistants.
+`docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`), the
+routing report (`airlock report`, `pnpm reproduce`), identities with a tunnel
+each (`airlock run --identity`, measured in `runs/identities-20261221-142621`)
+and MCP host recipes (`docs/hosts.md`) work. No testnet key has been supplied
+yet, so the agent's signing steps (identity, pay, evidence) and the
+signed-transaction latency flow have only run against local chains; in the
+committed runs they are `skipped: no key`, and no transaction hash exists
+yet. The web page (`apps/web`, see "Web page" below) is built from
+`runs/latest` and tested; it is not deployed yet. CI
+(`.github/workflows/ci.yml`) is written and its commands were run by hand;
+it has not run on GitHub (the repository is not there yet). What Airlock
+does not hide, and what is not verified: [`docs/limits.md`](docs/limits.md).
+Built with AI coding assistants (see "How AI tools were used").
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph host["this machine (Docker)"]
+    subgraph inner["airlock_inner: internal network, no uplink"]
+      box["box<br/>agent, BNB Chain MCP server, curl, Python, Go…<br/>no capabilities, route only to exit"]
+    end
+    exit["exit: airlock-exit (Rust)<br/>transparent / CONNECT / SOCKS5 listeners,<br/>DNS over HTTPS in the tunnel, UDP refused,<br/>flow log, watchdog; one tunnel per identity"]
+    cli["airlock CLI<br/>control socket: /state, /flows, stop, start"]
+  end
+  box -->|"every TCP connection and DNS query"| exit
+  cli -.->|"Unix socket, never the box"| exit
+  exit ==>|"Nym mixnet tunnel (nym-smolmix)"| nym["Nym entry gateway → mix nodes → exit (IP packet router)"]
+  nym --> rpc["BSC / opBNB / Greenfield testnet RPCs, echo services"]
+```
+
+The box has no route of its own: its traffic reaches only `exit`, which
+carries TCP through the tunnel or refuses it, and writes one flow-log line
+for each. Exit's own clearnet traffic is the Nym API, the entry gateway and
+the Nym client's resolver lookups, checked by capture in every run.
 
 ## Prerequisites
 
@@ -30,6 +64,7 @@ pnpm install
 pnpm build
 alias airlock="node $PWD/packages/cli/dist/index.js"   # or: pnpm airlock <command>
 airlock up --build        # first time: builds both images (the Rust build takes several minutes)
+pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see the table below)
 ```
 
 ## Commands
@@ -38,15 +73,17 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | --- | --- |
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
+| `airlock run --identity <label> -- <cmd…>` | the same in the box, on identity `label`'s own tunnel (`[a-z0-9_-]{1,32}`; also `AIRLOCK_IDENTITY`): asks exit for that tunnel and waits until it is ready, then gives the box proxy settings naming the identity (`HTTPS_PROXY`/`HTTP_PROXY` to exit's CONNECT listener, `ALL_PROXY` to SOCKS5, `NODE_USE_ENV_PROXY=1`) and **no default route**, so a program that ignores them cannot connect instead of riding the default tunnel. At most 4 identities besides the default per `exit` (`docs/exit.md`, Identities) |
 | `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
 | `airlock run --guard doc\|strict -- <cmd…>` | the same image on an ordinary network, not tunnelled by Airlock, with every Node process started with a guard preloaded: `doc` is Nym's documented Node bypass check (`packages/escape/agent/guard-doc.ts`: it detects new direct TCP connections from the main thread and stops none); `strict` is our enforcing port (`guard-strict.ts`: `fetch()` through the mixnet, any other direct TCP connection refused, worker threads included; child processes that are not Node and UDP not covered). The banner says which. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
 | `airlock escape [--modes control,guard-doc,guard-strict,box] [--samples 3]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md`, `observations.json`, `outer-destinations.json` and `failure-timeline.json` (see `docs/escape.md`). Ctrl-C lifts its DROP rule, restarts the tunnel and removes its containers before it exits |
 | `airlock escape --redecide <id>` | rebuilds a run's verdicts from its committed `observations.json` (marked `reassembled: true`) |
 | `airlock agent --redecide <id>` | re-matches a run's agent steps to its committed `flows.jsonl` (marked `reassembled: true`): a relay is logged when it ends, so a connection still open when the box exited is logged after the agent stage read the log. The first re-match keeps the day's own match, judged under the current rules, as `first_decision` |
 | `airlock agent [--run <id>] [--steps …]` | the BNB testnet agent, run in the box (deterministic, no LLM): `identity` (ERC-8004 registration with the BNB Agent SDK), `mcp-reads` (the unmodified BNB Chain MCP server over stdio, on BSC testnet, opBNB testnet and Greenfield testnet), `subscribe` (60 s of new heads over WebSocket on opBNB testnet), `pay` (a BEP-20 test-token transfer signed in the box), `evidence` (the routing report to Greenfield, its SHA-256 anchored on 97 and 5611). Writes `runs/<id>/agent.json`: every step with its attempts, failures and timeouts and the flow-log lines it produced, and exit's outer interface for the whole run (anything that is not Nym infrastructure fails it). Testnets only: before anything is signed, the chain id the RPC itself reports (`eth_chainId`) must be 97 or 5611 and the one expected; any other, mainnet 56 and 204 included, is refused without a retry, and a recorded contract address is used only if the chain has code there. The Greenfield upload goes through the MCP server's `testnet` network and has no chain-id check of its own. Signing steps need `AIRLOCK_AGENT_PK` (and `identity` an `AIRLOCK_AGENT_URL`) in the environment; without them they are `skipped` with the reason (`docs/bnb-stack.md`, `packages/agent/.env.example`) |
-| `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json` |
+| `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json`; then the identities check below |
+| `airlock measure --identities [--run <id>]` | only the identities check: two identities each get their own tunnel and ask an echo service and a BSC testnet RPC host 3 times each (every attempt a fresh connection, every attempt kept), and the default tunnel asks the echo service; writes `runs/<id>/identities.json`, `identities.md` and its slice of the flow log. `airlock report` adds an Identities section for a run that has `identities.json` |
 | `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass. A part cannot pass without positive evidence: Part 3 fails with fewer than 10 box attempts that were made, without a control column or with a control that never escaped; Parts 1 and 3 fail on a capture that is missing, empty or unreadable (`tcpdump -r` exit status and packet count); Part 2 fails unless the addresses differ and the mixnet address is in the Nym API's node directory |
-| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). Takes about 30 minutes: in run `20261221-123738` up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes (`reproduce.json`) |
+| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). Took about 30 minutes in run `20261221-123738`: up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes (`reproduce.json`). `measure` has since gained the identities check, which took 3.7 minutes on its own in `runs/identities-20261221-142621`; no full reproduce with it has run yet |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -59,9 +96,11 @@ both stdin and stdout are terminals. `AIRLOCK_STATE_DIR` (default
 call. The control socket is judged stale by connecting to it (nothing
 listens: removed; the check itself failed: kept), never from `compose ps`.
 
-The cooperative `--proxy-env` mode of the design was removed: as shipped the
-exit listens only on the box's inner network, so nothing on the host could
-use it.
+The cooperative `--proxy-env` mode of the design (a host program using
+exit as its proxy) was removed: as shipped the exit listens only on the
+box's inner network, so nothing on the host could use it. The proxy
+settings of `run --identity` are different: they are set inside the box,
+for the box's own programs, and the box keeps no other way out.
 
 Exit codes: a command run in a container passes its own code through (128+n
 if signal n ended it); 64 usage; 70 Docker failed before the command started
@@ -241,6 +280,50 @@ TCP line) that first decision would have been FAIL rather than PASS; `first_deci
 in its `agent.json` records it, and the routing report's Limits say so. Run
 `20261221-121731`'s first decision is PASS under the same rule.
 
+## Identities, measured
+
+[`runs/identities-20261221-142621/identities.md`](runs/identities-20261221-142621/identities.md)
+(`airlock measure --identities`, no key, one machine: Docker Desktop on
+macOS; a run of its own, not part of `runs/latest`). Two identities,
+`measure-a` and `measure-b`, each on its own tunnel; exit built each to an
+exit gateway no other tunnel held (picked from the Nym API's directory and
+pinned: `nym-smolmix` 4.0.0 lets a caller pin the IP packet router and
+nothing else, `docs/exit.md`).
+
+| tunnel | setup (build + first probe) | builds | echo answered | `eth_chainId` on 97 answered | address the echo saw |
+| --- | --- | --- | --- | --- | --- |
+| default | (built by `airlock up`) | 2, 1 failed | 3 of 3 | not asked | 152.53.50.74 |
+| `measure-a` | 21.8 s | 1 | 2 of 3 (one CONNECT answered 502: the dial through the tunnel failed) | 3 of 3 | 87.106.222.6 |
+| `measure-b` | 17.7 s | 1 | 3 of 3 | 3 of 3 | 185.47.253.118 |
+
+Separate tunnels, and in this run the addresses seen were different for
+each, all three in the Nym API's node directory. That is one run: a
+different exit gateway is chosen on purpose, a different address is not
+guaranteed by it, and separate tunnels are not unlinkability (the entry
+gateways see this machine for every tunnel; `docs/limits.md`). Every TCP
+line of each identity's box was on its own tunnel (`flows.jsonl` beside
+it), and from each identity's box a connection that ignored the proxy
+settings failed after 4 ms: no route. Names the box's own resolver looks up
+still go through the default tunnel.
+
+## MCP hosts
+
+`examples/claude-code.mcp.json` and `examples/cursor.mcp.json` run the
+unmodified BNB Chain MCP server in the box
+(`node <clone>/packages/cli/dist/index.js run -- npx -y @bnb-chain/mcp@1.6.0`).
+Checked by speaking MCP over stdio through `airlock run` with
+`examples/mcp-check.mjs`: `initialize` and `tools/list` answered, 49 tools,
+nothing but JSON-RPC on stdout (`runs/hosts-20261221-143043/`). The hosts
+themselves were not launched. Details: [`docs/hosts.md`](docs/hosts.md).
+
+## Transactions and contracts
+
+None yet. No testnet key has been supplied, so nothing has been signed or
+deployed on a testnet: no transaction hash and no contract address exist
+for this entry. The two contracts (`EvidenceAnchor`, `AirlockTestToken`)
+are compiled and their artifacts committed (`docs/bnb-stack.md`); the first
+keyed `pnpm reproduce` deploys them and records every hash in `agent.json`.
+
 ## Web page
 
 `apps/web` is a static page (Vite, React) that shows the run `runs/latest`
@@ -287,7 +370,23 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 - `runs/<id>/routing-report.md`: the routing report; `runs/latest` holds the newest run's id.
 - `docs/bnb-stack.md`: the BNB Chain tools the agent uses, what was checked, what is not confirmed; the two contracts.
 - `docs/escape.md`: the escape suite: each attempt, the four modes, how the verdict is reached, the Nym pages the guards rest on.
+- `docs/hosts.md`: the MCP host recipes and how they were checked.
+- `docs/limits.md`: what the Nym exit, the entry gateway and the RPC provider still see; what is not verified.
 - `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
+
+## How AI tools were used
+
+The code, tests and documentation in this repository were written with AI
+coding assistants under the author's direction: the author set the design and
+the rules for what counts as evidence
+(`docs/superpowers/plans/2026-12-21-airlock.md`), and the assistants wrote
+the implementation task by task. The work was reviewed by independent AI
+review passes, and their findings were fixed or recorded as rulings in the
+plan. Every
+measurement in this README, the reports and the page comes from real runs
+on the author's machine, committed under `runs/` with the files they were
+computed from; nothing is simulated, and failures are published. No AI
+attribution is added to commits.
 
 ## License
 
