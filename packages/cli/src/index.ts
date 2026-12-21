@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { redactor, redecideAgent, runAgent } from '@airlock/agent';
+import { agentLine, redactor, redecideAgent, runAgent } from '@airlock/agent';
 import type { AgentFile } from '@airlock/agent';
 import { EscapeInterrupted, hostDirectFromEcho, runEscape, runIdOf, runRedecide } from '@airlock/escape';
 import { readFlows, runIdentities, runMeasure, runReport, writeFlowSlice } from '@airlock/report';
@@ -209,7 +209,7 @@ async function main(argv: string[]): Promise<number> {
           },
           agent: async (rid) => {
             const { agent } = await runAgent(sd, { out, id: rid });
-            return `${agent.result}; ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}`;
+            return agentLine(agent);
           },
           measure: async (rid, setup) => {
             const { latency, sourceip } = await runMeasure(sd, { out, id: rid, tunnelSetup: setup });
@@ -226,7 +226,8 @@ async function main(argv: string[]): Promise<number> {
           },
           evidence: async (rid) => {
             const { agent } = await runAgent(sd, { out, id: rid, steps: ['evidence'] });
-            return agent.steps.find((s) => s.step === 'evidence')?.status ?? 'no result';
+            const ev = agent.steps.find((s) => s.step === 'evidence');
+            return ev ? `evidence step ${ev.status}${ev.reason ? `: ${ev.reason}` : ''}` : 'no result';
           },
           down: async () => {
             const code = await dispatch(deps, { kind: 'down' });
@@ -245,7 +246,7 @@ async function main(argv: string[]): Promise<number> {
     const before = JSON.parse(readFileSync(join(dir, 'agent.json'), 'utf8')) as AgentFile;
     const after = redecideAgent(before, readFlows(join(dir, 'flows.jsonl')), new Date(deps.now()).toISOString());
     writeFileSync(join(dir, 'agent.json'), `${JSON.stringify(after, null, 2)}\n`);
-    deps.err(`agent: re-matched from flows.jsonl: ${after.result}${after.reasons.length ? `: ${after.reasons.join('; ')}` : ''}`);
+    deps.err(`agent: re-matched from flows.jsonl: ${agentLine(after)}${after.reasons.length ? `: ${after.reasons.join('; ')}` : ''}`);
     deps.out(join(dir, 'agent.json'));
     return after.result === 'PASS' ? 0 : 1;
   }
@@ -255,10 +256,8 @@ async function main(argv: string[]): Promise<number> {
       id: cmd.id ?? runIdOf(deps.now()),
       ...(cmd.steps ? { steps: cmd.steps } : {}),
     });
-    deps.err(
-      `agent: ${agent.result}; steps ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}; ${agent.summary.attempts} attempts (${agent.summary.failures} failed, ${agent.summary.timeouts} timed out)`,
-    );
-    for (const r of agent.reasons) deps.err(`agent: FAIL: ${r}`);
+    deps.err(`agent: ${agentLine(agent)}; ${agent.summary.attempts} attempts (${agent.summary.failures} failed, ${agent.summary.timeouts} timed out)`);
+    for (const r of agent.reasons) deps.err(`agent: routing FAIL: ${r}`);
     deps.out(file);
     return agent.result === 'PASS' ? 0 : 1;
   }

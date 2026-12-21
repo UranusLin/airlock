@@ -1,4 +1,15 @@
-export { assembleAgent, AGENT_FORMAT, parseAgentOutput, redecideAgent, runAgent, scrubber, stepEvidence } from './agent.js';
+export {
+  agentLine,
+  assembleAgent,
+  AGENT_FORMAT,
+  parseAgentOutput,
+  redecideAgent,
+  RESULT_COVERS,
+  runAgent,
+  scrubber,
+  stepEvidence,
+  summarise,
+} from './agent.js';
 export type { AgentFile, AgentOpts, AgentStepOut } from './agent.js';
 export { attribute, destOf, lineTime } from './match.js';
 export { BOX_ADDRESS, boxArgs, CLASSES, inBox, inControl, knownNym, requireIdentity, settledFlows, withOuterCapture } from './stage.js';

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FlowLine } from '@airlock/escape';
 
-import { assembleAgent, parseAgentOutput, redecideAgent, scrubber } from '../src/agent.js';
+import { agentLine, assembleAgent, parseAgentOutput, redecideAgent, scrubber } from '../src/agent.js';
 import { settledFlows } from '../src/stage.js';
 import { attribute } from '../src/match.js';
 import { boxArgs } from '../src/stage.js';
@@ -113,6 +113,15 @@ describe('agent.json', () => {
     expect(a.steps[1]?.flow_ids).toHaveLength(1);
     expect(a.node).toBe('v24.22.1');
     expect(a.summary).toMatchObject({ ok: 1, skipped: 1, failed: 0 });
+  });
+
+  it('result is the routing verdict, not step success: the note says so, and the printed line puts the step counts beside it', () => {
+    const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'], 'failed')];
+    const a = assembleAgent(run([line(1, 'data-seed-prebsc-1-s1.binance.org', 8545)]), printed(s), meta, ['mcp-reads']);
+    expect(a.result).toBe('PASS');
+    expect(a.note).toMatch(/^`result` is the routing verdict of the agent stage/);
+    expect(a.note).toMatch(/does not say whether the steps succeeded/);
+    expect(agentLine(a)).toBe("routing PASS (where the agent's traffic went, not whether its steps succeeded); steps: 0 ok, 0 skipped, 1 failed");
   });
 
   it('FAIL when the outer interface carried anything that is not Nym infrastructure', () => {

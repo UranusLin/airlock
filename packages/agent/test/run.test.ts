@@ -179,7 +179,7 @@ describe('runAgent, a re-run of some steps', () => {
       result: 'PASS',
       reasons: [],
       summary: { ok: 0, skipped: 1, failed: 0, attempts: 0, failures: 0, timeouts: 0 },
-      steps: [],
+      steps: [{ step: 'mcp-reads', status: 'skipped', reason: 'earlier', calls: [], flow_ids: [], refused: [], other_flow_ids: [], dests: [] }],
       flows: { total: 0, tunnelled: 0, refused: 0, unattributed: [], seq_from: 1, seq_to: 0 },
       outer_destinations: { destinations: [resolver], by_class: { 'nym-client-resolver': 1 }, other: [], result: 'PASS', interface: 'x', classes: {} },
       note: 'n',
@@ -220,5 +220,8 @@ describe('runAgent, a re-run of some steps', () => {
     expect(text).toContain('9.9.9.9');
     expect(text).not.toContain(DIRECT);
     expect(r.agent.reruns?.[0]?.outer_destinations.destinations.map((d) => d.address)).toEqual(['85.17.179.216']);
+    // The record the re-run replaced is kept with it (a report made before the re-run counted it).
+    expect(r.agent.reruns?.[0]?.replaced?.map((x) => [x.step, x.status, x.reason])).toEqual([['mcp-reads', 'skipped', 'earlier']]);
+    expect(r.agent.steps.map((x) => x.status)).toEqual(['failed']);
   });
 });

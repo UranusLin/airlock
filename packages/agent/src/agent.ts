@@ -21,6 +21,15 @@ import type { BoxRun, OuterSummary, StageDeps } from './stage.js';
 
 export const AGENT_FORMAT = 'airlock-agent/1';
 
+/** What agent.json's `result` asserts, at the head of its note (and in every printed line, see agentLine). */
+export const RESULT_COVERS =
+  "`result` is the routing verdict of the agent stage: exit's outer interface carried only Nym infrastructure, every flow-log line was carried through the mixnet or refused by exit, and each step that ran has matching flow-log lines (an ok step a tunnelled TCP line). It does not say whether the steps succeeded: that is each step's `status` and the `summary`.";
+
+/** The one-line summary printed for an agent run: the routing verdict named as such, the step counts beside it. */
+export function agentLine(a: Pick<AgentFile, 'result' | 'summary'>): string {
+  return `routing ${a.result} (where the agent's traffic went, not whether its steps succeeded); steps: ${a.summary.ok} ok, ${a.summary.skipped} skipped, ${a.summary.failed} failed`;
+}
+
 export interface AgentStepOut extends StepRecord, StepFlows {}
 
 export interface AgentFile {
@@ -69,6 +78,8 @@ export interface AgentFile {
     outer_destinations: AgentFile['outer_destinations'];
     result: 'PASS' | 'FAIL';
     reasons: string[];
+    /** The step records this re-run replaced, as they were (the report made before the re-run counted them). */
+    replaced?: AgentStepOut[];
   }>;
 }
 
@@ -248,7 +259,7 @@ export function assembleAgent(
       seq_to: run.flows.reduce((m, l) => Math.max(m, l.seq), run.since),
     },
     outer_destinations: { ...run.outer, classes: CLASSES },
-    note: "Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step's expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step's window to other destinations. Step times are the box's clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit's outer interface during the run. Skipped steps were not run (\"no key\": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server's own (\"took too long to respond\").",
+    note: `${RESULT_COVERS} Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step's expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step's window to other destinations. Step times are the box's clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit's outer interface during the run. Skipped steps were not run ("no key": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server's own ("took too long to respond").`,
   };
 }
 
@@ -331,6 +342,7 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
           outer_destinations: agent.outer_destinations,
           result: agent.result,
           reasons: agent.reasons,
+          replaced: old.steps.filter((s) => wanted.includes(s.step)),
         },
       ],
     };
