@@ -12,6 +12,7 @@ contract StubIdentityRegistry {
     uint256 public nextId = 1;
     mapping(uint256 => address) public ownerOf;
     mapping(uint256 => string) public tokenURI;
+    mapping(address => uint256) public balanceOf;
 
     event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
     event Registered(uint256 indexed agentId, string agentURI, address indexed owner);
@@ -19,6 +20,7 @@ contract StubIdentityRegistry {
     function register(string calldata agentURI, MetadataEntry[] calldata) external returns (uint256 agentId) {
         agentId = nextId++;
         ownerOf[agentId] = msg.sender;
+        balanceOf[msg.sender] += 1;
         tokenURI[agentId] = agentURI;
         emit Transfer(address(0), msg.sender, agentId);
         emit Registered(agentId, agentURI, msg.sender);

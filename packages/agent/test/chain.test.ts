@@ -14,6 +14,7 @@ import { join } from 'node:path';
 
 import { createPublicClient, http } from 'viem';
 import type { Abi, Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { REAL_CLOCK } from '../box/attempts.ts';
@@ -21,10 +22,12 @@ import { CHAINS } from '../box/chains.ts';
 import type { Chains } from '../box/chains.ts';
 import { evidence, sha256Hex } from '../box/evidence.ts';
 import { identity } from '../box/identity.ts';
+import type { RegisterFn, SdkNetwork } from '../box/identity.ts';
 import { loadKey } from '../box/key.ts';
 import { AMOUNT, pay, PAYEE } from '../box/pay.ts';
 import { runSteps } from '../box/run.ts';
 import type { AgentCtx, Artifact } from '../box/steps.ts';
+import { clientFor, RECEIPT_EVERY_MS, RECEIPT_WAIT_MS, sendOnce } from '../box/tx.ts';
 
 // Anvil's first default dev account: a public, well-known test key (not a secret; it holds nothing on any real chain).
 const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -76,6 +79,61 @@ async function fakeRpc(id: number): Promise<{ url: string; methods: string[]; cl
   return { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}`, methods, close: () => srv.close() };
 }
 
+const FAKE_MCP = { cmd: process.execPath, args: [join(__dirname, 'fixtures', 'fake-mcp.mjs')] };
+function reportFile(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'airlock-ev-'));
+  const report = join(dir, 'routing-report.md');
+  writeFileSync(report, '# Routing Report: Airlock\n');
+  return report;
+}
+async function rpcCall(url: string, method: string, params: unknown[]): Promise<unknown> {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  return ((await r.json()) as { result: unknown }).result;
+}
+
+/** A stub ERC-8004 registry on the local chain 97 and a paymaster that sponsors nothing; `network` is the SDK config for them. */
+async function withStub(fn: (s: { network: SdkNetwork; asked: string[]; nextId: () => Promise<bigint> }) => Promise<void>): Promise<void> {
+  const c = createPublicClient({ transport: http(chains.bsc.rpc) });
+  const { createWalletClient } = await import('viem');
+  const w = createWalletClient({ account: privateKeyToAccount(KEY), transport: http(chains.bsc.rpc) });
+  const deployHash = await w.deployContract({ abi: stub.abi, bytecode: stub.bytecode, chain: null });
+  const registry = (await c.waitForTransactionReceipt({ hash: deployHash })).contractAddress as Hex;
+  const asked: string[] = [];
+  const pm: Server = createServer((req, res) => {
+    let b = '';
+    req.on('data', (d: Buffer) => (b += d.toString()));
+    req.on('end', () => {
+      const m = JSON.parse(b) as { id: number; method: string };
+      asked.push(m.method);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { sponsorable: false } }));
+    });
+  });
+  await new Promise<void>((r) => pm.listen(0, '127.0.0.1', () => r()));
+  const port = (pm.address() as { port: number }).port;
+  try {
+    const network = {
+      name: 'bsc-testnet',
+      chainId: 97,
+      rpcUrl: chains.bsc.rpc,
+      paymasterUrl: `http://127.0.0.1:${port}`,
+      usePaymaster: true,
+      registryContract: registry,
+      commerceContract: registry,
+      routerContract: registry,
+      policyContract: registry,
+    };
+    const nextId = async () => (await c.readContract({ address: registry, abi: stub.abi, functionName: 'nextId' })) as bigint;
+    await fn({ network, asked, nextId });
+  } finally {
+    pm.close();
+  }
+}
+
 const P97 = 18545 + Math.floor(Math.random() * 500);
 const P5611 = P97 + 1000;
 let procs: ChildProcess[] = [];
@@ -109,6 +167,62 @@ const erc20 = [
 const anchoredAt = [
   { type: 'function', name: 'anchoredAt', stateMutability: 'view', inputs: [{ name: 'h', type: 'bytes32' }], outputs: [{ name: '', type: 'uint256' }] },
 ] as const;
+
+/**
+ * An RPC for chain 97 that accepts one raw transaction and never mines it:
+ * answers what preparing a legacy transaction asks, counts broadcasts and
+ * receipt polls.
+ */
+async function neverMines(): Promise<{ url: string; sent: () => number; polls: () => number; close: () => void }> {
+  let sent = 0;
+  let polls = 0;
+  const srv: Server = createServer((req, res) => {
+    let b = '';
+    req.on('data', (d: Buffer) => (b += d.toString()));
+    req.on('end', () => {
+      const m = JSON.parse(b) as { id: number; method: string };
+      const ok = (result: unknown) => res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }));
+      res.setHeader('content-type', 'application/json');
+      if (m.method === 'eth_chainId') return ok('0x61');
+      if (m.method === 'eth_getTransactionCount') return ok('0x0');
+      if (m.method === 'eth_gasPrice') return ok('0x3b9aca00');
+      if (m.method === 'eth_estimateGas') return ok('0x5208');
+      if (m.method === 'eth_getBlockByNumber') return ok({ number: '0x1', baseFeePerGas: null, timestamp: '0x1', transactions: [] });
+      if (m.method === 'eth_sendRawTransaction') {
+        sent++;
+        return ok(`0x${'ab'.repeat(32)}`);
+      }
+      if (m.method === 'eth_getTransactionReceipt') {
+        polls++;
+        return ok(null);
+      }
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `not here: ${m.method}` } }));
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  return { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}`, sent: () => sent, polls: () => polls, close: () => srv.close() };
+}
+
+describe('a broadcast is sent once, then waited for', () => {
+  it('polls the receipt until RECEIPT_WAIT_MS has passed and never sends the transaction again', async () => {
+    const rpc = await neverMines();
+    const clock = { t: Date.now(), now: () => clock.t, sleep: async (ms: number) => void (clock.t += ms) };
+    try {
+      const chain = { ...CHAINS.bsc, rpc: rpc.url };
+      const c = ctx({ clock, chains: { ...CHAINS, bsc: chain } });
+      const s = await sendOnce(c, clientFor(chain), chain, 'transfer', { to: PAYEE, data: '0x' });
+      expect(rpc.sent()).toBe(1);
+      expect(s.call.ok).toBe(false);
+      expect(s.hash).toMatch(/^0x/);
+      expect(rpc.polls()).toBeGreaterThanOrEqual(Math.floor(RECEIPT_WAIT_MS / RECEIPT_EVERY_MS));
+      const pending = s.call.attempts.filter((a) => a.pending);
+      expect(pending.length).toBe(rpc.polls());
+      expect(clock.t - pending[0]!.t * 1000).toBeGreaterThanOrEqual(RECEIPT_WAIT_MS - RECEIPT_EVERY_MS);
+    } finally {
+      rpc.close();
+    }
+  }, 60_000);
+});
 
 describe('signing on local chains', () => {
   it('pay: deploys the token when it has no address, transfers 1 ALT, waits for the receipt', async () => {
@@ -168,10 +282,8 @@ describe('signing on local chains', () => {
     expect(o.calls.map((c) => c.name)).toEqual(['eth_chainId', 'eth_getCode AirlockTestToken', 'transfer 1 ALT']);
   }, 60_000);
 
-  it('evidence: anchors the report hash on 97 and 5611 (deploying the anchor first)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'airlock-ev-'));
-    const report = join(dir, 'routing-report.md');
-    writeFileSync(report, '# Routing Report: Airlock\n');
+  it('evidence: anchors the report hash on 97 (required) and, with a balance there, on 5611 (an extra), deploying the anchor first', async () => {
+    const report = reportFile();
     const o = await evidence(ctx({ reportPath: report }), { greenfield: false });
     expect(o.status).toBe('ok');
     const h = sha256Hex(readFileSync(report));
@@ -179,55 +291,136 @@ describe('signing on local chains', () => {
       ['97', chains.bsc.rpc],
       ['5611', chains.opbnb.rpc],
     ] as const) {
-      const a = (o.detail['anchors'] as Record<string, { contract: Hex; tx: Hex }>)[id];
+      const a = (o.detail['anchors'] as Record<string, { contract: Hex; tx: Hex; deploy_tx: Hex | null }>)[id];
       expect(a?.tx).toMatch(/^0x/);
+      expect(a?.deploy_tx).toMatch(/^0x/);
       const c = createPublicClient({ transport: http(rpc) });
       expect(await c.readContract({ address: a!.contract, abi: anchoredAt, functionName: 'anchoredAt', args: [h] })).toBeGreaterThan(0n);
+    }
+    expect(o.tx).toBe((o.detail['anchors'] as Record<string, { tx: Hex }>)['97']?.tx);
+  }, 60_000);
+
+  it('evidence: with no balance on chain 5611 the opBNB anchor is not attempted (no deploy, no failed call); the step is ok on the chain-97 anchor and names what was not done', async () => {
+    const pk = generatePrivateKey();
+    const who = privateKeyToAccount(pk).address;
+    await rpcCall(chains.bsc.rpc, 'anvil_setBalance', [who, '0x56bc75e2d63100000']);
+    const o = await evidence(ctx({ reportPath: reportFile(), signer: loadKey({ AIRLOCK_AGENT_PK: pk }) }), { greenfield: false });
+    expect(o.status).toBe('ok');
+    const a = o.detail['anchors'] as Record<string, { done: boolean; tx: Hex | null; reason: string | null }>;
+    expect(a['97']).toMatchObject({ done: true });
+    expect(a['5611']).toMatchObject({ done: false, tx: null, reason: 'no balance on chain 5611' });
+    expect(o.calls.filter((c) => c.chain === 5611).map((c) => c.name)).toEqual(['eth_chainId', 'eth_getBalance']);
+    expect(o.calls.every((c) => c.ok)).toBe(true);
+    expect(o.reason).toMatch(/opBNB anchor not done: no balance on chain 5611/);
+    expect(o.reason).toMatch(/Greenfield upload not done/);
+  }, 60_000);
+
+  it('evidence: the Greenfield upload is attempted only with a balance on Greenfield, create_file only after the bucket was made, and an error answer is never counted as uploaded', async () => {
+    const run = async (env: Record<string, string>) => {
+      const log = join(mkdtempSync(join(tmpdir(), 'airlock-mcp-')), 'calls');
+      writeFileSync(log, '');
+      const o = await evidence(ctx({ reportPath: reportFile(), mcp: FAKE_MCP, env: { PATH: process.env['PATH'] ?? '', FAKE_CALLS_FILE: log, ...env } }));
+      return { o, tools: readFileSync(log, 'utf8').split('\n').filter(Boolean), g: o.detail['greenfield'] as Record<string, unknown> };
+    };
+    const none = await run({ FAKE_GNFD_BALANCE: '0' });
+    expect(none.tools).toEqual(['gnfd_get_account_balance']);
+    expect(none.g).toMatchObject({ attempted: false, uploaded: false, reason: 'no balance on Greenfield testnet' });
+    expect(none.o.status).toBe('ok');
+
+    const noBucket = await run({ FAKE_GNFD_BALANCE: '1000', FAKE_STATUS_ERROR: 'gnfd_create_bucket' });
+    expect(noBucket.tools).toEqual(['gnfd_get_account_balance', 'gnfd_create_bucket']);
+    expect(noBucket.g).toMatchObject({ attempted: true, uploaded: false });
+    expect(String(noBucket.g['reason'])).toMatch(/bucket/);
+
+    const broken = await run({ FAKE_GNFD_BALANCE: '1000', FAKE_STATUS_ERROR: 'gnfd_create_file' });
+    expect(broken.tools).toEqual(['gnfd_get_account_balance', 'gnfd_create_bucket', 'gnfd_create_file']);
+    expect(broken.g).toMatchObject({ attempted: true, uploaded: false });
+    expect(String(broken.g['reason'])).toMatch(/Cannot find module/);
+    expect(broken.o.calls.find((c) => c.name === 'gnfd_create_file')?.ok).toBe(false);
+    expect(broken.o.status).toBe('ok');
+    expect(broken.o.reason).toMatch(/Greenfield upload not done/);
+
+    const fine = await run({ FAKE_GNFD_BALANCE: '1000' });
+    expect(fine.g).toMatchObject({ attempted: true, uploaded: true, reason: null });
+  }, 120_000);
+
+  it('evidence: without the anchor on chain 97 the step fails, whatever the extras did', async () => {
+    const bad = await fakeRpc(56);
+    try {
+      const o = await evidence(ctx({ reportPath: reportFile(), chains: { ...chains, bsc: { ...chains.bsc, rpc: bad.url } } }), { greenfield: false });
+      expect(o.status).toBe('failed');
+      expect(o.reason).toMatch(/anchor on chain 97 not done/);
+      expect(bad.methods.filter((m) => m === 'eth_sendRawTransaction')).toHaveLength(0);
+    } finally {
+      bad.close();
     }
   }, 60_000);
 
   it('identity: registers through the BNB Agent SDK, self-pays when the paymaster will not sponsor, and says so', async () => {
-    const c = createPublicClient({ transport: http(chains.bsc.rpc) });
-    const { createWalletClient } = await import('viem');
-    const { privateKeyToAccount } = await import('viem/accounts');
-    const w = createWalletClient({ account: privateKeyToAccount(KEY), transport: http(chains.bsc.rpc) });
-    const deployHash = await w.deployContract({ abi: stub.abi, bytecode: stub.bytecode, chain: null });
-    const registry = (await c.waitForTransactionReceipt({ hash: deployHash })).contractAddress as Hex;
-    // A paymaster that will not sponsor anything.
-    const asked: string[] = [];
-    const pm: Server = createServer((req, res) => {
-      let b = '';
-      req.on('data', (d: Buffer) => (b += d.toString()));
-      req.on('end', () => {
-        const m = JSON.parse(b) as { id: number; method: string };
-        asked.push(m.method);
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { sponsorable: false } }));
-      });
-    });
-    await new Promise<void>((r) => pm.listen(0, '127.0.0.1', () => r()));
-    const port = (pm.address() as { port: number }).port;
-    try {
-      const network = {
-        name: 'bsc-testnet',
-        chainId: 97,
-        rpcUrl: chains.bsc.rpc,
-        paymasterUrl: `http://127.0.0.1:${port}`,
-        usePaymaster: true,
-        registryContract: registry,
-        commerceContract: registry,
-        routerContract: registry,
-        policyContract: registry,
-      };
+    await withStub(async ({ network, asked, nextId }) => {
       const o = await identity(ctx({ env: { AIRLOCK_AGENT_URL: 'https://example.org/airlock' } }), network);
       expect(o.status).toBe('ok');
       expect(o.tx).toMatch(/^0x[0-9a-f]{64}$/);
       expect(o.detail['agent_id']).toBe(1);
       expect(o.detail['gas']).toBe('self-paid');
       expect(asked.length).toBeGreaterThan(0);
-    } finally {
-      pm.close();
-    }
+      expect(o.calls.map((c) => c.name)).toEqual(['eth_chainId', 'balanceOf (before registering)', 'ERC8004Agent.create', 'registerAgent']);
+      expect(await nextId()).toBe(2n);
+    });
+  }, 120_000);
+
+  it('identity: an address that already holds an identity is not registered again; a recorded agent id is checked (ownerOf) and its token URI read', async () => {
+    await withStub(async ({ network, nextId }) => {
+      const c = ctx({ env: { AIRLOCK_AGENT_URL: 'https://example.org/airlock' } });
+      expect((await identity(c, network)).status).toBe('ok');
+      const who = c.signer!.address;
+      const again = await identity(c, network, { known: { [who.toLowerCase()]: { agent_id: 1, tx: null } } });
+      expect(again.status).toBe('ok');
+      expect(again.reason).toMatch(/already registered/);
+      expect(again.tx).toBeNull();
+      expect(again.detail).toMatchObject({ agent_id: 1, balance: '1', owner_checked: true });
+      expect(String(again.detail['token_uri'])).toMatch(/^data:application\/json;base64,/);
+      expect(again.calls.map((x) => x.name)).not.toContain('registerAgent');
+      const unknown = await identity(c, network, { known: {} });
+      expect(unknown).toMatchObject({ status: 'ok' });
+      expect(unknown.detail['agent_id']).toBeNull();
+      expect(String(unknown.detail['agent_id_note'])).toMatch(/not recorded/);
+      expect(await nextId()).toBe(2n);
+    });
+  }, 120_000);
+
+  it('identity: a registration that does not finish in time is looked up in the registry before it is called failed, and is never sent twice', async () => {
+    await withStub(async ({ network, nextId }) => {
+      const pk = generatePrivateKey();
+      await rpcCall(chains.bsc.rpc, 'anvil_setBalance', [privateKeyToAccount(pk).address, '0x56bc75e2d63100000']);
+      const c = ctx({ signer: loadKey({ AIRLOCK_AGENT_PK: pk }), env: { AIRLOCK_AGENT_URL: 'https://example.org/airlock' } });
+      let registrations = 0;
+      // The transaction lands at once, but the SDK's promise does not settle within the wait.
+      const slow: RegisterFn = (agent, uri) => {
+        registrations++;
+        return agent.registerAgent(uri).then((v) => new Promise((r) => setTimeout(() => r(v), 30_000)));
+      };
+      const o = await identity(c, network, { register: slow, registerWaitMs: 300, lookupAfterMs: 4_000, lookupEveryMs: 500 });
+      expect(registrations).toBe(1);
+      expect(o.status).toBe('ok');
+      expect(o.tx).toBeNull();
+      expect(o.reason).toMatch(/did not finish within/);
+      expect(o.reason).toMatch(/registry shows/);
+      expect(o.detail).toMatchObject({ balance: '1', sdk_still_running: true });
+      const reg = o.calls.find((x) => x.name === 'registerAgent')!;
+      expect(reg.attempts).toHaveLength(1);
+      expect(reg.attempts[0]).toMatchObject({ ok: false, timeout: true });
+      expect(await nextId()).toBe(2n);
+
+      const pk2 = generatePrivateKey();
+      await rpcCall(chains.bsc.rpc, 'anvil_setBalance', [privateKeyToAccount(pk2).address, '0x56bc75e2d63100000']);
+      const c2 = ctx({ signer: loadKey({ AIRLOCK_AGENT_PK: pk2 }), env: { AIRLOCK_AGENT_URL: 'https://example.org/airlock' } });
+      const never: RegisterFn = () => new Promise(() => {});
+      const f = await identity(c2, network, { register: never, registerWaitMs: 300, lookupAfterMs: 1_500, lookupEveryMs: 500 });
+      expect(f.status).toBe('failed');
+      expect(f.reason).toMatch(/registry shows no identity/);
+      expect(f.reason).toMatch(/not retried/);
+    });
   }, 120_000);
 
   it('identity: without an agent URL it is skipped, saying why', async () => {

@@ -1,0 +1,9 @@
+{
+  "note": "Agent ids on the ERC-8004 Identity Registry 0x8004A818BFB912233c491871b3d84c89A494BD9e, per chain and lower-case owner address. The registry is not enumerable and the SDK's RPC refuses eth_getLogs, so the identity step cannot find an id from the address; it checks a recorded id with ownerOf. Found from the registry's Transfer log (runs/20261221-195149/CORRECTIONS.md).",
+  "97": {
+    "0xa6f88e3cfa9f44fe9fcb701654be34166b666eee": {
+      "agent_id": 3326,
+      "tx": "0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec"
+    }
+  }
+}
