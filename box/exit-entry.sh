@@ -92,6 +92,11 @@ iptables -C OUTPUT -o "$inner_if" -j AIRLOCK_INNER_OUT 2>/dev/null \
   || iptables -I OUTPUT 1 -o "$inner_if" -j AIRLOCK_INNER_OUT
 
 # --- state directories (volumes): flow log and control socket
+# A socket left by an earlier container cannot always be removed by the
+# unprivileged user on a bind mount (seen on Docker Desktop); remove it here.
+case "${AIRLOCK_CONTROL:-}" in
+  unix:*) rm -f "${AIRLOCK_CONTROL#unix:}" ;;
+esac
 for d in $STATE_DIRS; do
   [ -d "$d" ] || die "$d is missing"
   if ! as_user test -w "$d"; then

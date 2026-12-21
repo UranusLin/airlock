@@ -533,10 +533,28 @@ first request.
 | - | IPv6 | `disable_ipv6=1` on all/default/eth0/eth1, forwarding 0, no `inet6` address; `ip6tables` policies DROP |
 | - | firewall idempotence | the entry script was run twice more in the running exit's namespace: `iptables-save`/`ip6tables-save` identical before and after, 0 duplicate rules, 25 rules |
 
-Flow-log lines are written when the relay ends. With Nym, the remote's FIN
-after curl closes usually does not come back, so the relay ends at the 10 s
-linger. `ms_total` is therefore about 16 s for a curl that took 6 s; Task 7 must
-not read `ms_total` as request latency.
+Flow-log lines are written when the relay ends. In run 3, `ms_total` is about
+16 s for a curl that took 6 s, because every relay ended at the 10 s linger. The
+cause was in the relay, not in the remote. The tunnel's stream is a
+tokio-smoltcp socket: its `poll_shutdown` sends the FIN on the first poll, then
+stays pending until the socket is fully closed, which includes smoltcp's
+TIME_WAIT. The relay awaited that shutdown, so the client-to-upstream direction
+never counted as done. Fixed in `e376640`: a half-close now waits at most
+250 ms. A test fake reproduces the behaviour.
+
+Smoke run on the fixed image, 03:13 UTC:
+
+- exit started with a stale `control.sock` left in `.airlock/run`; the entry
+  script now removes it as root.
+- One box curl to the same address: 5.5 s wall clock, an address that differs
+  from the host's.
+- Its flow line: `"ms_connect":930,"ms_total":6019`.
+- Probes ran at the default 30 s, on a fixed schedule: `probes_ok` 1 at
+  03:13:44, 2 at 03:14:14.
+
+```
+{"t":"2026-12-21T03:13:44.849Z","id":1,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4662,"ms_connect":930,"ms_total":6019}
+```
 
 ## The outer interface (f)
 

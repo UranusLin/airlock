@@ -67,7 +67,11 @@ async fn run() -> Result<(), String> {
             if let Some(dir) = p.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            let _ = std::fs::remove_file(p);
+            if let Err(e) = std::fs::remove_file(p)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!(path = %p.display(), error = %e, "could not remove old control socket");
+            }
             let l = tokio::net::UnixListener::bind(p)
                 .map_err(|e| format!("control socket {}: {e}", p.display()))?;
             tokio::spawn(control::serve_unix(l, exit.clone(), log.clone()));

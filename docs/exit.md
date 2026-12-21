@@ -22,7 +22,9 @@ the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay, write one flow-log line.
 ## Relay lifecycle
 
 - When one side ends its stream, the other side's sending half is closed (a
-  half-close), so the far end sees the end too.
+  half-close), so the far end sees the end too. The tunnel's stream
+  (tokio-smoltcp) sends its FIN at once but reports the shutdown complete only
+  after TIME_WAIT, so the relay waits at most 250 ms for it.
 - The relay ends when both sides have closed, or `AIRLOCK_LINGER_MS` (10 s)
   after the first one did, or after `AIRLOCK_IDLE_TIMEOUT_MS` (300 s) with no
   bytes in either direction (reason `idle_timeout`), or when the tunnel stops
@@ -32,11 +34,14 @@ the tunnel under `AIRLOCK_CONNECT_TIMEOUT_MS`, relay, write one flow-log line.
 ## Tunnel health
 
 The tunnel exposes no health signal, so `airlock-exit` probes it. Every
-`AIRLOCK_PROBE_INTERVAL_MS` (30 s; `0` disables), it opens a connection through
-the tunnel to `9.9.9.9:443` with a 10 s limit and closes it at once.
+`AIRLOCK_PROBE_INTERVAL_MS` (30 s; `0` disables), on a fixed schedule, it opens
+a connection through the tunnel to `9.9.9.9:443` with a 10 s limit and closes
+it at once.
 
 - Two consecutive failures fail the tunnel: open relays are cut and new
-  connections are refused with `tunnel_failed`.
+  connections are refused with `tunnel_failed`. A tunnel that dies is
+  detected within two intervals plus one probe timeout (70 s with the
+  defaults).
 - It then rebuilds after 5 s, 15 s, 60 s, then every 60 s; a rebuild that
   takes longer than 120 s is abandoned and the next one follows the backoff.
   It returns to `ready` only after a probe through the rebuilt tunnel
@@ -45,6 +50,10 @@ the tunnel to `9.9.9.9:443` with a 10 s limit and closes it at once.
 - A dial that reports the bridge closed fails the tunnel the same way.
 - `POST /tunnel/stop` is never followed by an automatic rebuild.
 - Probes are not written to the flow log; they are counted in `/state`.
+- The first probe runs one interval after `ready`. Observed live: the first
+  request after `ready` often times out even when the tunnel then works, so a
+  caller that needs a working tunnel should wait for `probes_ok` to rise after
+  `ready`.
 
 ## Control endpoint
 
@@ -75,7 +84,10 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 ### Reaching it from the host
 
 The socket is in `.airlock/run/` (bind mount; `AIRLOCK_STATE_DIR` moves it).
-The box mounts nothing from there.
+The box mounts nothing from there. `exit-entry.sh` removes a socket left by an
+earlier container before it drops privileges; on Docker Desktop the
+unprivileged process cannot replace it, and the bind fails with
+`Operation not supported`.
 
 - **Linux host:** start with `AIRLOCK_UID=$(id -u)` so the socket and the log
   belong to you. Then:
