@@ -194,6 +194,26 @@ blocks over 60 s of WebSocket subscription; identity, pay and evidence
 skipped: no key. An earlier agent-only run, `runs/20261221-121731`, had 2 of
 its 10 reads fail all 3 tries (the MCP server's own 41 s timeout).
 
+## Web page
+
+`apps/web` is a static page (Vite, React) that shows the run `runs/latest`
+points at: the four escape counts, a replay of every attempt with the evidence
+that decided it, the tunnel-failure samples, every flow, latency per flow,
+the agent's steps and the report's limits. It reads the run's files when it is
+built and copies them into the build; it has no server and no analytics. The
+one live part is a button that builds a Nym tunnel in the visitor's browser
+with `@nymproject/mix-fetch` and shows the address `api.ipify.org` sees
+through it and directly; the answers stay in that browser.
+
+```sh
+pnpm --filter @airlock/web build      # apps/web/dist; _headers carries the CSP for static hosts
+pnpm --filter @airlock/web test       # unit tests
+pnpm --filter @airlock/web test:e2e   # Chromium, against the build; LIVE=1 adds the live mixnet check
+```
+
+`VITE_LIVE_CHECK=off` at build time replaces the live check with a note that
+it is unavailable.
+
 ## Patched Nym SDK
 
 Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we

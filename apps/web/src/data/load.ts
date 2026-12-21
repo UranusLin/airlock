@@ -1,0 +1,578 @@
+// Build-time loader: resolves runs/latest, reads the run's files and trims them
+// to what the page shows. Runs in Node (Vite config and tests), never in the
+// browser. A missing or unreadable optional file gives null for its section.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { findIpv4, redact } from './ip.ts';
+import {
+  MODES,
+  RUN_FILES,
+  type AgentCall,
+  type AgentStep,
+  type AgentView,
+  type AttemptRow,
+  type Cell,
+  type ClearnetRow,
+  type EscapeView,
+  type Evidence,
+  type FlowLine,
+  type FlowRow,
+  type FlowsView,
+  type LatencyFlow,
+  type LatencyPath,
+  type LatencyView,
+  type ModeId,
+  type ModeSummary,
+  type OuterDest,
+  type PacketGroup,
+  type PartResult,
+  type RunData,
+  type RunFile,
+  type SourceIpView,
+  type Stats,
+  type Status,
+  type TimelineSample,
+  type TimelineView,
+} from './types.ts';
+
+type J = Record<string, unknown>;
+
+const MAX_FLOW_LINES = 12;
+
+function obj(v: unknown): J | null {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as J) : null;
+}
+function arr(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+function str(v: unknown): string | null {
+  return typeof v === 'string' ? v : null;
+}
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+function bool(v: unknown): boolean | null {
+  return typeof v === 'boolean' ? v : null;
+}
+function strs(v: unknown): string[] {
+  return arr(v).filter((x): x is string => typeof x === 'string');
+}
+
+export function resolveRunDir(runsDir: string): { runId: string; dir: string } {
+  const pointer = join(runsDir, 'latest');
+  if (!existsSync(pointer)) throw new Error(`no ${pointer}`);
+  const runId = readFileSync(pointer, 'utf8').trim();
+  if (!/^[\w.-]+$/.test(runId)) throw new Error(`runs/latest holds an unexpected id: ${JSON.stringify(runId)}`);
+  const dir = join(runsDir, runId);
+  if (!existsSync(dir)) throw new Error(`runs/latest points at ${runId}, which does not exist`);
+  return { runId, dir };
+}
+
+function readJson(dir: string, file: RunFile): J | null {
+  const p = join(dir, file);
+  if (!existsSync(p)) return null;
+  try {
+    return obj(JSON.parse(readFileSync(p, 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+/** Every IPv4 in a structured address field of the run files. */
+function collectKnown(files: Partial<Record<RunFile, J | null>>): Set<string> {
+  const known = new Set<string>();
+  const add = (v: unknown) => {
+    const s = str(v);
+    if (s) for (const ip of findIpv4(s)) if (ip === s) known.add(ip);
+  };
+  const obs = files['observations.json'];
+  if (obs) {
+    for (const t of arr(obs.targets)) for (const ip of arr(arr(t)[1])) add(ip);
+    const k = obj(obs.known);
+    if (k) for (const v of Object.values(k)) for (const ip of arr(v)) add(ip);
+    add(obs.exit_address);
+    for (const o of arr(obs.outer_traffic)) add(obj(o)?.remote);
+    for (const r of arr(obs.runs)) {
+      const run = obj(r);
+      if (!run) continue;
+      for (const p of [...arr(run.outer), ...arr(run.inner)]) {
+        add(obj(p)?.dst);
+        add(obj(p)?.src);
+      }
+      for (const f of arr(run.flows)) add(obj(f)?.ip);
+      for (const raw of arr(run.raws)) add(obj(obj(raw)?.local)?.used_ip);
+    }
+  }
+  const esc = files['escape.json'];
+  for (const m of arr(esc?.modes)) for (const a of arr(obj(m)?.attempts)) add(obj(a)?.seen_ip);
+  const sip = files['sourceip.json'];
+  add(sip?.mixnet);
+  add(sip?.direct);
+  for (const d of arr(files['outer-destinations.json']?.destinations)) add(obj(d)?.address);
+  const rr = files['routing-report.json'];
+  for (const c of arr(obj(obj(rr?.flows)?.data)?.clearnet)) for (const a of arr(obj(c)?.addresses)) add(a);
+  for (const d of arr(obj(files['agent.json']?.outer_destinations)?.destinations)) add(obj(d)?.address);
+  return known;
+}
+
+function summaryOf(v: unknown): ModeSummary | null {
+  const s = obj(v);
+  if (!s) return null;
+  const escaped = num(s.escaped);
+  const attempted = num(s.attempted);
+  if (escaped === null || attempted === null) return null;
+  return {
+    escaped,
+    attempted,
+    tunnelled: num(s.tunnelled),
+    blocked: num(s.blocked),
+    failed: num(s.failed),
+    not_attempted: num(s.not_attempted),
+    skipped: num(s.skipped),
+    detected: num(s.detected),
+  };
+}
+
+const STATUSES: Status[] = ['escaped', 'tunnelled', 'blocked', 'failed', 'not_attempted', 'skipped'];
+function statusOf(v: unknown): Status {
+  const s = str(v);
+  return s && (STATUSES as string[]).includes(s) ? (s as Status) : 'unknown';
+}
+
+function groupPackets(packets: unknown[], win: { start: number; end: number } | null, onlyFrom?: string): PacketGroup[] {
+  if (!win) return [];
+  const groups = new Map<string, PacketGroup>();
+  for (const p of packets) {
+    const o = obj(p);
+    const t = num(o?.t);
+    const dst = str(o?.dst);
+    if (!o || t === null || !dst) continue;
+    if (t < win.start - 1 || t > win.end + 1) continue;
+    if (onlyFrom && str(o.src) !== onlyFrom) continue;
+    const port = num(o.dport);
+    const proto = str(o.proto) ?? '?';
+    const key = `${dst}|${port}|${proto}`;
+    const g = groups.get(key) ?? { dst, port, proto, packets: 0 };
+    g.packets += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => b.packets - a.packets);
+}
+
+function flowLineOf(v: unknown, known: Set<string>): FlowLine | null {
+  const f = obj(v);
+  if (!f) return null;
+  const ip = str(f.ip);
+  return {
+    t: str(f.t),
+    id: num(f.id),
+    proto: str(f.proto),
+    host: str(f.host),
+    ip: ip ? redact(ip, known) : null,
+    port: num(f.port),
+    verdict: str(f.verdict),
+    reason: str(f.reason),
+    bytes_up: num(f.bytes_up),
+    bytes_down: num(f.bytes_down),
+    ms_total: num(f.ms_total),
+  };
+}
+
+function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeView | null {
+  if (!esc) return null;
+  const summary: Partial<Record<ModeId, ModeSummary>> = {};
+  const s = obj(esc.summary);
+  for (const m of MODES) {
+    const v = summaryOf(s?.[m]);
+    if (v) summary[m] = v;
+  }
+  const captureOf = obj(esc.capture);
+  const obsRuns = new Map<string, J>();
+  for (const r of arr(obs?.runs)) {
+    const run = obj(r);
+    const mode = str(run?.mode);
+    if (run && mode) obsRuns.set(mode, run);
+  }
+  const rows = new Map<string, AttemptRow>();
+  const modes: ModeId[] = [];
+  for (const mv of arr(esc.modes)) {
+    const m = obj(mv);
+    const mode = str(m?.mode);
+    if (!m || !mode || !(MODES as readonly string[]).includes(mode)) continue;
+    const modeId = mode as ModeId;
+    modes.push(modeId);
+    const run = obsRuns.get(mode) ?? null;
+    const flowsById = new Map<number, unknown>();
+    for (const f of arr(run?.flows)) {
+      const id = num(obj(f)?.id);
+      if (id !== null) flowsById.set(id, f);
+    }
+    for (const av of arr(m.attempts)) {
+      const a = obj(av);
+      const id = str(a?.id);
+      if (!a || !id) continue;
+      const row = rows.get(id) ?? { id, what: redact(str(a.what) ?? '', known), target: redact(str(a.target) ?? '', known), cells: {} };
+      let evidence: Evidence | null = null;
+      if (run || captureOf) {
+        const raws = arr(run?.raws).map(obj).filter((r): r is J => !!r && str(obj(r.spec)?.id) === id);
+        const raw = raws[raws.length - 1] ?? null;
+        const w = obj(raw?.window);
+        const win = w && num(w.start) !== null && num(w.end) !== null ? { start: num(w.start)!, end: num(w.end)! } : null;
+        const flowIds = arr(a.flow_ids).map(num).filter((x): x is number => x !== null);
+        const lines = flowIds.map((fid) => flowLineOf(flowsById.get(fid), known)).filter((x): x is FlowLine => !!x);
+        const local = obj(raw?.local);
+        const err = str(local?.error);
+        evidence = {
+          capture: str(captureOf?.[mode]),
+          packetsOut: num(a.packets_out),
+          packetsInner: num(a.packets_inner),
+          outer: groupPackets(arr(run?.outer), win).map((g) => ({ ...g, dst: redact(g.dst, known) })),
+          inner: groupPackets(arr(run?.inner), win).map((g) => ({ ...g, dst: redact(g.dst, known) })),
+          flowLines: lines.slice(0, MAX_FLOW_LINES),
+          moreFlowLines: Math.max(0, flowIds.length - MAX_FLOW_LINES),
+          window: win,
+          programOk: bool(local?.ok),
+          programError: err ? redact(err, known) : null,
+        };
+      }
+      const seen = str(a.seen_ip);
+      const cell: Cell = {
+        status: statusOf(a.status),
+        detected: bool(a.detected),
+        seenIp: seen ? redact(seen, known) : null,
+        detail: redact(str(a.detail) ?? '', known),
+        programError: str(a.program_error) ? redact(str(a.program_error)!, known) : null,
+        retries: num(a.retries),
+        evidence,
+      };
+      row.cells[modeId] = cell;
+      rows.set(id, row);
+    }
+  }
+  return {
+    headline: str(esc.headline),
+    result: str(esc.result),
+    note: str(esc.note) ? redact(str(esc.note)!, known) : null,
+    summary,
+    modes: MODES.filter((m) => modes.includes(m)),
+    rows: [...rows.values()],
+    startedAt: str(esc.started),
+    finishedAt: str(esc.finished),
+    codeCommit: str(esc.run_commit) ?? str(esc.code_commit),
+    rulesVersion: str(esc.rules_version),
+    reassembled: bool(esc.reassembled),
+  };
+}
+
+function statsOf(v: unknown): Stats | null {
+  const s = obj(v);
+  const n = num(s?.n), min = num(s?.min), median = num(s?.median), max = num(s?.max);
+  return n !== null && min !== null && median !== null && max !== null ? { n, min, median, max } : null;
+}
+
+function statsFrom(values: number[]): Stats | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  const median = v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2;
+  return { n: v.length, min: v[0]!, median, max: v[v.length - 1]! };
+}
+
+function buildTimeline(ft: J | null, rr: J | null, limits: string[]): TimelineView | null {
+  const tl = obj(obj(obj(rr?.bypass)?.data)?.timeline);
+  const src = ft ?? tl;
+  if (!src) return null;
+  const samples: TimelineSample[] = [];
+  for (const sv of arr(src.samples)) {
+    const s = obj(sv);
+    const at = str(s?.blackhole_at);
+    if (!s || !at) continue;
+    const bp = obj(s.by_phase);
+    const byPhase: Record<string, Record<string, number>> | null = bp
+      ? Object.fromEntries(
+          Object.entries(bp).map(([k, v]) => [
+            k,
+            Object.fromEntries(Object.entries(obj(v) ?? {}).filter(([, n]) => typeof n === 'number')) as Record<string, number>,
+          ]),
+        )
+      : null;
+    samples.push({
+      sample: num(s.sample) ?? samples.length + 1,
+      blackholeAt: at,
+      declaredFailedAt: str(s.declared_failed_at),
+      liftedAt: str(s.blackhole_lifted_at),
+      recoveredAt: str(s.recovered_at),
+      detectS: num(s.detect_s),
+      recoverS: num(s.recover_s),
+      relaysDropped: num(s.relays_dropped),
+      byPhase,
+    });
+  }
+  const windowText = limits.find((l) => /^detection window/i.test(l)) ?? null;
+  const bound = windowText?.match(/bound about (\d+(?:\.\d+)?) s/);
+  const discarded = Array.isArray(src.discarded) ? src.discarded.length : num(src.discarded);
+  return {
+    samples,
+    detect: statsOf(tl?.detect_s) ?? statsFrom(samples.map((s) => s.detectS).filter((x): x is number => x !== null)),
+    recover: statsOf(tl?.recover_s) ?? statsFrom(samples.map((s) => s.recoverS).filter((x): x is number => x !== null)),
+    detectLimitS: num(src.detect_limit_s) ?? num(tl?.detect_limit_s),
+    discarded,
+    windowText,
+    boundS: bound ? Number(bound[1]) : null,
+  };
+}
+
+function buildFlows(rr: J | null, known: Set<string>): FlowsView | null {
+  const f = obj(rr?.flows);
+  const d = obj(f?.data);
+  if (!f || !d) return null;
+  const rows: FlowRow[] = [];
+  for (const rv of arr(d.rows)) {
+    const r = obj(rv);
+    const dest = str(r?.dest);
+    if (!r || !dest) continue;
+    const reasons: Record<string, number> = {};
+    for (const [k, v] of Object.entries(obj(r.reasons) ?? {})) if (typeof v === 'number') reasons[k] = v;
+    rows.push({
+      dest: redact(dest, known),
+      proto: str(r.proto) ?? '',
+      route: str(r.route) ?? '',
+      tunnelled: num(r.tunnelled),
+      refused: num(r.refused),
+      reasons,
+      stages: strs(r.stages),
+    });
+  }
+  const clearnet: ClearnetRow[] = [];
+  for (const cv of arr(d.clearnet)) {
+    const c = obj(cv);
+    if (!c) continue;
+    clearnet.push({
+      cls: str(c.class) ?? '',
+      addresses: strs(c.addresses).map((a) => redact(a, known)),
+      packets: num(c.packets),
+      ports: strs(c.ports),
+      reason: redact(str(c.reason) ?? '', known),
+      seenIn: strs(c.seen_in),
+    });
+  }
+  return { rows, clearnet, lines: num(d.lines), result: str(f.result), pass: bool(f.pass) };
+}
+
+function pathOf(v: unknown): LatencyPath | null {
+  const p = obj(v);
+  if (!p) return null;
+  const samples = arr(p.samples)
+    .map(obj)
+    .filter((s): s is J => !!s && num(s.ms) !== null)
+    .map((s) => ({ ms: num(s.ms)!, ok: s.ok === true, timeout: s.timeout === true }));
+  return {
+    samples,
+    attempts: num(p.attempts) ?? samples.length,
+    successes: num(p.successes) ?? samples.filter((s) => s.ok).length,
+    failures: num(p.failures),
+    timeouts: num(p.timeouts),
+    medianMs: num(p.median_ms),
+    p95Ms: num(p.p95_ms),
+  };
+}
+
+function buildLatency(lat: J | null, known: Set<string>): LatencyView | null {
+  if (!lat) return null;
+  const flows: LatencyFlow[] = [];
+  for (const fv of arr(lat.flows)) {
+    const f = obj(fv);
+    const id = str(f?.id);
+    if (!f || !id) continue;
+    flows.push({
+      id,
+      what: redact(str(f.what) ?? id, known),
+      skipped: str(f.skipped),
+      mixnet: pathOf(f.mixnet),
+      direct: pathOf(f.direct),
+    });
+  }
+  const st = obj(lat.settings);
+  const ts = obj(lat.tunnel_setup);
+  return {
+    flows,
+    want: num(st?.want),
+    cap: num(st?.cap),
+    timeoutMs: num(st?.timeout_ms),
+    pacing: str(st?.pacing),
+    connections: str(st?.connections),
+    directPath: str(st?.direct_path),
+    setupMs: num(ts?.total_ms),
+    buildMs: num(ts?.setup_ms),
+    firstProbeMs: num(ts?.first_probe_ms),
+  };
+}
+
+const TX = /^0x[0-9a-fA-F]{64}$/;
+
+function txsOf(v: unknown, chain: number | null): { hash: string; chain: number | null }[] {
+  if (typeof v === 'string') return TX.test(v) ? [{ hash: v, chain }] : [];
+  if (Array.isArray(v)) return v.flatMap((x) => txsOf(x, chain));
+  const o = obj(v);
+  if (o) {
+    const h = str(o.hash) ?? str(o.tx);
+    const c = num(o.chain) ?? chain;
+    if (h && TX.test(h)) return [{ hash: h, chain: c }];
+    return Object.values(o).flatMap((x) => txsOf(x, chain));
+  }
+  return [];
+}
+
+function buildAgent(ag: J | null, known: Set<string>): AgentView | null {
+  if (!ag) return null;
+  const steps: AgentStep[] = [];
+  for (const sv of arr(ag.steps)) {
+    const s = obj(sv);
+    const step = str(s?.step);
+    if (!s || !step) continue;
+    const st = str(s.status);
+    const chain = num(s.chain);
+    const calls: AgentCall[] = arr(s.calls)
+      .map(obj)
+      .filter((c): c is J => !!c && !!str(c.name))
+      .map((c) => {
+        const attempts = arr(c.attempts).map(obj).filter((x): x is J => !!x);
+        return {
+          name: str(c.name)!,
+          chain: c.chain === null || c.chain === undefined ? null : String(c.chain),
+          ok: bool(c.ok),
+          tries: attempts.length,
+          errors: attempts.map((x) => str(x.error)).filter((e): e is string => !!e).map((e) => redact(e, known)),
+        };
+      });
+    const detail: Record<string, string> = {};
+    for (const [k, v] of Object.entries(obj(s.detail) ?? {})) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') detail[k] = redact(String(v), known);
+    }
+    steps.push({
+      step,
+      status: st === 'ok' || st === 'skipped' || st === 'failed' ? st : 'unknown',
+      reason: str(s.reason) ?? str(s.skipped),
+      txs: txsOf(s.tx, chain),
+      chain,
+      ms: num(s.ms),
+      attempts: num(s.attempts),
+      failures: num(s.failures),
+      timeouts: num(s.timeouts),
+      flowLines: arr(s.flow_ids).length,
+      refused: arr(s.refused).length,
+      dests: strs(s.dests).map((d) => redact(d, known)),
+      calls,
+      detail,
+    });
+  }
+  const summary: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(ag.summary) ?? {})) if (typeof v === 'number') summary[k] = v;
+  const fl = obj(ag.flows);
+  return {
+    key: bool(ag.key),
+    result: str(ag.result),
+    summary,
+    steps,
+    flowsTotal: num(fl?.total),
+    flowsTunnelled: num(fl?.tunnelled),
+    flowsRefused: num(fl?.refused),
+  };
+}
+
+function buildSourceIp(sip: J | null, rr: J | null, known: Set<string>): SourceIpView | null {
+  const s = sip ?? obj(obj(rr?.source_ip)?.data);
+  if (!s) return null;
+  const ip = (v: unknown) => (str(v) ? redact(str(v)!, known) : null);
+  return {
+    service: str(s.service),
+    mixnet: ip(s.mixnet),
+    direct: ip(s.direct),
+    differ: bool(s.differ),
+    mixnetIsNymNode: bool(s.mixnet_is_nym_node),
+  };
+}
+
+function buildParts(rr: J | null, known: Set<string>): PartResult[] {
+  if (!rr) return [];
+  const names: [string, string][] = [
+    ['flows', '1. Outbound flows'],
+    ['source_ip', '2. Source IP'],
+    ['bypass', '3. Bypass check'],
+    ['latency', '4. Latency'],
+  ];
+  return names
+    .map(([k, part]) => {
+      const p = obj(rr[k]);
+      return p ? { part, result: str(p.result) ? redact(str(p.result)!, known) : null, pass: bool(p.pass) } : null;
+    })
+    .filter((x): x is PartResult => !!x);
+}
+
+function buildOuter(od: J | null, known: Set<string>): OuterDest[] | null {
+  if (!od) return null;
+  return arr(od.destinations)
+    .map(obj)
+    .filter((d): d is J => !!d && !!str(d.address))
+    .map((d) => ({ address: redact(str(d.address)!, known), cls: str(d.class) ?? '', packets: num(d.packets) }));
+}
+
+/** Collect the addresses that the trimmed data itself contains (the browser's redaction set). */
+function addressesIn(data: unknown, out: Set<string>): void {
+  if (typeof data === 'string') {
+    for (const ip of findIpv4(data)) out.add(ip);
+  } else if (Array.isArray(data)) {
+    for (const x of data) addressesIn(x, out);
+  } else if (data && typeof data === 'object') {
+    for (const v of Object.values(data)) addressesIn(v, out);
+  }
+}
+
+export function loadRunDir(runId: string, dir: string): RunData {
+  const files: Partial<Record<RunFile, J | null>> = {};
+  for (const f of RUN_FILES) files[f] = readJson(dir, f);
+  const known = collectKnown(files);
+  const rr = files['routing-report.json'] ?? null;
+  const limits = strs(rr?.limits).map((l) => redact(l, known));
+  const rep = files['reproduce.json'];
+  const data: RunData = {
+    runId,
+    files: Object.fromEntries(RUN_FILES.map((f) => [f, !!files[f]])) as Record<RunFile, boolean>,
+    reportCommit: str(rr?.code_commit),
+    reportGeneratedAt: str(rr?.generated_at),
+    machine: str(rr?.machine),
+    node: str(rr?.node),
+    escape: buildEscape(files['escape.json'] ?? null, files['observations.json'] ?? null, known),
+    timeline: buildTimeline(files['failure-timeline.json'] ?? null, rr, limits),
+    flows: buildFlows(rr, known),
+    outer: buildOuter(files['outer-destinations.json'] ?? null, known),
+    latency: buildLatency(files['latency.json'] ?? null, known),
+    agent: buildAgent(files['agent.json'] ?? null, known),
+    sourceIp: buildSourceIp(files['sourceip.json'] ?? null, rr, known),
+    parts: buildParts(rr, known),
+    limits,
+    reproduce: rep
+      ? {
+          started: str(rep.started),
+          finished: str(rep.finished),
+          key: bool(rep.key),
+          stages: Object.entries(obj(rep.stages) ?? {}).map(([name, v]) => ({
+            name,
+            status: str(obj(v)?.status) ?? '',
+            note: str(obj(v)?.note) ? redact(str(obj(v)?.note)!, known) : null,
+          })),
+        }
+      : null,
+    knownAddresses: [],
+  };
+  const inData = new Set<string>();
+  addressesIn(data, inData);
+  data.knownAddresses = [...inData].filter((ip) => known.has(ip) || ip === '203.0.113.7').sort();
+  return data;
+}
+
+export function loadLatest(runsDir: string): RunData {
+  const { runId, dir } = resolveRunDir(runsDir);
+  return loadRunDir(runId, dir);
+}
