@@ -716,7 +716,7 @@ impl Upstream for DohClient {
 ///
 /// - The readiness probe connects cold (tunnel connect, TLS, HTTP/2). The
 ///   connection is kept for that tunnel's later probes, which reuse it; if a
-///   query on it fails or takes over 4 s, the probe reconnects once (cold,
+///   query on it fails or takes over 10 s, the probe reconnects once (cold,
 ///   with the rest of its limit) before it fails.
 /// - A cold connect tries the upstreams in turn, starting with the one that
 ///   last answered: an upstream that refuses this exit (REFUSED, SERVFAIL, an
@@ -762,11 +762,11 @@ impl DohProbe {
             query: dnsmsg::build_query_with_id(0x5052, PROBE_NAME, QTYPE_A),
             warm: Mutex::new(None),
             stage: Mutex::new(None),
-            reuse_limit: Duration::from_secs(4),
+            reuse_limit: Duration::from_secs(10),
         }
     }
 
-    /// See [`DohProbe`]'s `reuse_limit` (default 4 s of the 12 s probe).
+    /// See [`DohProbe`]'s `reuse_limit` (default 10 s of the 20 s probe).
     pub fn with_reuse_limit(mut self, limit: Duration) -> Self {
         self.reuse_limit = limit;
         self
@@ -908,6 +908,18 @@ fn open_failed(errors: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_probe_waits_long_enough_on_its_open_connection() {
+        // Live (runs/diag-20261221-152824): with gaps skipped, a query on an
+        // open connection took up to 9.9 s, and a cold reconnect (TCP, TLS,
+        // HTTP/2) up to 14.6 s. A 4 s limit failed probes on working tunnels.
+        let p = super::DohProbe::new(
+            super::parse_servers(super::DEFAULT_SERVERS).unwrap(),
+            std::sync::Arc::new(super::TlsWrap::new().unwrap()),
+        );
+        assert_eq!(p.reuse_limit, std::time::Duration::from_secs(10));
+    }
+
     use super::*;
 
     #[test]

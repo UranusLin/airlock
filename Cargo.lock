@@ -3693,6 +3693,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e99fb7a497b1e3339bc746195567ed8d3e24945ecd636e3619d20b9de9e9149"
 dependencies = [
  "cc",
+ "openssl-sys",
  "pkg-config",
  "vcpkg",
 ]
@@ -5093,8 +5094,6 @@ dependencies = [
 [[package]]
 name = "nym-sdk"
 version = "4.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f350cfa6c80d6cbd152b5100b04c3d409868669089ef18521c2c66738b01726"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5127,6 +5126,7 @@ dependencies = [
  "nym-sqlcipher",
  "nym-statistics-common",
  "nym-task",
+ "nym-test-utils",
  "nym-topology",
  "nym-validator-client",
  "rand 0.10.5",
@@ -5535,6 +5535,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nym-test-utils"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10c64f405d89fb74d0b23e347800c42856c1caf9bdc0d6d700e5ce672927c516"
+dependencies = [
+ "anyhow",
+ "futures",
+ "nym-bin-common",
+ "rand_chacha 0.10.0",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nym-ticketbooks-merkle"
 version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5764,6 +5778,28 @@ name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
+
+[[package]]
+name = "openssl-src"
+version = "400.1.0+4.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beb32669a3bd9a4c093f25e7a91a39e6ccc8cf66f60e5acc3c6e1dbd5140ee0e"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "openssl-sys"
+version = "0.9.119"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22848cd05d6e4ca75458b03a9723dfec6c9d8827032e53a0d1dc32f2a6e06608"
+dependencies = [
+ "cc",
+ "libc",
+ "openssl-src",
+ "pkg-config",
+ "vcpkg",
+]
 
 [[package]]
 name = "option-ext"

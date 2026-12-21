@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(c.linger, Duration::from_secs(10));
         assert_eq!(c.idle_timeout, Duration::from_secs(300));
         let o = c.exit_options();
-        assert_eq!(o.probe_timeout, Duration::from_secs(12));
+        assert_eq!(o.probe_timeout, Duration::from_secs(20));
         assert_eq!(o.ready_probe_timeout, Duration::from_secs(20));
         assert_eq!(o.probe_target, "9.9.9.9:443".parse().unwrap());
         assert_eq!(o.probe_failures, 2);

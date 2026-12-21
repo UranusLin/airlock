@@ -213,8 +213,11 @@ handshake while carrying no data.)
 
 - The probe before `ready` connects cold (tunnel connect, TLS, HTTP/2) and
   has 20 s. The connection is kept for that tunnel's later probes, which
-  reuse it and have 12 s each. If a query on it fails, the probe reconnects
-  once (cold) before it counts as failed.
+  reuse it and have 20 s each. If a query on it fails or takes over 10 s,
+  the probe reconnects once (cold) before it counts as failed. (Measured in
+  `runs/diag-20261221-152824`: a query on an open connection took up to
+  9.9 s once lost frames are skipped; the earlier 4 s / 12 s limits failed
+  probes on working tunnels.)
 - A cold connect tries the upstreams in turn, starting with the one that last
   answered, so an upstream that refuses this Nym exit (REFUSED, SERVFAIL, an
   HTTP error) is followed by the other and a live tunnel is not discarded
@@ -227,7 +230,7 @@ handshake while carrying no data.)
 
 - Two consecutive failures fail the tunnel: open relays are cut and new
   connections are refused with `tunnel_failed`. A tunnel that dies is
-  detected within two intervals plus one probe timeout (72 s with the
+  detected within two intervals plus one probe timeout (80 s with the
   defaults).
 - It then rebuilds after 5 s, 15 s, 60 s, then every 60 s.
 - **Every new tunnel is probed before it is `ready`**: the first build, a
@@ -248,6 +251,23 @@ handshake while carrying no data.)
   (the readiness probe included).
 - `AIRLOCK_PROBE_INTERVAL_MS=0` disables the periodic probe only; the probe
   before `ready` always runs.
+
+### nym-sdk patch: lost frames no longer freeze the tunnel
+
+`nym-smolmix` carries the tunnel's IP packets in one ordered Nym stream
+(`MixnetStream`). In nym-sdk 4.0.0 a frame that never arrives holds every
+later frame in the stream's reorder buffer until 8 MiB are pending, which on
+a tunnel never happens: reply messages keep arriving, the bridge receives
+nothing, and every connection through the tunnel stalls for good.
+`runs/diag-20261221-152824` measured 24 to 38 sequence gaps per tunnel in two
+minutes; most fill within 0.1 to 0.4 s, but about a quarter never do.
+
+`vendor/nym-sdk` is nym-sdk 4.0.0 with one change (marked `AIRLOCK PATCH` in
+`src/mixnet/stream/mod.rs`), applied with `[patch.crates-io]`: a gap that has
+held later frames for 2 s is skipped when the next frame arrives, and the
+skipped frame counts as lost (TCP inside the tunnel retransmits it). Its unit
+tests: `cargo test -p nym-sdk --lib stream`. Upgrading nym-sdk means
+re-applying the change, or dropping it if upstream fixes the stall.
 
 ## Control endpoint
 

@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/airlock-exit"]
+# vendor/nym-sdk is a member only so its unit tests (with the patch's) can
+# run: `cargo test -p nym-sdk --lib stream`. Plain cargo commands act on
+# airlock-exit alone.
+members = ["crates/airlock-exit", "vendor/nym-sdk"]
+default-members = ["crates/airlock-exit"]
 
 [workspace.package]
 edition = "2024"
@@ -9,3 +13,9 @@ license = "MIT"
 
 [profile.release]
 strip = true
+
+# nym-sdk 4.0.0 with one change (vendor/nym-sdk/src/mixnet/stream/mod.rs,
+# "AIRLOCK PATCH"): the stream's reorder buffer skips a gap after 2 s instead
+# of holding every later frame until 8 MiB are pending. See docs/exit.md.
+[patch.crates-io]
+nym-sdk = { path = "vendor/nym-sdk" }

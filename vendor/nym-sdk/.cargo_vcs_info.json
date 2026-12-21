@@ -1,0 +1,7 @@
+{
+  "git": {
+    "sha1": "fae2c2a0bb856f4be52d314dd1851ae4c50f92ae",
+    "dirty": true
+  },
+  "path_in_vcs": "sdk/rust/nym-sdk"
+}

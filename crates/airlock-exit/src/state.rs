@@ -162,7 +162,7 @@ impl ExitOptions {
     pub fn manual() -> Self {
         ExitOptions {
             probe_interval: None,
-            probe_timeout: Duration::from_secs(12),
+            probe_timeout: Duration::from_secs(20),
             ready_probe_timeout: Duration::from_secs(20),
             probe_target: SocketAddrV4::new([9, 9, 9, 9].into(), 443),
             probe_failures: 2,
@@ -173,7 +173,7 @@ impl ExitOptions {
 }
 
 impl Default for ExitOptions {
-    /// Probe `9.9.9.9:443` every 30 s with a 10 s limit; two failures fail the
+    /// Probe `9.9.9.9:443` every 30 s with a 20 s limit; two failures fail the
     /// tunnel; rebuild after 5 s, 15 s, 60 s, then every 60 s, each rebuild
     /// limited to 120 s.
     fn default() -> Self {
