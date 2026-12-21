@@ -275,32 +275,35 @@ handshake while carrying no data.)
 - `AIRLOCK_PROBE_INTERVAL_MS=0` disables the periodic probe only; the probe
   before `ready` always runs.
 
-### nym-sdk patch: lost frames no longer freeze the tunnel
+### nym-sdk patch (local stop-gap for nymtech/nym#7400)
 
 `nym-smolmix` carries the tunnel's IP packets in one ordered Nym stream
-(`MixnetStream`). In nym-sdk 4.0.0 a frame that never arrives holds every
-later frame in the stream's reorder buffer until 8 MiB are pending, which on
-a tunnel never happens: reply messages keep arriving, the bridge receives
-nothing, and every connection through the tunnel stalls for good.
-`runs/diag-20261221-152824` measured 24 to 38 sequence gaps per tunnel in two
-minutes; most fill within 0.1 to 0.4 s, but about a quarter are not filled
-within 2 s, and some never are.
+(`MixnetStream`). In nym-sdk 4.0.0 a stream delivers frames strictly in
+order, and the only skip is when 8 MiB are pending. We hit the resulting
+stall on 4.0.0; it is reported upstream as
+https://github.com/nymtech/nym/issues/7400, with a fix in review,
+https://github.com/nymtech/nym/pull/7416 (opt-in per stream, 1.5 s, set only
+by `IpMixStream`). In `runs/diag-20261221-152824`: short gaps are common and
+usually fill in about 0.1 s; in one unpatched run a missing sequence number
+was still missing about 198 s later while reply messages kept arriving.
 
-`vendor/nym-sdk` is nym-sdk 4.0.0 with one change (marked `AIRLOCK PATCH` in
-`src/mixnet/stream/mod.rs`), applied with `[patch.crates-io]`: a gap is
-skipped once a frame waiting behind it has waited 2 s, and the skipped frame
-counts as lost (TCP inside the tunnel retransmits it). Each waiting frame's
-arrival time is kept, so a gap's deadline counts from when the oldest frame
-behind it arrived, not from when the previous gap was skipped: after a long
-silence every overdue gap is skipped at once (before, each waited its own
-2 s, and 29 waiting frames grew to 61 in `after-docker/docker-d-3`). The 2 s
-stays: fills are p50 75 ms and p90 about 300 ms, but one late fill took over
-2 s, and no measurement yet shows a shorter wait is better. The check runs
-when a frame arrives. Its unit tests: `cargo test -p nym-sdk --lib stream`.
+`vendor/nym-sdk` is nym-sdk 4.0.0 with a local stop-gap of the same idea,
+written independently (marked `AIRLOCK PATCH` in `src/mixnet/stream/mod.rs`,
+applied with `[patch.crates-io]`, and applied to every stream, not only
+`IpMixStream`'s): a gap is skipped once a frame waiting behind it has
+waited 2 s, and the skipped frame counts as lost (TCP inside the tunnel
+retransmits it). A gap's deadline counts from when the oldest frame behind
+it arrived, so after a silence every overdue gap is skipped at once. The
+check runs when a frame arrives and on a 1 s sweep in the router loop, so a
+stream that stalls and then receives nothing is skipped too. The 2 s stays:
+no measurement yet shows a shorter wait is better. The skip has a cost: at
+least 10 of 33 skipped frames in one run arrived later and were dropped. A
+2 s skip restored service in a small, non-blinded comparison (about 5
+tunnels per arm). Unit tests: `cargo test -p nym-sdk --lib stream`.
 `vendor/nym-sdk/NOTICE.airlock` lists the changed files, `LICENSE` there is
 the Apache-2.0 text (the crate tarball has none), and the full diff is
-`vendor/nym-sdk.airlock.diff`. Upgrading nym-sdk means re-applying the
-change, or dropping it if upstream fixes the stall.
+`vendor/nym-sdk.airlock.diff`. The copy is to be dropped once a nym-sdk
+release contains the upstream fix.
 
 ## Control endpoint
 

@@ -83,14 +83,13 @@ variables (`goclient <url>`), and `@bnb-chain/mcp` 1.6.0, `@bnbagent/sdk`
 
 ## Reliability, measured
 
-Nym tunnels used to stop carrying data soon after they were built. The exit
-probes every new tunnel with a real DNS-over-HTTPS query before calling it
+The exit probes every new tunnel with a real DNS-over-HTTPS query before calling it
 ready, its watchdog replaces a tunnel that stops answering, and `airlock
 survey` measures how long tunnels last: 10 builds, each ready tunnel probed
 every 10 s for 180 s, plus a fresh `eth_chainId` request from the box every
 10 s (by name, and to a fixed address).
 
-| | before: `runs/survey-20261221-063138` | after: `runs/survey-20261221-091637` |
+| 10 builds each | before: `runs/survey-20261221-063138` | after: `runs/survey-20261221-091637` |
 |---|---|---|
 | nym-sdk | 4.0.0 as published | patched (below) |
 | probe limit (open connection / whole probe) | 4 s / 12 s | 10 s / 20 s |
@@ -101,24 +100,35 @@ every 10 s for 180 s, plus a fresh `eth_chainId` request from the box every
 | fresh request by name (15 s) | 42 of 144 | 67 of 144 |
 | fresh request to a fixed address (15 s) | 36 of 144 | 63 of 144 |
 
-The "after" survey changed two things at once, the patched SDK and the
-longer probe limits, so it does not isolate either; the diagnosis
-(`runs/diag-20261221-152824`) separates them. Fresh connections through the
-mixnet still complete within 15 s only about half the time. Pinning an exit
+Ten builds per survey, 144 probes and 144 requests of each kind on the
+ready tunnels; one run each, on one machine. The "after" survey changed two
+things at once, the patched SDK (without the 1 s sweep, added later) and the
+longer probe limits, so it does not isolate either. Fresh requests from the
+box (a new tunnel connection, DNS through the tunnel for the by-name one,
+TLS and the request, all in 15 s) still completed only about half the time
+after the patch; the diagnosis harness, which measures a fresh connect plus
+TLS alone with a longer limit, saw 10 to 20 % of them fail. Pinning an exit
 (`runs/survey-20261221-070611`, before the patch) did not repeat its
 result, so no exit is pinned by default (details in `docs/box-networking.md`).
 
 ## Patched Nym SDK
 
-Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0, built against a
-patched copy of `nym-sdk` 4.0.0 in `vendor/nym-sdk` (Apache-2.0; licence text
-and `NOTICE.airlock` there). The one functional change: a stream's reorder
-buffer skips a missing frame once a later frame has waited 2 s behind it
-(all overdue gaps at once after a silence), instead of holding everything
-until 8 MiB are pending, which froze a tunnel for good after one lost frame.
-TCP inside the tunnel retransmits what is skipped. Full diff:
-[`vendor/nym-sdk.airlock.diff`](vendor/nym-sdk.airlock.diff); evidence:
-[`runs/diag-20261221-152824/`](runs/diag-20261221-152824/).
+Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we
+hit a stall that is already reported upstream as
+[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), with a fix in
+review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416). A
+stream delivers frames strictly in order, and the only skip is at 8 MiB
+pending; in one unpatched run a missing sequence number was still missing
+about 198 s later while reply messages kept arriving. Until a release
+contains the upstream fix, Airlock builds against a patched copy of nym-sdk
+4.0.0 in `vendor/nym-sdk` (Apache-2.0; licence text and `NOTICE.airlock`
+there): a local stop-gap with the same idea, written independently, that
+skips a gap once a later frame has waited 2 s behind it (checked on each
+frame and every second). TCP inside the tunnel retransmits what is skipped;
+the skip has a cost, since at least 10 of 33 skipped frames in one run did
+arrive later. Full diff: [`vendor/nym-sdk.airlock.diff`](vendor/nym-sdk.airlock.diff);
+measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
+(a small, non-blinded comparison, about 5 tunnels per arm).
 
 ## Documentation
 

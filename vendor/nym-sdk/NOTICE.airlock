@@ -18,22 +18,32 @@ published crate's own Cargo.lock is not kept because the workspace lock
 applies):
 
 1. src/mixnet/stream/mod.rs (marked "AIRLOCK PATCH")
-   What: a stream's reorder buffer no longer holds every later frame until
-   8 MiB are pending when one frame is missing. A gap is skipped once a
-   frame waiting behind it has waited 2 s (GAP_SKIP_AFTER); the skip is
-   reported in-band as StreamFailure::DataLoss, which IpMixStream already
-   treats as a lost packet. Each pending frame's arrival time is kept, so a
-   gap's deadline counts from when the oldest frame waiting behind it
-   arrived: after a long silence every overdue gap is skipped at once
-   instead of one per 2 s. Three unit tests are added
-   (airlock_a_gap_older_than_the_limit_is_skipped_on_the_next_frame,
-   airlock_overdue_gaps_after_a_silence_are_skipped_together,
-   airlock_a_gap_filled_in_time_is_not_data_loss).
-   Why: nym-smolmix carries a tunnel's IP packets in one ordered stream.
-   With the stock buffer one lost frame froze the tunnel for good (reply
-   messages kept arriving, nothing reached the TCP/IP stack). TCP inside the
-   tunnel retransmits what is skipped. Evidence: runs/diag-20261221-152824/
-   in the Airlock repository.
+   Context: Airlock hit a stall on nym-sdk / nym-smolmix 4.0.0 that is
+   already reported upstream, https://github.com/nymtech/nym/issues/7400,
+   with a fix in review, https://github.com/nymtech/nym/pull/7416 (opt-in
+   per stream, 1.5 s, set only by IpMixStream). This change is a local
+   stop-gap with the same idea, written independently (no code from that
+   pull request). It is to be dropped once a nym-sdk release contains the
+   upstream fix. Unlike the upstream fix, it applies to every stream.
+   What: in 4.0.0 a stream delivers frames strictly in order, and the only
+   skip is when 8 MiB are pending. Here a gap is skipped once a frame
+   waiting behind it has waited 2 s (GAP_SKIP_AFTER); the skip is reported
+   in-band as StreamFailure::DataLoss, which IpMixStream treats as a lost
+   packet (TCP inside the tunnel retransmits). Each pending frame's arrival
+   time is kept, so a gap's deadline counts from when the oldest frame
+   behind it arrived: after a silence every overdue gap is skipped at once.
+   The check runs when a frame arrives and, so that an idle stalled stream
+   is skipped too, on a 1 s sweep in the router loop (GAP_SWEEP_EVERY).
+   Four unit tests are added (airlock_*).
+   Evidence and its limits (runs/diag-20261221-152824/ in the Airlock
+   repository): short gaps are common and usually fill in about 0.1 s; in
+   one unpatched run a missing sequence number was still missing about
+   198 s later while reply messages kept arriving; a 2 s skip restored
+   service in a small, non-blinded comparison (about 5 tunnels per arm). The
+   skip has a cost: at least 10 of 33 skipped frames did arrive later and
+   were dropped. After the patch, fresh connections through the tunnel
+   still fail some of the time (see the Airlock README). The cause of the
+   loss is not known.
 
 2. Cargo.toml
    What: a [dev-dependencies] section (nym-test-utils 4.0.0, tokio with

@@ -164,6 +164,38 @@ impl StreamEntry {
         false
     }
 
+    /// AIRLOCK PATCH: skips every gap that has held a later frame for
+    /// [`GAP_SKIP_AFTER`]. A gap's deadline counts from when the oldest
+    /// frame waiting behind it arrived, not from when the previous gap was
+    /// skipped, so after a long silence every overdue gap goes at once.
+    /// Each skip is reported in-band as `DataLoss`. Called when a frame
+    /// arrives and by the router's sweep ([`StreamMap::skip_overdue_gaps`]),
+    /// so an idle stalled stream is skipped too. Returns true if the
+    /// receiver has been dropped.
+    fn skip_overdue(&mut self, stream_id: &StreamId) -> bool {
+        loop {
+            let (Some(&lowest), Some(&oldest)) =
+                (self.pending.keys().next(), self.arrived.values().min())
+            else {
+                return false;
+            };
+            if lowest <= self.next_seq || oldest.elapsed() < GAP_SKIP_AFTER {
+                return false;
+            }
+            warn!(
+                "Stream {stream_id}: seq {} missing while a later frame waited {} ms, skipping to {lowest} ({} frames waiting)",
+                self.next_seq,
+                oldest.elapsed().as_millis(),
+                self.pending.len()
+            );
+            let _ = self.sender.send(Err(StreamFailure::DataLoss));
+            self.next_seq = lowest;
+            if self.drain_ready() {
+                return true;
+            }
+        }
+    }
+
     /// Record proof of life from the peer: resolve `wait_established`,
     /// refresh the idle clock, and clear keepalive miss tracking so an armed
     /// stream that had given up resumes pinging. `arm` marks the stream as
@@ -222,14 +254,21 @@ const MAX_ORPHAN_MESSAGES: usize = 32;
 /// the stream (see [`StreamFailure`]).
 const MAX_REORDER_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 
-/// AIRLOCK PATCH: how long a gap in the sequence may hold later frames
-/// before the stream skips it. Without this, one frame that never arrives
-/// holds every later frame until 8 MiB are pending, which on an IP tunnel
-/// (a few kB/s of replies) means forever: the tunnel looks dead while reply
-/// messages keep arriving. The streams this copy serves carry IP packets
-/// (`IpMixStream`), whose TCP retransmits what is skipped. The check runs
-/// when a frame arrives (a live tunnel keeps them coming).
+/// AIRLOCK PATCH (local stop-gap for the stall reported upstream in
+/// nymtech/nym#7400; the upstream fix in review, nymtech/nym#7416, is opt-in
+/// per stream and set only by IpMixStream; this copy applies to every
+/// stream): how long a gap in the sequence may hold later frames before the
+/// stream skips it. Delivery is strictly in order and the only skip in
+/// 4.0.0 is the 8 MiB cap, which an IP tunnel's few kB/s of replies take a
+/// very long time to reach. The streams this copy serves carry IP packets
+/// (`IpMixStream`), whose TCP retransmits what is skipped; a frame that
+/// arrives after its gap was skipped is dropped, so the skip has a cost.
+/// Checked when a frame arrives and on the router's sweep.
 const GAP_SKIP_AFTER: Duration = Duration::from_secs(2);
+
+/// AIRLOCK PATCH: how often the router checks every stream for an overdue
+/// gap, so a stream that stalls and then receives nothing is skipped too.
+const GAP_SWEEP_EVERY: Duration = Duration::from_secs(1);
 
 /// The stream and orphan-frame tables, always locked together.
 struct StreamMapInner {
@@ -424,28 +463,9 @@ impl StreamMap {
         }
 
         let mut receiver_dropped = entry.drain_ready();
-        // AIRLOCK PATCH: skip every gap that has held a later frame for
-        // GAP_SKIP_AFTER. A gap's deadline counts from when the oldest frame
-        // waiting behind it arrived, not from when the previous gap was
-        // skipped, so after a long silence every overdue gap goes at once.
-        while !receiver_dropped {
-            let (Some(&lowest), Some(&oldest)) =
-                (entry.pending.keys().next(), entry.arrived.values().min())
-            else {
-                break;
-            };
-            if lowest <= entry.next_seq || oldest.elapsed() < GAP_SKIP_AFTER {
-                break;
-            }
-            warn!(
-                "Stream {stream_id}: seq {} missing while a later frame waited {} ms, skipping to {lowest} ({} frames waiting)",
-                entry.next_seq,
-                oldest.elapsed().as_millis(),
-                entry.pending.len()
-            );
-            let _ = entry.sender.send(Err(StreamFailure::DataLoss));
-            entry.next_seq = lowest;
-            receiver_dropped = entry.drain_ready();
+        // AIRLOCK PATCH: skip every overdue gap (see `skip_overdue`).
+        if !receiver_dropped {
+            receiver_dropped = entry.skip_overdue(stream_id);
         }
         if receiver_dropped {
             inner.streams.remove(stream_id);
@@ -455,6 +475,22 @@ impl StreamMap {
             // stream that had given up. It does not arm: data proves
             // nothing about the liveness extension.
             entry.record_life(false);
+        }
+    }
+
+    /// AIRLOCK PATCH: runs the gap skip on every stream, so a stream whose
+    /// gap is overdue is unblocked even when no further frame arrives.
+    /// Called by the router every [`GAP_SWEEP_EVERY`].
+    async fn skip_overdue_gaps(&self) {
+        let mut inner = self.inner.lock().await;
+        let mut gone = Vec::new();
+        for (id, entry) in inner.streams.iter_mut() {
+            if !entry.pending.is_empty() && entry.skip_overdue(id) {
+                gone.push(*id);
+            }
+        }
+        for id in gone {
+            inner.streams.remove(&id);
         }
     }
 
@@ -738,10 +774,17 @@ async fn run_router(
     let check_every = std::cmp::min(idle_timeout, MAX_CLEANUP_INTERVAL);
     let mut cleanup_interval = tokio::time::interval(check_every);
     cleanup_interval.tick().await; // consume the immediate first tick
+                                   // AIRLOCK PATCH: the gap sweep.
+    let mut gap_sweep = tokio::time::interval(GAP_SWEEP_EVERY);
+    gap_sweep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     loop {
         let messages = tokio::select! {
             _ = shutdown.cancelled() => break,
+            _ = gap_sweep.tick() => {
+                streams.skip_overdue_gaps().await;
+                continue;
+            }
             _ = cleanup_interval.tick() => {
                 streams.cleanup_stale(idle_timeout).await;
                 streams
@@ -1346,6 +1389,29 @@ mod tests {
         for want in 8..=10u8 {
             assert_eq!(rx.try_recv().unwrap().unwrap(), vec![want]);
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn airlock_an_idle_stalled_stream_is_skipped_by_the_sweep() {
+        let map = StreamMap::new();
+        let id = StreamId::random();
+        let mut rx = register(&map, id).await;
+        // 1 is lost; 2 waits; then nothing more arrives.
+        map.send_to_stream(&id, 0, vec![0]).await;
+        map.send_to_stream(&id, 2, vec![2]).await;
+        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![0]);
+        tokio::time::advance(GAP_SKIP_AFTER / 2).await;
+        map.skip_overdue_gaps().await;
+        assert!(rx.try_recv().is_err(), "swept too early");
+        tokio::time::advance(GAP_SKIP_AFTER).await;
+        // No frame arrives: the timer-driven sweep alone skips the gap.
+        map.skip_overdue_gaps().await;
+        assert!(matches!(
+            rx.try_recv().unwrap(),
+            Err(StreamFailure::DataLoss)
+        ));
+        assert_eq!(rx.try_recv().unwrap().unwrap(), vec![2]);
+        assert!(rx.try_recv().is_err());
     }
 
     #[tokio::test(start_paused = true)]

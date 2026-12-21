@@ -15,9 +15,10 @@ license = "Apache-2.0"
 [profile.release]
 strip = true
 
-# nym-sdk 4.0.0 with one change (vendor/nym-sdk/src/mixnet/stream/mod.rs,
-# "AIRLOCK PATCH"): the stream's reorder buffer skips a gap once a frame has
-# waited 2 s behind it, instead of holding every later frame until 8 MiB are
-# pending. See vendor/nym-sdk/NOTICE.airlock and docs/exit.md.
+# nym-sdk 4.0.0 with a local stop-gap for nymtech/nym#7400 (upstream fix in
+# review: nymtech/nym#7416) in vendor/nym-sdk/src/mixnet/stream/mod.rs
+# ("AIRLOCK PATCH"): the stream's reorder buffer skips a gap once a frame has
+# waited 2 s behind it. To be dropped when a release has the upstream fix.
+# See vendor/nym-sdk/NOTICE.airlock and docs/exit.md.
 [patch.crates-io]
 nym-sdk = { path = "vendor/nym-sdk" }
