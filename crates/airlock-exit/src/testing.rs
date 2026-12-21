@@ -31,6 +31,8 @@ pub enum Behavior {
     /// stream (tokio-smoltcp): it sends the end of stream at once, then stays
     /// pending until the socket is fully closed, which here is never.
     EchoSlowShutdown,
+    /// Like `Echo`, but the dial completes only after this long.
+    EchoAfter(std::time::Duration),
 }
 
 #[derive(Default)]
@@ -48,6 +50,11 @@ impl FakeTunnel {
     /// Simulates the tunnel dying on its own.
     pub fn fail(&self, reason: &str) {
         self.dead.send_replace(Some(reason.to_string()));
+    }
+
+    /// True once [`Tunnel::shutdown`] has been called on this tunnel.
+    pub fn is_shut_down(&self) -> bool {
+        self.dead.borrow().as_deref() == Some("shut down")
     }
 }
 
@@ -95,6 +102,15 @@ impl Tunnel for FakeTunnel {
                         inner: near,
                         sent: false,
                     }) as BoxStream)
+                }
+                Behavior::EchoAfter(d) => {
+                    tokio::time::sleep(d).await;
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(async move {
+                        let (mut r, mut w) = tokio::io::split(far);
+                        let _ = tokio::io::copy(&mut r, &mut w).await;
+                    });
+                    Ok(Box::new(near) as BoxStream)
                 }
                 Behavior::Hang => std::future::pending().await,
                 Behavior::Refuse => Err(DialError::Unreachable(

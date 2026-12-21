@@ -203,3 +203,100 @@ async fn probes_run_on_a_fixed_schedule_not_after_each_timeout() {
     let took = t0.elapsed();
     assert!(took < ms(1000), "detection took {took:?}");
 }
+
+// ------------------------------------------------- probe before ready (A1)
+
+#[tokio::test]
+async fn initial_build_is_probed_before_ready_and_retried_if_the_probe_fails() {
+    let mut opts = probing(10_000);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    st.factory.open_gate();
+    // The build succeeds, its probe fails: discarded, never ready.
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    assert_eq!(st.exit.snapshot().error.as_deref(), Some("probe_failed"));
+    let (_c, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.contains("X-Airlock-Reason: tunnel_failed"), "{head}");
+    assert!(
+        st.factory.current().unwrap().is_shut_down(),
+        "a build whose probe failed must be discarded"
+    );
+    // The backoff retries; once a probe passes, ready.
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    assert!(st.exit.wait_ready(ms(2000)).await, "never retried");
+    assert!(st.factory.builds() >= 2);
+    let (mut s, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    roundtrip(&mut s).await;
+}
+
+#[tokio::test]
+async fn manual_start_is_probed_before_ready() {
+    let st = start(probing(10_000)).await;
+    let (code, _) = control(st.control, "POST", "/tunnel/stop").await;
+    assert_eq!(code, 200);
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    let (code, _) = control(st.control, "POST", "/tunnel/start").await;
+    assert_eq!(code, 202);
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    assert_eq!(st.exit.snapshot().error.as_deref(), Some("probe_failed"));
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    assert!(st.exit.wait_ready(ms(2000)).await, "never retried");
+}
+
+#[tokio::test]
+async fn setup_ms_is_build_time_and_first_probe_ms_is_separate() {
+    let mut opts = probing(10_000);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::EchoAfter(ms(150)));
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert!(v["first_probe_ms"].is_null(), "{v}");
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await);
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    let setup = v["setup_ms"].as_u64().unwrap();
+    let probe = v["first_probe_ms"].as_u64().unwrap();
+    assert!(setup < 100, "setup_ms includes the probe: {v}");
+    assert!(probe >= 140, "first_probe_ms: {v}");
+
+    // The same after an automatic rebuild.
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    st.factory.current().unwrap().fail("test");
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::EchoAfter(ms(150)));
+    assert!(st.exit.wait_ready(ms(3000)).await, "never rebuilt");
+    let s = st.exit.snapshot();
+    assert!(
+        s.setup_ms < 100,
+        "rebuild setup_ms includes the probe: {s:?}"
+    );
+    assert!(s.first_probe_ms.unwrap() >= 140, "{s:?}");
+}
+
+#[tokio::test]
+async fn initial_build_that_hangs_is_abandoned_and_retried() {
+    let mut opts = probing(10_000);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    // build_timeout 200 ms, backoff 50/100 ms.
+    tokio::time::sleep(ms(1000)).await;
+    assert!(
+        st.factory.attempts() >= 3,
+        "hung first build never abandoned: {} attempts",
+        st.factory.attempts()
+    );
+    assert_eq!(st.exit.snapshot().state, "failed");
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
+}

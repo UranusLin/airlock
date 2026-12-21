@@ -30,6 +30,8 @@ async fn state_reports_ready_with_schema() {
         "probes_ok",
         "probes_failed",
         "last_probe_ms",
+        "first_probe_ms",
+        "flowlog_errors",
     ];
     want.sort();
     let mut keys = keys;
@@ -95,7 +97,7 @@ async fn stop_drops_relays_refuses_new_and_start_rebuilds() {
 
     let (_s, head) = http_connect(st.connect, PUBLIC).await;
     assert!(head.contains("X-Airlock-Reason: tunnel_stopped"), "{head}");
-    let first_tunnel_dials = st.factory.dialed().len();
+    let first_tunnel_dials = st.box_dials().len();
     assert_eq!(first_tunnel_dials, 1);
 
     let lines = wait_lines(&st.log_path, 2, Duration::from_secs(2)).await;

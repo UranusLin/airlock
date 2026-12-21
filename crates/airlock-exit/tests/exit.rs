@@ -55,7 +55,7 @@ async fn refused_before_ready() {
             .collect()
     );
     assert!(
-        st.factory.dialed().is_empty(),
+        st.box_dials().is_empty(),
         "nothing may be dialed before ready"
     );
 }
@@ -103,10 +103,7 @@ async fn connect_relays_both_ways_and_logs_bytes() {
     assert_eq!(l["bytes_down"], 18);
     assert!(l["ms_connect"].is_u64());
     assert!(l["ms_total"].is_u64());
-    assert_eq!(
-        st.factory.dialed(),
-        vec!["93.184.216.34:443".parse().unwrap()]
-    );
+    assert_eq!(st.box_dials(), vec!["93.184.216.34:443".parse().unwrap()]);
 }
 
 #[tokio::test]
@@ -157,7 +154,7 @@ async fn socks5_domain_uses_resolver_not_host() {
     assert_eq!(lines[0]["ip"], "8.8.4.4");
     assert_eq!(lines[0]["verdict"], "tunnelled");
     assert_eq!(resolver.queries(), vec!["rpc.example.test".to_string()]);
-    assert_eq!(st.factory.dialed(), vec!["8.8.4.4:8545".parse().unwrap()]);
+    assert_eq!(st.box_dials(), vec!["8.8.4.4:8545".parse().unwrap()]);
 }
 
 #[tokio::test]
@@ -185,7 +182,7 @@ async fn names_refused_without_resolver() {
         assert_eq!(l["host"], "api.ipify.org");
         assert_eq!(l["ip"], serde_json::Value::Null);
     }
-    assert!(st.factory.dialed().is_empty());
+    assert!(st.box_dials().is_empty());
 }
 
 #[tokio::test]
@@ -200,7 +197,7 @@ async fn resolver_answer_is_policy_checked() {
     assert_eq!(rep, 2, "not allowed by ruleset");
     let lines = wait_lines(&st.log_path, 1, Duration::from_secs(2)).await;
     assert_eq!(lines[0]["reason"], "destination_not_public");
-    assert!(st.factory.dialed().is_empty());
+    assert!(st.box_dials().is_empty());
 }
 
 #[tokio::test]
@@ -231,7 +228,7 @@ async fn non_public_destinations_refused() {
             .iter()
             .all(|l| l["reason"] == "destination_not_public")
     );
-    assert!(st.factory.dialed().is_empty());
+    assert!(st.box_dials().is_empty());
 }
 
 #[tokio::test]
@@ -324,7 +321,7 @@ async fn tunnel_failure_ends_relays_and_refuses_new() {
     }
     let refused: Vec<_> = lines.iter().filter(|l| l["verdict"] == "refused").collect();
     assert_eq!(refused[0]["reason"], "tunnel_failed");
-    assert_eq!(st.factory.dialed().len(), 2, "no dial after failure");
+    assert_eq!(st.box_dials().len(), 2, "no dial after failure");
     assert_eq!(st.exit.snapshot().state, "failed");
 }
 

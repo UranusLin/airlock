@@ -113,6 +113,21 @@ pub async fn start(opts: Opts) -> Stack {
     }
 }
 
+/// The tunnel's health-probe target (`ExitOptions` default).
+pub const PROBE_TARGET: &str = "9.9.9.9:443";
+
+impl Stack {
+    /// Every address dialed for box traffic: all dials except health probes.
+    pub fn box_dials(&self) -> Vec<SocketAddrV4> {
+        let probe: SocketAddrV4 = PROBE_TARGET.parse().unwrap();
+        self.factory
+            .dialed()
+            .into_iter()
+            .filter(|a| *a != probe)
+            .collect()
+    }
+}
+
 /// Reads the flow log file as JSON values.
 pub fn read_log(path: &Path) -> Vec<Value> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
