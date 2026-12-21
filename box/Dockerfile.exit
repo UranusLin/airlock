@@ -6,6 +6,7 @@
 #               firewall entry script, iptables. No capture or debug tools.
 #   exit-debug  exit + tcpdump, for evidence captures (box/compose.debug.yaml).
 #   test        runs the crate's tests on Linux: docker build --target test
+#   diag        the tunnel diagnosis harness (crates/airlock-exit/examples/diag.rs)
 
 FROM rust:1.100-slim-trixie AS toolchain
 # The Nym dependency tree builds C code: aws-lc-sys (cmake, C/C++), ring,
@@ -46,6 +47,16 @@ COPY --from=build /airlock-exit /usr/local/bin/airlock-exit
 COPY box/exit-entry.sh /usr/local/bin/exit-entry.sh
 ENTRYPOINT ["/usr/local/bin/exit-entry.sh"]
 CMD ["airlock-exit"]
+
+FROM toolchain AS diag-build
+RUN --mount=type=cache,id=airlock-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=airlock-target,target=/src/target \
+    cargo build --release --locked -p airlock-exit --example diag \
+ && cp target/release/examples/diag /airlock-diag
+
+FROM runtime AS diag
+COPY --from=diag-build /airlock-diag /usr/local/bin/airlock-diag
+ENTRYPOINT ["/usr/local/bin/airlock-diag"]
 
 FROM runtime AS exit-debug
 RUN apt-get update \
