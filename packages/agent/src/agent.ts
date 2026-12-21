@@ -132,6 +132,7 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
     steps,
     reasons,
     result: reasons.length === 0 ? 'PASS' : 'FAIL',
+    summary: summarise(steps),
     flows: { total: flows.length, tunnelled: flows.filter((l) => l.verdict === 'tunnelled').length, refused: flows.filter((l) => l.verdict === 'refused').length, unattributed, seq_from: a.flows.seq_from, seq_to: flows.reduce((m, l) => Math.max(m, l.seq), a.flows.seq_from - 1) },
     reassembled: true,
     redecided_at: at,

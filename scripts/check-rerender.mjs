@@ -6,7 +6,14 @@
 //     "code `…`", "decided by commit …", "(with uncommitted changes)"),
 //   - when it was done (`decided_at`, `generated_at`, `redecided_at`, and
 //     those same instants where a note quotes them),
-//   - `reassembled` (true after any re-decision).
+//   - `reassembled` (true after any re-decision),
+//   - for a run never re-decided before (escape.json `reassembled: false`,
+//     agent.json without `reassembled`), what a first re-decision adds and
+//     nothing else: escape.md's "re-assembled <time> from
+//     observations.json"; agent.json's `redecided_at`, the re-match sentence
+//     of its `note` and `first_decision`, once `first_decision` is checked
+//     to say the committed result; and the report's Limits clause about the
+//     re-match with its `first_decision` (same check).
 // Everything else (verdicts, counts, every table row, every Limits clause)
 // must come out byte for byte the same. A file that only the re-made copy
 // has is a difference too.
@@ -83,6 +90,59 @@ function filesOf(dir) {
   return readdirSync(dir).filter((f) => statSync(join(dir, f)).isFile()).sort();
 }
 
+const readJ = (p) => JSON.parse(readFileSync(p, 'utf8'));
+
+/**
+ * A run re-decided here for the first time: removes from the re-made copy
+ * what any first re-decision adds (see the header), after checking that the
+ * recorded first decision is the committed one. A mismatch is left in place,
+ * so it shows as a difference.
+ */
+function firstRedecision(committed, copy, id) {
+  const has = (f) => existsSync(join(committed, f)) && existsSync(join(copy, f));
+  if (has('escape.json') && has('escape.md') && readJ(join(committed, 'escape.json')).reassembled === false) {
+    const p = join(copy, 'escape.md');
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/, re-assembled [0-9T:.\-]+Z from observations\.json/, ''));
+  }
+  if (!has('agent.json')) return;
+  const ca = readJ(join(committed, 'agent.json'));
+  if ('reassembled' in ca) return;
+  const ap = join(copy, 'agent.json');
+  const ra = readJ(ap);
+  const fd = ra.first_decision;
+  if (!fd || fd.recorded_result !== ca.result || fd.result !== ca.result) {
+    console.log(`DIFFERENT: runs/${id}/agent.json: first_decision ${JSON.stringify(fd && { result: fd.result, recorded_result: fd.recorded_result })} does not say the committed result ${ca.result}`);
+    return;
+  }
+  delete ra.first_decision;
+  delete ra.redecided_at;
+  ra.reassembled = ca.reassembled;
+  if (typeof ra.note === 'string') ra.note = ra.note.replace(/ Re-matched on [0-9T:.\-]+Z from this run's flows\.jsonl \(reassembled\):.*$/, '');
+  writeFileSync(ap, JSON.stringify(ra, null, 2));
+  const clause = (l) => l.startsWith("agent.json was re-matched from this run's flows.jsonl") || l.startsWith('the match made on the day said');
+  if (has('routing-report.json')) {
+    const cr = readJ(join(committed, 'routing-report.json'));
+    const rp = join(copy, 'routing-report.json');
+    const rr = readJ(rp);
+    if (Array.isArray(rr.limits) && !(cr.limits ?? []).some(clause)) rr.limits = rr.limits.filter((l) => !clause(l));
+    const strip = (v, c) => {
+      if (Array.isArray(v)) return v.map((x, i) => strip(x, c?.[i]));
+      if (v && typeof v === 'object') {
+        const o = {};
+        for (const [k, x] of Object.entries(v)) o[k] = k === 'first_decision' && c && c[k] === null && x && x.result === ca.result ? null : strip(x, c?.[k]);
+        return o;
+      }
+      return v;
+    };
+    writeFileSync(rp, JSON.stringify(strip(rr, cr), null, 2));
+  }
+  if (has('routing-report.md')) {
+    const mp = join(copy, 'routing-report.md');
+    const lines = readFileSync(mp, 'utf8').split('\n').map((l) => (l.startsWith('Limits: ') ? `Limits: ${l.slice(8).split('; ').filter((c) => !clause(c)).join('; ')}` : l));
+    writeFileSync(mp, lines.join('\n'));
+  }
+}
+
 /** What can be re-made in `dir` (a run directory), or the reason nothing can. */
 function plan(dir) {
   const has = (f) => existsSync(join(dir, f));
@@ -136,6 +196,7 @@ function check(id, steps) {
       return -1;
     }
   }
+  firstRedecision(committed, copy, id);
   const before = markers(committed);
   const after = markers(copy);
   let differences = 0;

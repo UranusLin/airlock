@@ -116,6 +116,13 @@ describe('agent.json', () => {
     expect(b.flows.total).toBe(2);
   });
 
+  it('redecide recomputes the summary from the steps, so a changed summary in the file does not survive', () => {
+    const s = [step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])];
+    const a = assembleAgent(run([line(1, 'opbnb-testnet.publicnode.com', 443)]), printed(s), meta, ['subscribe']);
+    const tampered = { ...a, summary: { ...a.summary, ok: a.summary.ok + 5 } };
+    expect(redecideAgent(tampered, [line(1, 'opbnb-testnet.publicnode.com', 443)], iso(T0 + 1000)).summary).toEqual(a.summary);
+  });
+
   it('redecide keeps the first decision under the current rule, and a second redecide neither changes it nor repeats the note', () => {
     const s = [step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])];
     const dns = line(1, 'opbnb-testnet.publicnode.com', 53);
