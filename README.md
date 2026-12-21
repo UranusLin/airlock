@@ -22,6 +22,7 @@ Built with AI coding assistants.
 - Docker with Compose v2 (Docker Desktop on macOS, or Docker Engine on Linux).
 - Node 22 or later and pnpm, for the `airlock` command.
 - No keys, no funds, no accounts. The Nym mixnet is free to use today.
+- For `pnpm test` only: Foundry's `anvil` and `forge` (the agent's signing paths are tested against local chains; `contracts/` builds with solc 0.8.28).
 
 ```sh
 pnpm install

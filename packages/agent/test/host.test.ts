@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { FlowLine } from '@airlock/escape';
 
-import { assembleAgent, parseAgentOutput, scrubber } from '../src/agent.js';
+import { assembleAgent, parseAgentOutput, redecideAgent, scrubber } from '../src/agent.js';
+import { settledFlows } from '../src/stage.js';
 import { attribute } from '../src/match.js';
 import { boxArgs } from '../src/stage.js';
 import type { OuterSummary } from '../src/stage.js';
@@ -94,6 +95,27 @@ describe('agent.json', () => {
     expect(a.reasons.join(' ')).toMatch(/step pay printed no result/);
   });
 
+  it('an ok step needs a tunnelled TCP line: a DNS answer alone is not evidence of a request', () => {
+    const s = [step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])];
+    const a = assembleAgent(run([line(1, 'opbnb-testnet.publicnode.com', 53)]), printed(s), meta, ['subscribe']);
+    expect(a.result).toBe('FAIL');
+    expect(a.reasons.join(' ')).toMatch(/subscribe says ok but no tunnelled TCP line/);
+  });
+
+  it('redecide: a connection logged after the stage read the log is matched from flows.jsonl, and the file says it was reassembled', () => {
+    const s = [step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])];
+    const dns = line(1, 'opbnb-testnet.publicnode.com', 53);
+    const a = assembleAgent(run([dns]), printed(s), meta, ['subscribe']);
+    expect(a.result).toBe('FAIL');
+    const late = { ...line(2, 'opbnb-testnet.publicnode.com', 443), seq: dns.seq + 5 };
+    const after = line(500, 'example.org', 443);
+    const b = redecideAgent(a, [dns, late, after], iso(T0 + 1000));
+    expect(b.steps[0]?.flow_ids).toEqual([dns.id, late.id]);
+    expect(b.result).toBe('PASS');
+    expect(b.reassembled).toBe(true);
+    expect(b.flows.total).toBe(2);
+  });
+
   it("this machine's address never reaches the file, and is not hashed either", () => {
     const DIRECT = '81.2.69.160';
     const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
@@ -103,6 +125,32 @@ describe('agent.json', () => {
     expect(text).not.toContain(DIRECT);
     expect(text).toContain('203.0.113.7');
     expect(text).toContain('85.17.179.216');
+  });
+});
+
+describe('reading the flow log after the box exits', () => {
+  it('waits until no new line has come for the quiet time, so a relay that ends late is included', async () => {
+    const clock = { t: 0 };
+    let calls = 0;
+    const d = {
+      control: {
+        request: async () => {
+          calls++;
+          const ls = [line(1, 'a', 443, { seq: 11 })];
+          if (clock.t >= 4000) ls.push(line(2, 'b', 443, { seq: 12 }));
+          return { status: 200, body: ls.map((l) => JSON.stringify(l)).join('\n') };
+        },
+      },
+      now: () => clock.t,
+      sleep: async (ms: number) => {
+        clock.t += ms;
+      },
+    };
+    const r = await settledFlows(d as never, 10);
+    expect(r.settled).toBe(true);
+    expect(r.flows.map((l) => l.seq)).toEqual([11, 12]);
+    expect(clock.t).toBeGreaterThanOrEqual(4000 + 12_000);
+    expect(calls).toBeGreaterThan(3);
   });
 });
 

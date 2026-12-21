@@ -17,7 +17,7 @@ export type Command =
   | { kind: 'run'; mode: Mode; argv: string[] }
   | { kind: 'escape'; modes: EscapeMode[]; out: string; samples: number }
   | { kind: 'redecide'; id: string; out: string }
-  | { kind: 'agent'; out: string; id?: string; steps?: AgentStep[] }
+  | { kind: 'agent'; out: string; id?: string; steps?: AgentStep[]; redecide?: boolean }
   | { kind: 'measure'; out: string; id?: string; want: number; cap: number }
   | { kind: 'report'; out: string; id?: string }
   | { kind: 'reproduce'; out: string; id?: string; from?: ReproduceStage; samples: number }
@@ -65,6 +65,9 @@ export const USAGE = `usage: airlock <command>
                                     outer-destinations.json and failure-timeline.json (n samples, default 3)
   escape --redecide <id> [--out <dir>]
                                     rebuild a run's verdicts from its committed observations.json
+  agent --redecide <id> [--out <dir>]
+                                    re-match a run's agent steps to its committed flows.jsonl
+                                    (agent.json marked reassembled)
   agent [--run <id>] [--steps identity,mcp-reads,subscribe,pay,evidence] [--out <dir>]
                                     run the BNB testnet agent in the box (deterministic, no LLM); writes
                                     runs/<id>/agent.json. Signing steps need AIRLOCK_AGENT_PK in the
@@ -197,17 +200,22 @@ export function parseArgs(argv: string[]): Command {
       let out = 'runs';
       let id: string | undefined;
       let steps: AgentStep[] | undefined;
+      let redecide = false;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '--run') id = runId(a, rest[++i]);
-        else if (a === '--out') out = value(a, rest[++i]);
+        else if (a === '--redecide') {
+          id = runId(a, rest[++i]);
+          redecide = true;
+        } else if (a === '--out') out = value(a, rest[++i]);
         else if (a === '--steps') {
           const want = value(a, rest[++i]).split(',').map((x) => x.trim());
           for (const w of want) if (!(AGENT_STEPS as readonly string[]).includes(w)) throw new UsageError(`agent: unknown step ${w} (${AGENT_STEPS.join(', ')})`);
           steps = AGENT_STEPS.filter((x) => want.includes(x));
         } else throw new UsageError(`agent: unknown argument ${a}`);
       }
-      return { kind: 'agent', out, ...(id === undefined ? {} : { id }), ...(steps === undefined ? {} : { steps }) };
+      if (redecide && steps !== undefined) throw new UsageError('agent: --redecide takes no --steps');
+      return { kind: 'agent', out, ...(id === undefined ? {} : { id }), ...(steps === undefined ? {} : { steps }), ...(redecide ? { redecide } : {}) };
     }
     case 'measure':
     case 'report':

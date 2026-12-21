@@ -2,14 +2,15 @@
 // `airlock`: see USAGE in args.ts and README.md.
 
 import { lookup } from 'node:dns/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { redactor, runAgent } from '@airlock/agent';
+import { redactor, redecideAgent, runAgent } from '@airlock/agent';
+import type { AgentFile } from '@airlock/agent';
 import { EscapeInterrupted, hostDirectFromEcho, runEscape, runIdOf, runRedecide } from '@airlock/escape';
-import { runMeasure, runReport, writeFlowSlice } from '@airlock/report';
+import { readFlows, runMeasure, runReport, writeFlowSlice } from '@airlock/report';
 import type { TunnelSetup } from '@airlock/report';
 
 import { maxSeqOf, reproduce } from './reproduce.js';
@@ -206,6 +207,15 @@ async function main(argv: string[]): Promise<number> {
     );
     deps.out(join(out, id));
     return Object.values(m.stages).some((s) => s.status === 'failed') ? 1 : 0;
+  }
+  if (cmd.kind === 'agent' && cmd.redecide && cmd.id) {
+    const dir = join(resolve(root, cmd.out), cmd.id);
+    const before = JSON.parse(readFileSync(join(dir, 'agent.json'), 'utf8')) as AgentFile;
+    const after = redecideAgent(before, readFlows(join(dir, 'flows.jsonl')), new Date(deps.now()).toISOString());
+    writeFileSync(join(dir, 'agent.json'), `${JSON.stringify(after, null, 2)}\n`);
+    deps.err(`agent: re-matched from flows.jsonl: ${after.result}${after.reasons.length ? `: ${after.reasons.join('; ')}` : ''}`);
+    deps.out(join(dir, 'agent.json'));
+    return after.result === 'PASS' ? 0 : 1;
   }
   if (cmd.kind === 'agent') {
     const { file, agent } = await runAgent(stageDeps(deps), { out: resolve(root, cmd.out), id: cmd.id ?? runIdOf(deps.now()), ...(cmd.steps ? { steps: cmd.steps } : {}) });

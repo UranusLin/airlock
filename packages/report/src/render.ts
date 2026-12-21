@@ -58,7 +58,7 @@ export interface ReportJson {
     timeline: { samples: FailureSample[]; detect_s: Stat; recover_s: Stat; relays_dropped: number[]; detect_limit_s: number | null; discarded: number } | null;
   }>;
   latency: Part<{ flows: FlowResult[]; settings: LatencyFile['settings'] | null; incomplete: string[] }>;
-  connect: { connects: number; connect_timeouts: number; stages: string[] };
+  connect: { connects: number; connect_timeouts: number; stages: string[]; client_connect_timeouts: { latency_mixnet: number | null; agent: number | null } };
   /** Tries that failed in the agent and on the latency mixnet path (all counted, none hidden). */
   tries: { agent: { attempts: number; failures: number; timeouts: number } | null; latency_mixnet: { attempts: number; failures: number; timeouts: number } | null };
   /** From the start of `airlock up` to ready (wall clock), when the manifest has it. */
@@ -151,7 +151,14 @@ export function build(i: Inputs): ReportJson {
     p4 = `PASS, every timed flow has ${lat.settings.want} successful samples on both paths${skipped.length ? `; skipped: ${skipped.map((f) => `${f.id} (${f.skipped})`).join(', ')}` : ''}`;
   }
 
-  const connect = connectFailures(i.flows, st);
+  const CLIENT_CT = /connect timeout|UND_ERR_CONNECT_TIMEOUT/i;
+  const connect = {
+    ...connectFailures(i.flows, st),
+    client_connect_timeouts: {
+      latency_mixnet: lat ? lat.flows.reduce((n, f) => n + (f.mixnet?.samples.filter((x) => !x.ok && CLIENT_CT.test(x.error ?? '')).length ?? 0), 0) : null,
+      agent: i.agent?.steps ? i.agent.steps.reduce((n, s) => n + s.calls.reduce((k, c) => k + c.attempts.filter((x) => !x.ok && CLIENT_CT.test(x.error ?? '')).length, 0), 0) : null,
+    },
+  };
   const node = lat?.node.mixnet ?? i.agent?.node ?? null;
   const setup = i.manifest?.tunnel_setup ?? lat?.tunnel_setup ?? null;
   const r: ReportJson = {
@@ -200,7 +207,7 @@ export function limits(r: ReportJson): string[] {
   const lat = r.latency.data;
   return [
     `Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([${DIFF_LINK}](../../${DIFF_LINK})); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix`,
-    `the mixnet is lossy: in this run's ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'}, ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections through the tunnel failed to connect (connect_timeout, ${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes are excluded, they cause timeouts on purpose)${r.tries.agent ? `; ${r.tries.agent.failures} of the agent's ${r.tries.agent.attempts} tries failed (${r.tries.agent.timeouts} timed out), every try recorded in agent.json` : ''}${r.tries.latency_mixnet ? `; ${r.tries.latency_mixnet.failures} of ${r.tries.latency_mixnet.attempts} latency attempts through the mixnet failed (${r.tries.latency_mixnet.timeouts} timed out), counted in Part 4` : ''}`,
+    `the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections in the ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'} (${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: ${r.connect.client_connect_timeouts.latency_mixnet ?? 'n/a'} latency attempt(s) and ${r.connect.client_connect_timeouts.agent ?? 'n/a'} agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made${r.tries.agent ? `; ${r.tries.agent.failures} of the agent's ${r.tries.agent.attempts} tries failed (${r.tries.agent.timeouts} timed out), every try recorded in agent.json` : ''}${r.tries.latency_mixnet ? `; ${r.tries.latency_mixnet.failures} of ${r.tries.latency_mixnet.attempts} latency attempts through the mixnet failed (${r.tries.latency_mixnet.timeouts} timed out), counted in Part 4` : ''}`,
     'measured on Docker Desktop on macOS only so far; a Linux host is unverified',
     t
       ? `detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above ${fmt(t.detect_limit_s, ' s')}); measured ${fmt(t.detect_s.min, ' s')} to ${fmt(t.detect_s.max, ' s')} over ${t.detect_s.n} samples; until then new connections stall and time out, none leaves`
@@ -250,10 +257,10 @@ export function markdown(r: ReportJson): string {
   out.push(`Every destination in this run's flow log (${f.lines} lines from the box: the escape suite, the agent and the measurements), and every destination seen on exit's outer interface (captured during ${f.outer_sources.join(', ') || 'no stage'}). A box flow is either carried through the mixnet or refused by exit, in which case it never left.`, '');
   out.push(
     table(
-      ['Flow (destination)', 'Proto', 'Route', 'Lines', 'Reason for clearnet / refusal'],
+      ['Flow (destination)', 'Proto', 'Route', 'Lines', 'Seen in', 'Reason for clearnet / refusal'],
       [
-        ...f.rows.map((x) => [x.dest, x.proto, x.route, x.refused ? `${x.tunnelled} carried, ${x.refused} refused` : `${x.tunnelled}`, x.refused ? Object.entries(x.reasons).map(([k, v]) => `${k} ×${v}`).join(', ') : '']),
-        ...f.clearnet.map((c) => [`${c.class}: ${c.addresses.join(', ')}`, c.ports.join(', '), 'clearnet', `${c.packets} packets`, c.reason]),
+        ...f.rows.map((x) => [x.dest, x.proto, x.route, x.refused ? `${x.tunnelled} carried, ${x.refused} refused` : `${x.tunnelled}`, x.stages.join(', '), x.refused ? Object.entries(x.reasons).map(([k, v]) => `${k} ×${v}`).join(', ') : '']),
+        ...f.clearnet.map((c) => [`${c.class}: ${c.addresses.join(', ')}`, c.ports.join(', '), 'clearnet', `${c.packets} packets`, c.seen_in.join(', '), c.reason]),
       ],
     ),
     '',

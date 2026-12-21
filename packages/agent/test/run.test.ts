@@ -47,6 +47,7 @@ describe('runAgent', () => {
     const lines = [`STEP ${JSON.stringify(step)}`, 'AGENT {"node":"v24.22.1","chains":[97,5611,"greenfield_5600-1"]}'];
     const flow = { t: new Date((T + 1) * 1000).toISOString(), id: 7, seq: 2, proto: 'tcp', via: 'transparent', host: 'data-seed-prebsc-1-s1.binance.org', ip: '15.197.198.189', port: 8545, verdict: 'tunnelled', reason: null };
     const errs: string[] = [];
+    const clock = { t: Date.now() };
     const r = await runAgent(
       {
         root: '/repo',
@@ -56,8 +57,10 @@ describe('runAgent', () => {
         },
         ensureReady: async () => {},
         err: (l) => errs.push(l),
-        now: () => Date.now(),
-        sleep: async () => {},
+        now: () => clock.t,
+        sleep: async (ms) => {
+          clock.t += ms;
+        },
         io: fakeIo(calls, lines),
         nymNodes: async () => ['85.17.179.216'],
         resolve: async () => [],

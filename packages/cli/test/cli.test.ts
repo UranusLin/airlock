@@ -154,6 +154,7 @@ describe('argument parsing', () => {
     expect(parseArgs(['agent'])).toEqual({ kind: 'agent', out: 'runs' });
     expect(parseArgs(['agent', '--run', '20261221-120000', '--steps', 'evidence,mcp-reads'])).toEqual({ kind: 'agent', out: 'runs', id: '20261221-120000', steps: ['mcp-reads', 'evidence'] });
     expect(() => parseArgs(['agent', '--steps', 'mcp-reads,swap'])).toThrow(/unknown step swap/);
+    expect(parseArgs(['agent', '--redecide', '20261221-123738'])).toEqual({ kind: 'agent', out: 'runs', id: '20261221-123738', redecide: true });
     expect(() => parseArgs(['agent', '--run', '../x'])).toThrow(/run id/);
     expect(() => parseArgs(['escape', '--redecide', '../etc'])).toThrow(/run id/);
     expect(() => parseArgs(['escape', '--redecide', 'x', '--modes', 'box'])).toThrow(/--redecide takes no other/);

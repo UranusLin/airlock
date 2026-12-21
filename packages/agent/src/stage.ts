@@ -55,6 +55,25 @@ export interface BoxRun {
   outer: OuterSummary;
   exitImage: string | null;
   boxImage: string | null;
+  /** The flow log went quiet before it was read (open relays are logged when they end, up to the 10 s linger after the box exits). */
+  settled: boolean;
+}
+
+/** Waits until no new flow line has appeared for `quietMs` (at most `maxMs`), then returns the lines after `since`. */
+export async function settledFlows(d: StageDeps, since: number, quietMs = 12_000, maxMs = 90_000, everyMs = 2_000): Promise<{ flows: FlowLine[]; settled: boolean }> {
+  const start = d.now();
+  let flows = (await flowsSince(d as EscapeDeps, since)).filter((l) => l.seq > since);
+  let changed = d.now();
+  while (d.now() - start < maxMs) {
+    if (d.now() - changed >= quietMs) return { flows, settled: true };
+    await d.sleep(everyMs);
+    const next = (await flowsSince(d as EscapeDeps, since)).filter((l) => l.seq > since);
+    if (next.length !== flows.length) {
+      flows = next;
+      changed = d.now();
+    }
+  }
+  return { flows, settled: false };
 }
 
 const BOX_IMAGE = 'docker.io/library/airlock-box:dev';
@@ -135,8 +154,8 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
     const apiEnd = await resolveAll(d as EscapeDeps, NYM_API_HOSTS);
     for (const v of apiEnd.values()) for (const a of v) known.api.add(a);
     const outer = classifyOuter(aggregateOuter(packets, exit.outerAddress), known);
-    const flows = (await flowsSince(d as EscapeDeps, since)).filter((l) => l.seq > since);
-    return { ...r, since, flows, outer: { ...outer, result: outer.other.length === 0 ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
+    const { flows, settled } = await settledFlows(d, since);
+    return { ...r, since, flows, settled, outer: { ...outer, result: outer.other.length === 0 ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
   } finally {
     await c.undoAll();
     off?.();

@@ -45,7 +45,12 @@ const samples = (ok: number, fail = 0, ms = 900): Sample[] => [
 ];
 
 function latencyFlows(over: Partial<Record<string, Partial<FlowResult>>> = {}): FlowResult[] {
-  return FLOWS.map((f) => (f.needsKey ? { id: f.id, what: f.what, chain: f.chain, skipped: 'no key', mixnet: null, direct: null } : { id: f.id, what: f.what, chain: f.chain, skipped: null, mixnet: stats(samples(20, 3)), direct: stats(samples(20, 0, 100)), ...over[f.id] }));
+  const withCt = () => {
+    const xs = samples(20, 3);
+    xs[0] = { ...xs[0]!, timeout: false, error: 'fetch failed: Connect Timeout Error (attempted addresses: 3.210.29.38:443, timeout: 10000ms)' };
+    return xs;
+  };
+  return FLOWS.map((f) => (f.needsKey ? { id: f.id, what: f.what, chain: f.chain, skipped: 'no key', mixnet: null, direct: null } : { id: f.id, what: f.what, chain: f.chain, skipped: null, mixnet: stats(f.id === 'greenfield-status' ? withCt() : samples(20, 3)), direct: stats(samples(20, 0, 100)), ...over[f.id] }));
 }
 
 function latency(flows = latencyFlows(), o = outer()): LatencyFile {
@@ -67,7 +72,7 @@ function latency(flows = latencyFlows(), o = outer()): LatencyFile {
   };
 }
 
-const agent = (o = outer()): AgentFile => ({ node: 'v24.22.1', summary: { ok: 2, skipped: 3, failed: 0, attempts: 14, failures: 2, timeouts: 1 }, outer_destinations: { ...o, classes: {} } }) as unknown as AgentFile;
+const agent = (o = outer()): AgentFile => ({ node: 'v24.22.1', summary: { ok: 2, skipped: 3, failed: 0, attempts: 14, failures: 2, timeouts: 1 }, steps: [], outer_destinations: { ...o, classes: {} } }) as unknown as AgentFile;
 
 const manifest: Manifest = {
   format: 'airlock-reproduce/1',
@@ -244,10 +249,12 @@ describe('the routing report', () => {
     expect(l).toContain('nymtech/nym#7416');
     expect(l).toContain('stop-gap');
     // Over the agent and measure stages only (seq 4-9 here): the refused opBNB line is seq 4, the escape-stage lines are excluded.
-    expect(l).toContain("in this run's agent and measure stages, 1 of 2 box TCP connections through the tunnel failed to connect (connect_timeout, 50%; the escape suite's blackholes are excluded");
+    expect(l).toContain('a fresh-connect failure rate for the whole path was not measured in this run');
+    expect(l).toContain("exit's own dial through the tunnel (15 s limit) timed out on 1 of 2 box TCP connections in the agent and measure stages (50%; the escape suite's blackholes excluded");
+    expect(l).toContain("1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout");
     expect(l).toContain('[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400)');
     expect(l).toContain("2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json");
-    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (15 timed out), counted in Part 4');
+    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (14 timed out), counted in Part 4');
     expect(l).toMatch(/Docker Desktop on macOS only so far; a Linux host is unverified/);
     expect(l).toMatch(/detection window: .*measured 48\.9 s to 62\.3 s/);
     expect(l).toMatch(/UDP other than DNS is refused/);

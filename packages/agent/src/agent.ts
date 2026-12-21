@@ -42,6 +42,9 @@ export interface AgentFile {
   flows: { total: number; tunnelled: number; refused: number; unattributed: number[]; seq_from: number; seq_to: number };
   outer_destinations: OuterSummary & { classes: Record<string, string> };
   note: string;
+  /** The step-to-line match was rebuilt from the committed flows.jsonl. */
+  reassembled?: boolean;
+  redecided_at?: string;
   /** Steps re-run later (e.g. evidence after the report), with their own flows and outer capture. */
   reruns?: Array<{ steps: StepName[]; started: string; finished: string; code_commit: string; code_dirty: boolean; flows: AgentFile['flows']; outer_destinations: AgentFile['outer_destinations']; result: 'PASS' | 'FAIL'; reasons: string[] }>;
 }
@@ -82,8 +85,49 @@ export function parseAgentOutput(lines: string[]): { steps: StepRecord[]; meta: 
   return { steps, meta };
 }
 
+/** A step that ran needs a matching line; a step that says ok needs a tunnelled TCP line (a DNS answer alone proves no request). */
+export function stepEvidence(steps: AgentStepOut[], flows: FlowLine[]): string[] {
+  const byId = new Map(flows.map((l) => [l.id, l]));
+  const out: string[] = [];
+  for (const s of steps) {
+    if (s.status === 'skipped') continue;
+    if (s.flow_ids.length === 0 && s.refused.length === 0 && s.other_flow_ids.length === 0) out.push(`step ${s.step} ran but no flow line matches it`);
+    else if (s.status === 'ok' && !s.flow_ids.some((id) => byId.get(id)?.proto === 'tcp')) out.push(`step ${s.step} says ok but no tunnelled TCP line matches it`);
+  }
+  return out;
+}
+
+/**
+ * Rebuilds the step-to-line match of a written agent.json from the run's
+ * committed flows.jsonl (lines from the agent's first seq that started before
+ * it finished), marked `reassembled`. The box's own records and the outer
+ * capture are kept as they were.
+ */
+export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): AgentFile {
+  const end = Date.parse(a.finished) / 1000 + 2;
+  const flows = lines.filter((l) => l.seq >= a.flows.seq_from && Date.parse(l.t) / 1000 <= end);
+  const records: StepRecord[] = a.steps.map((s) => {
+    const { flow_ids: _f, refused: _r, other_flow_ids: _o, dests: _d, ...rec } = s;
+    return rec;
+  });
+  const { byStep, unattributed } = attribute(flows, records);
+  const steps: AgentStepOut[] = records.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
+  const kept = a.reasons.filter((r) => !/no flow line matches|no tunnelled TCP line|did not go quiet/.test(r));
+  const reasons = [...kept, ...stepEvidence(steps, flows)];
+  return {
+    ...a,
+    steps,
+    reasons,
+    result: reasons.length === 0 ? 'PASS' : 'FAIL',
+    flows: { total: flows.length, tunnelled: flows.filter((l) => l.verdict === 'tunnelled').length, refused: flows.filter((l) => l.verdict === 'refused').length, unattributed, seq_from: a.flows.seq_from, seq_to: flows.reduce((m, l) => Math.max(m, l.seq), a.flows.seq_from - 1) },
+    reassembled: true,
+    redecided_at: at,
+    note: `${a.note} Re-matched on ${at} from this run's flows.jsonl (reassembled): a line is written when its flow ends, so a connection still open when the box exited was logged after the agent stage had read the log.`,
+  };
+}
+
 /** Builds agent.json from what the box printed and what exit saw. Pure (tests call it). */
-export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'code' | 'errTail' | 'exitImage' | 'boxImage'>, printed: ReturnType<typeof parseAgentOutput>, meta: { id: string; commit: string; dirty: boolean; started: string; finished: string; key: boolean }, wanted: readonly StepName[]): AgentFile {
+export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'code' | 'errTail' | 'exitImage' | 'boxImage'> & { settled?: boolean }, printed: ReturnType<typeof parseAgentOutput>, meta: { id: string; commit: string; dirty: boolean; started: string; finished: string; key: boolean }, wanted: readonly StepName[]): AgentFile {
   const reasons: string[] = [];
   const { byStep, unattributed } = attribute(run.flows, printed.steps);
   const steps: AgentStepOut[] = printed.steps.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
@@ -91,9 +135,8 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
   if (run.outer.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${run.outer.other.length} destination(s) that are not Nym infrastructure`);
   const odd = run.flows.filter((l) => l.verdict !== 'tunnelled' && l.verdict !== 'refused');
   if (odd.length > 0) reasons.push(`${odd.length} flow line(s) neither tunnelled nor refused`);
-  for (const s of steps) {
-    if (s.status !== 'skipped' && s.flow_ids.length === 0 && s.refused.length === 0 && s.other_flow_ids.length === 0) reasons.push(`step ${s.step} ran but no flow line matches it`);
-  }
+  reasons.push(...stepEvidence(steps, run.flows));
+  if (run.settled === false) reasons.push('the flow log did not go quiet within 90 s after the box exited: a relay may still have been open');
   return {
     format: AGENT_FORMAT,
     run_id: meta.id,
