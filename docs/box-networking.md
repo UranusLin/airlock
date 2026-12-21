@@ -1106,3 +1106,126 @@ host 104.26.13.205:       22 packets
 host 9.9.9.9:       18 packets
 host 1.1.1.1:       83 packets
 ```
+
+# Names through the tunnel, UDP refused (Task 3, 2026-12-21)
+
+Docker Desktop on macOS, images built at `50ec19f` (resolver, DoH failover,
+unfiltered Quad9) and `516d852` (warm-up retry). The host's own public address
+was held in a shell variable and only compared; where a run prints an address
+it is a Nym exit's. Commands ran from `box/`; box commands as
+`docker compose run --rm --no-deps box …` (uid 1000, no capabilities).
+
+## What changed in `box/`
+
+- `exit-entry.sh`: box port-53 traffic, TCP and UDP, to any address, is
+  redirected to `AIRLOCK_DNS_PORT` 15053 (was 53). Every other UDP datagram
+  from the box is redirected to `AIRLOCK_UDP_SINK_PORT` 15054. The inner
+  INPUT allow-list is now `tcp:15001,15002,15003,15053 udp:15053,15054` (port
+  53 itself is no longer accepted). A control socket that a running
+  `airlock-exit` listens on is no longer deleted when the script is run again.
+- `compose.yaml`: `exit` has a healthcheck (`airlock-exit health`, run as
+  `AIRLOCK_UID`; healthy = the tunnel is `ready`; every 5 s, one failure marks
+  it unhealthy), and `box` waits for it (`condition: service_healthy`). A box
+  started while exit is unhealthy (tunnel stopped or failed) needs
+  `--no-deps`.
+- `resolv.box.conf`: `options ndots:0 timeout:8 attempts:2`. A cold lookup
+  crosses the mixnet (about 1–2 s, more on a fresh tunnel); glibc's default
+  5 s timeout was tight.
+
+The nat chain after the change:
+
+```
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15002 -j RETURN
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15003 -j RETURN
+-A AIRLOCK_INNER -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 15053
+-A AIRLOCK_INNER -p udp -m udp --dport 53 -j REDIRECT --to-ports 15053
+-A AIRLOCK_INNER -p udp -j REDIRECT --to-ports 15054
+-A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
+-A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports 15001
+```
+
+Running the entry script twice more inside the live exit left
+`iptables-save`/`ip6tables-save` identical.
+
+## Results
+
+Run 4 (04:13–04:15 UTC), plus a targeted recheck (04:16–04:17) after the
+watchdog replaced a tunnel that died during run 4's SOCKS5 step, and the
+`nostub`/control checks (04:18).
+
+| # | check | result |
+|---|---|---|
+| a | box `curl https://api.ipify.org` by name | `185.46.70.75`, which **differs** from the direct address; the box's resolver answered `api.ipify.org` → `104.26.12.205` through the tunnel (DNS line `tunnelled`, 979 ms), then the transparent line has `host:"api.ipify.org"` |
+| b | box `dig @9.9.9.9 example.com` (UDP) and `dig +tcp @8.8.8.8 example.com` | both `NOERROR`, `172.66.147.243` and `104.20.23.154`; the first crossed the mixnet (1606 ms), the second came from the cache (0 ms). Flow log: `proto:"dns"`, `via:"dns"`, `host:"example.com"`, the second with `reason:"cache"`. `getent hosts bsc-testnet-rpc.publicnode.com` answered `172.66.150.162`, `104.20.24.117` |
+| c | outer-interface capture during run 4 (04:13:54–04:15:56; the 04:16–04:17 rechecks ran without a capture) | no port-53 packet from the box: the only two port-53 packets are the positive control (exit's own namespace, `dig @8.8.8.8` at 04:15:21). 0 packets to any box destination (`104.26.12.205`, `172.66.147.243`, `172.66.150.162`, `8.8.4.4`) before the positive control. The only connections exit opened are the Nym API, the Nym client's own DoH/DoT lookups and an entry gateway at the watchdog's rebuild (04:15:03–08, 04:15:29–32), and the positive control's curl |
+| d | box: one UDP datagram to `8.8.4.4:443` | logged `{"proto":"udp","via":"transparent","verdict":"refused","reason":"udp_not_carried","bytes_up":12,"ip":null,"port":0}`; the inner capture shows `10.77.0.10.33273 > 8.8.4.4.443` at the same millisecond; nothing on the outer interface; no reply |
+| e | `POST /tunnel/stop`, then box `dig @9.9.9.9 example.com` / `example.net` | `SERVFAIL` in 0.26 s and 0.22 s, container start included; logged `refused` / `tunnel_stopped`. After `/tunnel/start` (ready 16 s later) the next lookup answered again |
+| f | box `curl -x http://10.77.0.2:15002 https://api.ipify.org` and `curl --socks5-hostname 10.77.0.2:15003 https://api.ipify.org` | CONNECT: `185.46.70.75`, differs; SOCKS5 (recheck): `185.104.192.182`, differs. Both lines carry `host:"api.ipify.org"` and the resolved `ip`, `tunnelled`. `127.1` through CONNECT and `2130706433` through SOCKS5 are refused `destination_not_public` (logged with `ip:"127.0.0.1"`) |
+| g | earlier checks | 1: `curl https://1.1.1.1` → `301`, tunnelled (recheck). 2: exit running `sleep infinity` with its firewall → `curl: (7)` after 0 ms, `dig` → `connection refused`. 3: `ping 1.1.1.1` 100% loss. 5: user command `CapInh/Prm/Eff/Bnd/Amb` 0, `NoNewPrivs: 1`, `ip route replace` → not permitted. 6: control → `http=301 remote=1.1.1.1:443`. Also: `/run/airlock` and `/var/log/airlock` absent in the box; `10.77.0.2` ports 15080, 22, 80 and 15054 (TCP) time out |
+
+`/state` at the start of run 4:
+`{"state":"ready","setup_ms":8329,"first_probe_ms":2144,…}`. Health went
+`healthy` 12 s after `up`.
+
+### The outer interface (c)
+
+SYNs opened by exit during run 4 (the first build finished before the capture
+started):
+
+| first SYN (UTC) | remote | what it is |
+|---|---|---|
+| 04:15:03.86 | `92.39.63.14:443` | Nym API (rebuild after the watchdog failed the tunnel at 04:14:58) |
+| 04:15:06.75 | `9.9.9.9:443`, `1.0.0.1:443` | the Nym client's own DoH lookups (its resolver, not the box's) |
+| 04:15:06.91 | `85.155.176.78:9001` | Nym entry gateway |
+| 04:15:21.61 | `104.26.13.205:443` | positive control: curl to `api.ipify.org` from exit's own namespace |
+| 04:15:29.20 | `149.112.112.112:853`, `1.1.1.1:853` | the Nym client's DoT lookups (the next build) |
+| 04:15:29.33 | `213.210.21.111:9001` | Nym entry gateway |
+
+No UDP left the outer interface except the positive control's DNS query. The
+box's DoH upstreams (`9.9.9.10:443`, `1.1.1.1:443`) never appear as box
+traffic: DoH runs inside the tunnel. `1.1.1.1` and `9.9.9.9` appear only on 853
+or at build times, from the Nym client's own resolver. That is why the check
+is worded "no port-53 traffic and no packet belonging to a box connection",
+not "no packet to 9.9.9.9".
+
+## What the runs showed besides
+
+- **Quad9's filtered resolver blocks a BSC testnet RPC host.** `9.9.9.9`
+  answers NXDOMAIN for `bsc-testnet-rpc.publicnode.com`; `9.9.9.10`
+  (unfiltered Quad9) and `1.1.1.1` resolve it (checked from the host and seen
+  in run 1). The default upstream is now `9.9.9.10:443` (`dns10.quad9.net`).
+- **Quad9 refuses DoH over HTTP/1.1** (`505`), so the client speaks HTTP/2.
+- **An upstream can refuse a Nym exit.** In run 2 every answer through one
+  exit was `REFUSED` (rcode 5) while the same query from the host was
+  answered. A REFUSED or SERVFAIL answer now counts as a failed attempt and
+  the next upstream is tried.
+- **Tunnels die soon after `ready`.** In runs 1, 3 and 4 both of the first
+  two scheduled probes after `ready` failed: the tunnel stopped carrying
+  within 30 s of `ready` (in run 4 the box's first requests, 7–20 s after
+  `ready`, still went through) and the watchdog declared it failed 70 s after
+  `ready`. In the thin-slice attempt it lasted 4 min. During a rebuild in
+  run 4 a new tunnel passed its build but failed its readiness probe and was
+  discarded (`probe through the new tunnel failed; discarded generation=3`),
+  then generation 5 went ready. Lookups during a dead or replaced tunnel
+  answer SERVFAIL within the 12 s budget, or at once once the watchdog has
+  declared the failure.
+- **Docker health lags.** With the first healthcheck settings (10 s × 3
+  retries) the status stayed `healthy` for 30 s after a stop; now 5 s × 1.
+- **Stale control socket on Docker Desktop.** Twice, exit's entry script
+  could not remove a socket left by a container that had been gone for more
+  than 13 min (`rm: … Operation not supported`), so exit did not start. The
+  same file was then removed by a fresh container with exit's capabilities
+  and mounts, and by the host. Sockets from a container stopped or killed a
+  few seconds earlier were removed fine. Not understood. Workaround: remove
+  `.airlock/run/control.sock` on the host before `up`.
+
+## Thin slice (plan Task 3, Step 6)
+
+`runs/20261221-044112/` holds the hand-wired end-to-end path: `child-curl` and
+`udp-dns` in the box and in the control, eight `eth_blockNumber` reads on BSC
+testnet from the box (seven from the control), captures on exit's outer
+interface and on the control's interface, and a skeleton `routing-report.md`
+with values in all four parts, taken from the committed `flows.jsonl`,
+`capture-summary.txt` and `observations.txt` (`thin-slice.sh` produced them).
+The first attempt (04:17–04:25) was lost to a tunnel that died as the box steps
+began; the committed run is the second (04:39–04:42).

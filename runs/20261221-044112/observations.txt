@@ -1,0 +1,90 @@
+== start 2026-12-21T04:39:13Z
+== state {"state":"ready","setup_ms":10069,"first_probe_ms":4832,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":2,"probes_failed":2,"last_probe_ms":4832,"flowlog_errors":0}
+== capture start 2026-12-21T04:41:12Z
+== box child-curl
+attempt 1 seen=differs exit_addr=147.78.3.55
+== box udp-dns
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 7339
+example.org.		153	IN	A	172.66.157.237
+example.org.		153	IN	A	104.20.26.136
+== box eth_blockNumber x5 (ms)
+200 6.468212
+200 6.012814
+200 5.143509
+200 4.804405
+200 4.797864
+200 4.563767
+200 4.974949
+{"jsonrpc":"2.0","result":"0x8ec56cc","id":1}
+
+== box state {"state":"ready","setup_ms":10069,"first_probe_ms":4832,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":4,"probes_failed":2,"last_probe_ms":1920,"flowlog_errors":0}
+== capture stop 2026-12-21T04:42:06Z
+== control: same attempts, capture in the control's own namespace
+control child-curl seen=direct
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 21044
+example.org.		300	IN	A	172.66.157.237
+example.org.		300	IN	A	104.20.26.136
+== control eth_blockNumber x5
+200 0.096885
+200 0.078563
+200 0.141202
+200 0.067547
+200 0.065965
+200 0.080517
+200 0.166587
+== outer capture: SYNs opened by exit
+== outer capture: port 53 packets: 0; udp packets: 0
+   box tcp target 104.20.24.117 on outer: 0 packets
+   box tcp target 172.67.74.152 on outer: 0 packets
+== control capture: SYNs and port 53
+04:42:09.889483 104.26.13.205.443
+04:42:10.479277 104.20.24.117.443
+04:42:10.596698 104.20.24.117.443
+04:42:10.712821 104.20.24.117.443
+04:42:10.888013 104.20.24.117.443
+04:42:10.992795 104.20.24.117.443
+04:42:11.094421 104.20.24.117.443
+04:42:11.215271 104.20.24.117.443
+04:42:10.371534 172.22.0.2.36909 > 9.9.9.9.53:
+04:42:10.426581 9.9.9.9.53 > 172.22.0.2.36909:
+== flow log
+{"t":"2026-12-21T04:41:12.662Z","id":1,"seq":1,"proto":"dns","via":"dns","host":"api.ipify.org","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":31,"bytes_down":31,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:12.662Z","id":2,"seq":2,"proto":"dns","via":"dns","host":"api.ipify.org","ip":"172.67.74.152","port":53,"verdict":"tunnelled","reason":null,"bytes_up":31,"bytes_down":79,"ms_connect":1075,"ms_total":1075}
+{"t":"2026-12-21T04:41:19.138Z","id":4,"seq":3,"proto":"dns","via":"dns","host":"example.org","ip":"172.66.157.237","port":53,"verdict":"tunnelled","reason":null,"bytes_up":52,"bytes_down":61,"ms_connect":872,"ms_total":872}
+{"t":"2026-12-21T04:41:13.738Z","id":3,"seq":4,"proto":"tcp","via":"transparent","host":"api.ipify.org","ip":"172.67.74.152","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4658,"ms_connect":1033,"ms_total":6273}
+{"t":"2026-12-21T04:41:20.345Z","id":5,"seq":5,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:20.345Z","id":6,"seq":6,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":null,"bytes_up":48,"bytes_down":80,"ms_connect":831,"ms_total":831}
+{"t":"2026-12-21T04:41:27.135Z","id":8,"seq":7,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:27.135Z","id":9,"seq":8,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:21.177Z","id":7,"seq":9,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4892,"ms_connect":945,"ms_total":6681}
+{"t":"2026-12-21T04:41:33.463Z","id":11,"seq":10,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:33.463Z","id":12,"seq":11,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:27.136Z","id":10,"seq":12,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4891,"ms_connect":1882,"ms_total":6778}
+{"t":"2026-12-21T04:41:38.916Z","id":14,"seq":13,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:38.916Z","id":15,"seq":14,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:33.464Z","id":13,"seq":15,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4892,"ms_connect":1115,"ms_total":5954}
+{"t":"2026-12-21T04:41:44.035Z","id":17,"seq":16,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:44.035Z","id":18,"seq":17,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:38.917Z","id":16,"seq":18,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4892,"ms_connect":783,"ms_total":5737}
+{"t":"2026-12-21T04:41:49.154Z","id":20,"seq":19,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:49.154Z","id":21,"seq":20,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:44.035Z","id":19,"seq":21,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4892,"ms_connect":1166,"ms_total":5734}
+{"t":"2026-12-21T04:41:54.063Z","id":23,"seq":22,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:54.063Z","id":24,"seq":23,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:49.154Z","id":22,"seq":24,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4893,"ms_connect":934,"ms_total":5658}
+{"t":"2026-12-21T04:41:59.274Z","id":26,"seq":25,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":null,"port":53,"verdict":"refused","reason":"type_not_carried","bytes_up":48,"bytes_down":48,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T04:41:59.274Z","id":27,"seq":26,"proto":"dns","via":"dns","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":53,"verdict":"tunnelled","reason":"cache","bytes_up":48,"bytes_down":80,"ms_connect":0,"ms_total":0}
+{"t":"2026-12-21T04:41:54.064Z","id":25,"seq":27,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4892,"ms_connect":749,"ms_total":5972}
+{"t":"2026-12-21T04:41:59.274Z","id":28,"seq":28,"proto":"tcp","via":"transparent","host":"bsc-testnet-rpc.publicnode.com","ip":"104.20.24.117","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1999,"bytes_down":4891,"ms_connect":870,"ms_total":6224}
+== exit log (tunnel)
+2026-12-21T04:39:14.009753Z  INFO airlock_exit: airlock-exit listening; refusing until the tunnel is ready transparent=10.77.0.2:15001 connect=10.77.0.2:15002 socks5=10.77.0.2:15003 dns=10.77.0.2:15053 udp_sink=10.77.0.2:15054 doh=["9.9.9.10:443=dns10.quad9.net", "1.1.1.1:443=cloudflare-dns.com"] control=Unix("/run/airlock/control.sock") flow_log=Some("/var/log/airlock/flows.jsonl") ipr=auto
+2026-12-21T04:39:22.122719Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.52.131
+2026-12-21T04:39:23.978759Z  INFO airlock_exit::state: tunnel built and probed: ready generation=1 setup_ms=8112 first_probe_ms=1856
+2026-12-21T04:39:28.980241Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=dns10.quad9.net
+2026-12-21T04:39:38.983133Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=cloudflare-dns.com
+2026-12-21T04:39:48.987007Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=dns10.quad9.net
+2026-12-21T04:39:58.994904Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=cloudflare-dns.com
+2026-12-21T04:40:03.984266Z  WARN airlock_exit::state: tunnel probe failed generation=1 failures=1 target=9.9.9.9:443
+2026-12-21T04:40:09.001528Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=dns10.quad9.net
+2026-12-21T04:40:19.005643Z  WARN airlock_exit::doh: DoH warm-up timed out upstream=cloudflare-dns.com
+== end 2026-12-21T04:42:15Z
