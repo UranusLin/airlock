@@ -2,13 +2,17 @@
 // `airlock`: see USAGE in args.ts and README.md.
 
 import { lookup } from 'node:dns/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { runAgent } from '@airlock/agent';
-import { EscapeInterrupted, runEscape, runIdOf, runRedecide } from '@airlock/escape';
+import { redactor, runAgent } from '@airlock/agent';
+import { EscapeInterrupted, hostDirectFromEcho, runEscape, runIdOf, runRedecide } from '@airlock/escape';
+import { runMeasure, runReport, writeFlowSlice } from '@airlock/report';
+import type { TunnelSetup } from '@airlock/report';
+
+import { maxSeqOf, reproduce } from './reproduce.js';
 
 import { dispatch, exitCodeFor, Interrupted, isExitRunning, up, waitReady } from './commands.js';
 import type { Deps } from './commands.js';
@@ -25,6 +29,35 @@ export function findRoot(env: NodeJS.ProcessEnv = process.env): string {
     dir = dirname(dir);
   }
   return process.cwd();
+}
+
+/** runs/latest: a pointer file holding the newest run's id. */
+function latestId(out: string): string {
+  const f = join(out, 'latest');
+  if (!existsSync(f)) throw new Error(`no --run given and no ${f}`);
+  return readFileSync(f, 'utf8').trim();
+}
+
+async function escape(deps: Deps, out: string, modes: Parameters<typeof runEscape>[1]['modes'], samples: number, id?: string) {
+  const r = await runEscape(
+    {
+      root: deps.root,
+      stateDir: deps.stateDir,
+      control: deps.control,
+      ensureReady: async (ms) => {
+        if (!(await isExitRunning(deps))) await up(deps, { build: false }, deps.err);
+        else await waitReady(deps, ms);
+      },
+      err: deps.err,
+      now: deps.now,
+      sleep: deps.sleep,
+      onInterrupt: deps.onInterrupt,
+    },
+    { modes, out, samples, ...(id ? { id } : {}) },
+  );
+  deps.err(`escape: ${r.decided.escape.result}; escaped: ${r.decided.escape.headline}`);
+  for (const x of r.decided.escape.reasons) deps.err(`escape: FAIL: ${x}`);
+  return r;
 }
 
 /** What the agent and measurement stages need from the CLI. */
@@ -95,26 +128,84 @@ async function main(argv: string[]): Promise<number> {
     return decided.escape.result === 'PASS' ? 0 : 1;
   }
   if (cmd.kind === 'escape') {
-    const { dir, decided } = await runEscape(
-      {
-        root,
-        stateDir,
-        control: deps.control,
-        ensureReady: async (ms) => {
-          if (!(await isExitRunning(deps))) await up(deps, { build: false }, deps.err);
-          else await waitReady(deps, ms);
-        },
-        err: deps.err,
-        now: deps.now,
-        sleep: deps.sleep,
-        onInterrupt: deps.onInterrupt,
-      },
-      { modes: cmd.modes, out: resolve(root, cmd.out), samples: cmd.samples },
-    );
-    deps.err(`escape: ${decided.escape.result}; escaped: ${decided.escape.headline}`);
-    for (const r of decided.escape.reasons) deps.err(`escape: FAIL: ${r}`);
+    const { dir, decided } = await escape(deps, resolve(root, cmd.out), cmd.modes, cmd.samples);
     deps.out(join(dir, 'escape.json'));
     return decided.escape.result === 'PASS' ? 0 : 1;
+  }
+  if (cmd.kind === 'measure' || cmd.kind === 'reproduce') {
+    // Progress lines can carry program output: this machine's address (in memory only) never reaches the terminal or a log.
+    const direct = await hostDirectFromEcho();
+    const raw = deps.err;
+    deps.err = (l) => raw(direct.reduce((x, ip) => x.split(ip).join('203.0.113.7'), l));
+  }
+  if (cmd.kind === 'measure') {
+    const out = resolve(root, cmd.out);
+    const { latency, sourceip } = await runMeasure(stageDeps(deps), { out, id: cmd.id ?? runIdOf(deps.now()), want: cmd.want, cap: cmd.cap });
+    deps.err(`measure: source IP: ${sourceip.differ ? 'the IPs differ' : 'NOT different or not measured'}; ${latency.flows.map((f) => `${f.id} ${f.skipped ? `skipped (${f.skipped})` : `${f.mixnet?.successes}/${f.mixnet?.attempts} vs ${f.direct?.successes}/${f.direct?.attempts}`}`).join('; ')}`);
+    deps.out(join(out, latency.run_id, 'latency.json'));
+    return 0;
+  }
+  if (cmd.kind === 'report') {
+    const out = resolve(root, cmd.out);
+    const id = cmd.id ?? latestId(out);
+    const { md, report } = await runReport({ root, now: deps.now }, { out, id });
+    for (const p of [report.flows, report.source_ip, report.bypass, report.latency]) deps.err(`report: Result: ${p.result}`);
+    deps.out(md);
+    return [report.flows, report.source_ip, report.bypass, report.latency].every((p) => p.pass) ? 0 : 1;
+  }
+  if (cmd.kind === 'reproduce') {
+    const out = resolve(root, cmd.out);
+    const id = cmd.id ?? runIdOf(deps.now());
+    const env = process.env;
+    const key = Boolean(env['AIRLOCK_AGENT_PK']?.trim());
+    const log = join(stateDir, 'log', 'flows.jsonl');
+    const sd = stageDeps(deps);
+    const m = await reproduce(
+      {
+        out,
+        stateDir,
+        now: deps.now,
+        err: deps.err,
+        maxSeq: () => maxSeqOf(log),
+        key,
+        runners: {
+          up: async (): Promise<TunnelSetup> => {
+            const s = await up(deps, { build: false, recreate: true }, deps.err);
+            return { setup_ms: s.setup_ms, first_probe_ms: s.first_probe_ms ?? null, total_ms: s.setup_ms + (s.first_probe_ms ?? 0), generation: s.generation, at: new Date(deps.now()).toISOString() };
+          },
+          escape: async (rid) => {
+            const { decided } = await escape(deps, out, ['control', 'guard-doc', 'guard-strict', 'box'], cmd.samples, rid);
+            return `${decided.escape.result}; ${decided.escape.headline}`;
+          },
+          agent: async (rid) => {
+            const { agent } = await runAgent(sd, { out, id: rid });
+            return `${agent.result}; ok ${agent.summary.ok}, skipped ${agent.summary.skipped}, failed ${agent.summary.failed}`;
+          },
+          measure: async (rid, setup) => {
+            const { latency, sourceip } = await runMeasure(sd, { out, id: rid, tunnelSetup: setup });
+            return `source IP ${sourceip.differ ? 'differs' : 'NOT different'}; ${latency.flows.filter((f) => !f.skipped && (!f.mixnet?.complete || !f.direct?.complete)).length} incomplete flow(s)`;
+          },
+          report: async (rid, from, to) => {
+            const pk = process.env['AIRLOCK_AGENT_PK']?.trim();
+            const n = writeFlowSlice(log, join(out, rid), from, to, await hostDirectFromEcho(), pk ? redactor(pk) : undefined);
+            const { report } = await runReport({ root, now: deps.now }, { out, id: rid });
+            return `${n} flow lines; ${[report.flows, report.source_ip, report.bypass, report.latency].map((p) => (p.pass ? 'PASS' : 'FAIL')).join(', ')}`;
+          },
+          evidence: async (rid) => {
+            const { agent } = await runAgent(sd, { out, id: rid, steps: ['evidence'] });
+            return agent.steps.find((s) => s.step === 'evidence')?.status ?? 'no result';
+          },
+          down: async () => {
+            const code = await dispatch(deps, { kind: 'down' });
+            if (code !== 0) throw new Error(`airlock down exited ${code}`);
+            return 'containers removed';
+          },
+        },
+      },
+      { id, ...(cmd.from ? { from: cmd.from } : {}) },
+    );
+    deps.out(join(out, id));
+    return Object.values(m.stages).some((s) => s.status === 'failed') ? 1 : 0;
   }
   if (cmd.kind === 'agent') {
     const { file, agent } = await runAgent(stageDeps(deps), { out: resolve(root, cmd.out), id: cmd.id ?? runIdOf(deps.now()), ...(cmd.steps ? { steps: cmd.steps } : {}) });

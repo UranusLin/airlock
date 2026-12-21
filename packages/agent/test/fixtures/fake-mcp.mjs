@@ -16,7 +16,7 @@ createInterface({ input: process.stdin }).on('line', (l) => {
   if (name === hang) return;
   if (failOnce.has(name)) {
     failOnce.delete(name);
-    return send({ id: m.id, result: { content: [{ type: 'text', text: 'Error fetching: HTTP request failed.' }] } });
+    return send({ id: m.id, result: { content: [{ type: 'text', text: process.env.FAKE_FAIL_TEXT ?? 'Error fetching: HTTP request failed.' }] } });
   }
   const key = Boolean(process.env.PRIVATE_KEY || process.env.AIRLOCK_AGENT_PK);
   const text = name === 'get_chain_info' ? JSON.stringify({ chainId: ids[a.network] ?? 0, keySeen: key }) : JSON.stringify({ tool: name, network: a.network ?? null, keySeen: key });

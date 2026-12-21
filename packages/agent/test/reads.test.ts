@@ -49,6 +49,12 @@ describe('mcp-reads', () => {
     expect(c.attempts[0]?.error).toMatch(/HTTP request failed/);
   });
 
+  it("the server's own timeout answer counts as a timed-out try", async () => {
+    const o = await mcpReads(ctx({ FAKE_FAIL_ONCE: 'read_contract', FAKE_FAIL_TEXT: 'Error fetching: The request took too long to respond.' }));
+    const c = o.calls.find((x) => x.name.startsWith('read_contract'))!;
+    expect(c.attempts[0]).toMatchObject({ ok: false, timeout: true });
+  });
+
   it('balance reads pass privateKey "" (the 1.6.0 schema requires the field) and the address', () => {
     const p = plannedCalls(ctx({})).filter((x) => x.tool === 'get_native_balance');
     expect(p).toHaveLength(2);

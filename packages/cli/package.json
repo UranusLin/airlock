@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@airlock/agent": "workspace:*",
-    "@airlock/escape": "workspace:*"
+    "@airlock/escape": "workspace:*",
+    "@airlock/report": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

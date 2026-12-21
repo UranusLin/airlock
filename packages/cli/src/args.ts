@@ -18,6 +18,9 @@ export type Command =
   | { kind: 'escape'; modes: EscapeMode[]; out: string; samples: number }
   | { kind: 'redecide'; id: string; out: string }
   | { kind: 'agent'; out: string; id?: string; steps?: AgentStep[] }
+  | { kind: 'measure'; out: string; id?: string; want: number; cap: number }
+  | { kind: 'report'; out: string; id?: string }
+  | { kind: 'reproduce'; out: string; id?: string; from?: ReproduceStage; samples: number }
   | {
       kind: 'survey';
       builds: number;
@@ -31,6 +34,10 @@ export type Command =
 /** The agent's steps, in the order they run. */
 export const AGENT_STEPS = ['identity', 'mcp-reads', 'subscribe', 'pay', 'evidence'] as const;
 export type AgentStep = (typeof AGENT_STEPS)[number];
+
+/** `airlock reproduce` stages, in order. */
+export const REPRODUCE_STAGES = ['up', 'escape', 'agent', 'measure', 'report', 'evidence', 'down'] as const;
+export type ReproduceStage = (typeof REPRODUCE_STAGES)[number];
 
 export class UsageError extends Error {}
 
@@ -63,6 +70,20 @@ export const USAGE = `usage: airlock <command>
                                     runs/<id>/agent.json. Signing steps need AIRLOCK_AGENT_PK in the
                                     environment (passed to the box by name; never logged) and are
                                     skipped ("no key") without it
+  measure [--run <id>] [--want <n>] [--cap <n>] [--out <dir>]
+                                    latency of each flow through the box (mixnet) and in the control
+                                    container (direct) until n successes (default 20, at most --cap 60
+                                    attempts), and the echo service's view of both paths; writes
+                                    runs/<id>/latency.json and sourceip.json (only 203.0.113.7 is written
+                                    for the direct address)
+  report [--run <id>] [--out <dir>]
+                                    the routing report in Nym's format from a run's files: writes
+                                    runs/<id>/routing-report.md and routing-report.json (default run:
+                                    runs/latest)
+  reproduce [--from <stage> --run <id>] [--samples <n>] [--out <dir>]
+                                    up, escape (all modes), agent, measure, report, evidence (with a
+                                    key), down, into one runs/<id>/; updates runs/latest. Resumable:
+                                    --from up|escape|agent|measure|report|evidence|down --run <id>
   survey [--builds <n>] [--watch <s>] [--every <s>] [--ipr <address>] [--out <dir>] [--keep]
                                     build tunnels one after another and record how long each lasts
 
@@ -187,6 +208,37 @@ export function parseArgs(argv: string[]): Command {
         } else throw new UsageError(`agent: unknown argument ${a}`);
       }
       return { kind: 'agent', out, ...(id === undefined ? {} : { id }), ...(steps === undefined ? {} : { steps }) };
+    }
+    case 'measure':
+    case 'report':
+    case 'reproduce': {
+      let out = 'runs';
+      let id: string | undefined;
+      let want = 20;
+      let cap = 60;
+      let samples = 3;
+      let from: ReproduceStage | undefined;
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--run') id = runId(a, rest[++i]);
+        else if (a === '--out') out = value(a, rest[++i]);
+        else if (cmd === 'measure' && a === '--want') want = int(a, rest[++i], 1);
+        else if (cmd === 'measure' && a === '--cap') cap = int(a, rest[++i], 1);
+        else if (cmd === 'reproduce' && a === '--samples') samples = int(a, rest[++i], 1);
+        else if (cmd === 'reproduce' && a === '--from') {
+          const v = value(a, rest[++i]);
+          if (!(REPRODUCE_STAGES as readonly string[]).includes(v)) throw new UsageError(`reproduce: unknown stage ${v} (${REPRODUCE_STAGES.join(', ')})`);
+          from = v as ReproduceStage;
+        } else throw new UsageError(`${cmd}: unknown argument ${a}`);
+      }
+      const idPart = id === undefined ? {} : { id };
+      if (cmd === 'measure') {
+        if (cap < want) throw new UsageError('measure: --cap must be at least --want');
+        return { kind: 'measure', out, want, cap, ...idPart };
+      }
+      if (cmd === 'report') return { kind: 'report', out, ...idPart };
+      if (from !== undefined && id === undefined) throw new UsageError('reproduce: --from needs --run <id> (the run to resume)');
+      return { kind: 'reproduce', out, samples, ...idPart, ...(from === undefined ? {} : { from }) };
     }
     case 'survey': {
       let builds = 10;

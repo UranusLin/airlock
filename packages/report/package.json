@@ -1,0 +1,34 @@
+{
+  "name": "@airlock/report",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The routing report in Nym's format (four parts, Result and Limits lines), built from a run's committed files; and the measurements it needs (latency mixnet vs direct, source IP) taken in the box and the control.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.box.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@airlock/agent": "workspace:*",
+    "@airlock/escape": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "viem": "2.58.14",
+    "vitest": "5.1.2"
+  }
+}

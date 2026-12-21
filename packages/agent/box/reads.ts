@@ -93,7 +93,7 @@ export async function mcpCall(ctx: AgentCtx, mcp: McpClient, p: Planned, max = M
       if (bad) throw new Error(bad);
       return res;
     },
-    { max, timeoutMs: MCP_TIMEOUT_MS, clock: ctx.clock, redact },
+    { max, timeoutMs: MCP_TIMEOUT_MS, clock: ctx.clock, redact, timeoutText: /took too long to respond|timed out|timeout/i },
   );
   return { name: p.name, chain: p.chain, ok: r.ok, attempts: r.attempts, ...(r.ok ? { result: summarise(redact(r.value.text)) } : {}) };
 }

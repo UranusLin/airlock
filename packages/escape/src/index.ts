@@ -10,6 +10,7 @@ export { addressesIn, isPublic } from './sanitize.js';
 export type { ScrubContext } from './sanitize.js';
 export type { FlowLine, Packet } from './types.js';
 export type { EscapeOut, OuterFile, TimelineFile } from './assemble.js';
+export type { FailureSample } from './timeline.js';
 export { decide, summarize } from './verdict.js';
 export { sanitize, DIRECT } from './sanitize.js';
 export { MODES, RULES_VERSION } from './types.js';

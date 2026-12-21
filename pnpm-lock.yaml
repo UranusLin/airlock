@@ -205,6 +205,9 @@ importers:
       '@airlock/escape':
         specifier: workspace:*
         version: link:../escape
+      '@airlock/report':
+        specifier: workspace:*
+        version: link:../report
     devDependencies:
       '@types/node':
         specifier: 22.20.8
@@ -227,6 +230,28 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
+
+  packages/report:
+    dependencies:
+      '@airlock/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@airlock/escape':
+        specifier: workspace:*
+        version: link:../escape
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      viem:
+        specifier: 2.58.14
+        version: 2.58.14(typescript@7.1.2)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))

@@ -297,7 +297,7 @@ export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> 
   }
 }
 
-export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' } | { kind: 'redecide' } | { kind: 'agent' }>): Promise<number> {
+export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' } | { kind: 'redecide' } | { kind: 'agent' } | { kind: 'measure' } | { kind: 'report' } | { kind: 'reproduce' }>): Promise<number> {
   switch (c.kind) {
     case 'up':
       await up(d, c.ipr === undefined ? { build: c.build } : { build: c.build, ipr: c.ipr }, d.out);

@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { gitState, hostDirectFromEcho, isPublic, REAL_IO, sanitize } from '@airlock/escape';
+import { DIRECT, gitState, hostDirectFromEcho, isPublic, REAL_IO, sanitize } from '@airlock/escape';
 import type { FlowLine, ScrubContext } from '@airlock/escape';
 
 import { ORDER, redactor } from './steps.js';
@@ -42,6 +42,20 @@ export interface AgentFile {
   flows: { total: number; tunnelled: number; refused: number; unattributed: number[]; seq_from: number; seq_to: number };
   outer_destinations: OuterSummary & { classes: Record<string, string> };
   note: string;
+  /** Steps re-run later (e.g. evidence after the report), with their own flows and outer capture. */
+  reruns?: Array<{ steps: StepName[]; started: string; finished: string; code_commit: string; code_dirty: boolean; flows: AgentFile['flows']; outer_destinations: AgentFile['outer_destinations']; result: 'PASS' | 'FAIL'; reasons: string[] }>;
+}
+
+export function summarise(steps: AgentStepOut[]): AgentFile['summary'] {
+  const all = steps.flatMap((s) => s.calls.flatMap((c) => c.attempts));
+  return {
+    ok: steps.filter((s) => s.status === 'ok').length,
+    skipped: steps.filter((s) => s.status === 'skipped').length,
+    failed: steps.filter((s) => s.status === 'failed').length,
+    attempts: all.length,
+    failures: all.filter((a) => !a.ok && !a.pending).length,
+    timeouts: all.filter((a) => a.timeout).length,
+  };
 }
 
 export interface AgentOpts {
@@ -80,7 +94,6 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
   for (const s of steps) {
     if (s.status !== 'skipped' && s.flow_ids.length === 0 && s.refused.length === 0 && s.other_flow_ids.length === 0) reasons.push(`step ${s.step} ran but no flow line matches it`);
   }
-  const all = steps.flatMap((s) => s.calls.flatMap((c) => c.attempts));
   return {
     format: AGENT_FORMAT,
     run_id: meta.id,
@@ -95,14 +108,7 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
     chains: printed.meta?.chains ?? [],
     result: reasons.length === 0 ? 'PASS' : 'FAIL',
     reasons,
-    summary: {
-      ok: steps.filter((s) => s.status === 'ok').length,
-      skipped: steps.filter((s) => s.status === 'skipped').length,
-      failed: steps.filter((s) => s.status === 'failed').length,
-      attempts: all.length,
-      failures: all.filter((a) => !a.ok && !a.pending).length,
-      timeouts: all.filter((a) => a.timeout).length,
-    },
+    summary: summarise(steps),
     steps,
     flows: {
       total: run.flows.length,
@@ -114,7 +120,7 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
     },
     outer_destinations: { ...run.outer, classes: CLASSES },
     note:
-      'Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step\'s expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step\'s window to other destinations. Step times are the box\'s clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit\'s outer interface during the run. Skipped steps were not run ("no key": no AIRLOCK_AGENT_PK).',
+      'Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step\'s expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step\'s window to other destinations. Step times are the box\'s clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit\'s outer interface during the run. Skipped steps were not run ("no key": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server\'s own ("took too long to respond").',
   };
 }
 
@@ -136,6 +142,9 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
   const git = await gitState(d.io ?? REAL_IO, d.root);
   const started = new Date(d.now()).toISOString();
   const report = join(dir, 'routing-report.md');
+  // This machine's address, in memory only: scrubs progress lines as well as the file.
+  const direct = await (d.hostDirect ?? hostDirectFromEcho)();
+  const quiet = (l: string) => direct.reduce((x, ip) => x.split(ip).join(DIRECT), redact(l));
   const run = await inBox(d, {
     name: 'airlock-agent',
     mounts: [
@@ -150,22 +159,29 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
     onLine: (l) => {
       if (l.startsWith('STEP ')) {
         const s = JSON.parse(l.slice(5)) as StepRecord;
-        d.err(redact(`agent: ${s.step}: ${s.status}${s.reason ? ` (${s.reason})` : ''}; ${s.attempts} attempts, ${s.failures} failed, ${s.timeouts} timed out`));
+        d.err(quiet(`agent: ${s.step}: ${s.status}${s.reason ? ` (${s.reason})` : ''}; ${s.attempts} attempts, ${s.failures} failed, ${s.timeouts} timed out`));
       }
     },
   });
   const printed = parseAgentOutput(run.lines.map(redact));
   const agent = assembleAgent({ ...run, errTail: redact(run.errTail) }, printed, { id: o.id, commit: git.commit, dirty: git.dirty, started, finished: new Date(d.now()).toISOString(), key: Boolean(key && key.trim()) }, wanted);
-  // A partial run (e.g. `--steps evidence`) replaces those steps in an existing agent.json.
+  // A partial run (e.g. `--steps evidence`) replaces those steps in an existing agent.json; the
+  // earlier run's flows and outer capture stay at the top, the partial run's are kept under `reruns`.
   const file = join(dir, 'agent.json');
-  let merged = agent;
+  let merged: AgentFile = agent;
   if (o.steps && existsSync(file)) {
     const old = JSON.parse(readFileSync(file, 'utf8')) as AgentFile;
     const steps = ORDER.map((n) => agent.steps.find((s) => s.step === n) ?? old.steps.find((s) => s.step === n)).filter((s): s is AgentStepOut => s !== undefined);
-    merged = { ...agent, steps, reasons: [...new Set([...old.reasons, ...agent.reasons])], note: `${agent.note} Steps ${wanted.join(', ')} were re-run on ${agent.finished}; the others are from ${old.finished}.` };
-    merged.result = merged.reasons.length === 0 ? 'PASS' : 'FAIL';
+    const reasons = [...new Set([...old.reasons, ...agent.reasons])];
+    merged = {
+      ...old,
+      steps,
+      reasons,
+      result: reasons.length === 0 ? 'PASS' : 'FAIL',
+      summary: summarise(steps),
+      reruns: [...(old.reruns ?? []), { steps: wanted, started: agent.started, finished: agent.finished, code_commit: agent.code_commit, code_dirty: agent.code_dirty, flows: agent.flows, outer_destinations: agent.outer_destinations, result: agent.result, reasons: agent.reasons }],
+    };
   }
-  const direct = await (d.hostDirect ?? hostDirectFromEcho)();
   const text = redact(sanitize(JSON.stringify(merged, null, 2), scrubber(run.flows, run.outer, direct)));
   writeFileSync(file, `${text}\n`);
   return { file, agent: JSON.parse(text) as AgentFile };
