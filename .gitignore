@@ -6,3 +6,4 @@ target
 dist
 .superpowers
 .airlock
+.vercel
