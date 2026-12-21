@@ -41,7 +41,9 @@ marked, and its step degrades to `skipped` or to a recorded failure.
   agent's attempt counts.
 - Through the box, 2026-12-21: every read tool answered, some only on a
   later try (recorded per call; see `runs/<id>/agent.json`). In run
-  `20261221-195149` 3 of 11 calls failed all three tries.
+  `20261221-195149` 3 of 11 calls failed all three tries; in run
+  `20261221-214149`, side by side, all 11 answered on the first try (24.5 s
+  for the step).
 - The server reports some failures as ordinary results whose JSON says
   `"status": "error"` (it never sets `isError`). The agent counts those as
   failed calls (`judgeToolResult` in `packages/agent/box/mcp.ts`).
@@ -122,10 +124,15 @@ marked, and its step degrades to `skipped` or to a recorded failure.
 - Chain id `greenfield_5600-1`. The MCP server's `gnfd_get_all_sps` listed
   11 storage providers through the box (after two failed tries).
 - Upload (evidence step, needs a key; an extra, not what the step requires):
-  `gnfd_get_account_balance`, then, only with a balance, `gnfd_create_bucket`,
-  then, only if the bucket was made (or exists), `gnfd_create_file`, through
-  the MCP server. In run `20261221-195149` the agent address had no BNB on
-  Greenfield (`account … not found` from `gnfd_create_bucket`).
+  while `@bnb-chain/mcp` 1.6.0 is pinned it is **not attempted**: the step
+  reads `gnfd_get_account_balance` once (without giving the server the key),
+  keeps the balance in `detail` and records the upload as not done with the
+  packaging reason below. With a version that can upload, the step would go
+  on, only with a balance, to `gnfd_create_bucket` and, only if the bucket
+  was made (or exists), `gnfd_create_file`. In run `20261221-195149` the
+  agent address had no BNB on Greenfield (`account … not found` from
+  `gnfd_create_bucket`); run `20261221-214149` read no balance and recorded
+  "no balance on Greenfield testnet" (it predates the skip).
 - **`gnfd_create_file` cannot work in `@bnb-chain/mcp` 1.6.0.** In that run it
   answered `{"status":"error","message":"Create file operation failed: Error:
   Cannot find module '/home/runner/work/bnbchain-mcp/bnbchain-mcp/node_modules/@bnb-chain/reed-solomon/dist/sub-worker.js'"}`
@@ -218,9 +225,10 @@ runs `20261221-151340` and `20261221-195149`:
   of budgets. Its hard worst case, every running try reaching its limit at
   the deadline and pay's receipt never coming, is about 15.5 minutes
   (identity 150 s, mcp-reads 240 s, subscribe 150 s, pay 390 s), plus up to
-  6 minutes once, for an address's first registration. In conditions like
-  run `20261221-195149` (most failures within 41 s, the identity already
-  registered) the estimate is 8 to 10 minutes; not measured yet. A whole
+  6 minutes once, for an address's first registration. Measured: in run
+  `20261221-214149` the agent stage took 2.5 minutes (identity 12.5 s,
+  mcp-reads 24.5 s, subscribe 66.9 s, pay 22.8 s; `reproduce.json` and
+  `agent.json`), and the evidence stage 1.9 minutes. A whole
   tunnel failure (detected after 61 to 76 s, a request through again about
   30 s after it was lifted, in `20261221-195149`) can still outlast a
   step's tries; every try is recorded and counted either way.

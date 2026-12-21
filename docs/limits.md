@@ -139,29 +139,40 @@ is.
   keeps it off command lines but not out of the container: anyone who can
   run `docker inspect` on the box container, or read the box process
   environment on the host, can read it (`docs/bnb-stack.md`).
-- Two keyed runs so far. `runs/20261221-191415` (the agent alone, steps
-  `pay` and `evidence`): `pay` deployed `AirlockTestToken` on BSC testnet
-  (97) and sent one transfer, both hashes in its `agent.json` and the
-  README; that run has `agent.json` only, no `flows.jsonl`, so its flow ids
-  cannot be re-checked from committed files. `runs/20261221-195149` (the
-  first full `pnpm reproduce` with a key): all five agent steps were
-  recorded as failed, but the identity registration landed (agent 3326,
-  self-paid) and the evidence step deployed `EvidenceAnchor` and anchored
-  the report on BSC testnet; its `CORRECTIONS.md` says which recorded values
-  are wrong and why. The signed-transaction latency flow has been measured
-  once (that run).
+- Three keyed runs so far. `runs/20261221-214149` (a full `pnpm reproduce`):
+  all five agent steps `ok` (identity already registered as agent 3326, a
+  test-token payment, the report anchored on BSC testnet); the hashes are in
+  the README. `runs/20261221-195149`, the first full run with a key: all five
+  steps were recorded as failed through a lossy mixnet, but the identity
+  registration landed (agent 3326, self-paid) and the evidence step deployed
+  `EvidenceAnchor` and anchored that run's report; its `CORRECTIONS.md` says
+  which recorded values are wrong. `runs/20261221-191415` (the agent alone,
+  `pay` and `evidence`): a token deployment and one transfer; it has
+  `agent.json` only, no `flows.jsonl`, so its flow ids cannot be re-checked
+  from committed files. The signed-transaction latency flow has been
+  measured in runs `20261221-195149` and `20261221-214149`.
+- **A keyed run spends tBNB.** Run `20261221-214149` spent 0.000110421 tBNB
+  (read from the chain): 40 zero-value self-transfers of the measure
+  stage's signed-transaction flow (20 through the mixnet, 20 for the direct
+  baseline; 0.0001008 tBNB), the payment and the anchor, at 0.12 gwei. The
+  first registration and the two contract deployments are one-time costs,
+  already paid (README, "Transactions and contracts").
 
 ## The agent's on-chain steps
 
-- **The Greenfield upload is not done.** `@bnb-chain/mcp` 1.6.0, which
-  Airlock runs unmodified, fails in `gnfd_create_file` before any network
-  request: its bundle looks for a `@bnb-chain/reed-solomon` worker file at a
+- **The Greenfield upload is not done, nor attempted.** `@bnb-chain/mcp`
+  1.6.0, which Airlock runs unmodified, fails in `gnfd_create_file` before
+  any network request: its bundle looks for a `@bnb-chain/reed-solomon` worker file at a
   path from the machine that built the package
   (`/home/runner/work/bnbchain-mcp/…/sub-worker.js`), so the upload fails
   on any other machine, whatever the account holds (checked in the
   published tarball the box lockfile pins, not in the image itself;
   `docs/bnb-stack.md`). The agent address also has no BNB on Greenfield
-  testnet. The evidence step records the upload as a not-done extra.
+  testnet. While 1.6.0 is pinned the evidence step does not try the upload
+  at all (no bucket is created, the key is not given to the server); it reads
+  the balance once and records the upload as a not-done extra with the
+  packaging reason. Run `20261221-214149` predates that and recorded "no
+  balance on Greenfield testnet".
 - **The opBNB testnet anchor is not done.** The agent address has no
   balance on chain 5611 and the author cannot bridge one there. The evidence
   step checks the balance first and records the anchor as a not-done extra
@@ -182,6 +193,7 @@ is.
   it with `ownerOf`.
 - **Patience has a budget.** Reads are tried up to five times within a
   per-step time budget (8.5 minutes for the agent stage; about 15.5 minutes
-  in the hard worst case, `docs/bnb-stack.md`, "Patience"); a tunnel failure
+  in the hard worst case, `docs/bnb-stack.md`, "Patience"; the stage took
+  2.5 minutes in run `20261221-214149`); a tunnel failure
   longer than that still fails the step, with every try recorded. A
   broadcast is never sent twice.

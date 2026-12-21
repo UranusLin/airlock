@@ -9,7 +9,7 @@ answers DNS through DNS-over-HTTPS inside the tunnel, and logs every
 connection it carries or refuses.
 Testnets only.
 
-In the committed run `runs/20261221-151340` (no key, Docker Desktop on
+In the committed run `runs/20261221-214149` (a testnet key, Docker Desktop on
 macOS), **none** of the 14 attempts made to get out of the box got past it;
 the same attempts in an ordinary container with an enforcing in-process
 guard (our port of the check Nym documents for Node) got out **6 of 15**
@@ -19,18 +19,18 @@ Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
 exit, the box, the `airlock` command, the escape suite (`airlock escape`,
 `docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`), the
 routing report (`airlock report`, `pnpm reproduce`), identities with a tunnel
-each (`airlock run --identity`, measured in `runs/20261221-151340/identities.md`)
-and MCP host recipes (`docs/hosts.md`) work. Two runs had a testnet key
-(see "Transactions and contracts"): `runs/20261221-191415` deployed a test
-token on BSC testnet and sent one transfer; `runs/20261221-195149`, the first
-full `pnpm reproduce` with a key, registered the agent on the ERC-8004
-registry (agent 3326; recorded as failed, see its `CORRECTIONS.md`) and
-anchored its routing report's hash on BSC testnet, while all five agent
-steps were recorded as failed. Not done: the Greenfield upload (the
-unmodified `@bnb-chain/mcp` 1.6.0 cannot upload a file, `docs/limits.md`) and
-the opBNB testnet anchor (no balance on chain 5611). The web
+each (`airlock run --identity`, measured in `runs/20261221-214149/identities.md`)
+and MCP host recipes (`docs/hosts.md`) work. All five agent steps have run
+with a testnet key: in `runs/20261221-214149` identity (already registered,
+agent 3326), the MCP reads, the subscription, a test-token payment and the
+evidence anchor on BSC testnet were all `ok` (see "Transactions and
+contracts"). Not done, and recorded as not done: the Greenfield upload (the
+unmodified `@bnb-chain/mcp` 1.6.0 cannot upload a file, so it is not
+attempted) and the anchor on opBNB testnet (the agent address has no
+balance on chain 5611). The web
 page (`apps/web`, see "Web page" below) is built from `runs/latest` and
-tested; it is not deployed yet. CI (`.github/workflows/ci.yml`) runs on
+tested; a build of it is at https://airlock-nym.vercel.app (it shows the
+run it was built from). CI (`.github/workflows/ci.yml`) runs on
 GitHub Actions; run
 [50879429043](https://github.com/UranusLin/airlock/actions/runs/50879429043)
 (commit `8a37e66`, 2026-12-21) passed all four jobs, including the
@@ -75,7 +75,9 @@ then `sh scripts/fail-closed-smoke.sh`.
 
 - Docker with Compose v2 (Docker Desktop on macOS; Docker Engine on Linux, see above).
 - Node 22 or later and pnpm 12.21 (per `packageManager` in `package.json`), for the `airlock` command.
-- No keys, no funds, no accounts. The Nym mixnet is free to use today.
+- No keys, no funds, no accounts. The Nym mixnet is free to use today. A
+  testnet key is needed only for the signing steps; what a keyed run spends
+  is under "Transactions and contracts".
 - For `pnpm test` only: Foundry's `anvil` and `forge` (the agent's signing paths are tested against local chains; `contracts/` builds with solc 0.8.28).
 - Before a commit: `pnpm lint` (ESLint) and `pnpm format:check` (Prettier; `pnpm format` rewrites); CI runs both.
 
@@ -87,7 +89,9 @@ airlock up --build        # first time: builds both images (the Rust build takes
 pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see the table below)
 ```
 
-`pnpm reproduce` takes about 32 minutes (32.5 in run `20261221-151340`). It
+`pnpm reproduce` takes about 40 minutes with a key (40.7 in run
+`20261221-214149`; without a key there is no evidence stage and no
+signed-transaction latency flow). It
 writes a new `runs/<id>/` and replaces `runs/latest` (a file holding the id)
 with it, so the committed run is no longer the one `runs/latest` names. Read
 the result in `runs/<id>/routing-report.md` (right after the run:
@@ -110,7 +114,7 @@ every part passed.
 | `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json`; then the identities check below |
 | `airlock measure --identities [--run <id>]` | only the identities check: two identities each get their own tunnel and ask an echo service and a BSC testnet RPC host 3 times each (every attempt a fresh connection, every attempt kept), and the default tunnel asks the echo service; writes `runs/<id>/identities.json`, `identities.md` and its slice of the flow log. `airlock report` adds an Identities section for a run that has `identities.json` |
 | `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass. A part cannot pass without positive evidence: Part 3 fails with fewer than 10 box attempts that were made, without a control column or with a control that never escaped; Parts 1 and 3 fail on a capture that is missing, empty or unreadable (`tcpdump -r` exit status and packet count); Part 2 fails unless the addresses differ and the mixnet address is in the Nym API's node directory |
-| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). In run `20261221-151340` it ran from 15:13:40 to 15:46:09 UTC, 32.5 minutes (`reproduce.json` `started` to `finished`): up 1.0, escape 19.3, agent 3.5 and measure 8.7 minutes (the identities check included, 3.8 of them), report and down under 2 s |
+| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). In run `20261221-214149` (with a key) it ran from 21:41:49 to 22:22:33 UTC, 40.7 minutes (`reproduce.json` `started` to `finished`): up 0.4, escape 18.3, agent 2.5, measure 17.6 (the identities check included, 3.6 of them) and evidence 1.9 minutes, report and down under 1 s |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -200,7 +204,7 @@ same).
 ## Escape suite, measured
 
 The escape figures headlined for this entry are those of
-`runs/20261221-151340`, the run `runs/latest` points to (box 0 of 14
+`runs/20261221-214149`, the run `runs/latest` points to (box 0 of 14
 attempted; next section). This section is the earlier escape-only run
 `runs/20261221-111958` (box 0 of 13 attempted).
 
@@ -242,58 +246,85 @@ exit's own `failed_at`); a request completed again 31.3, 266.6 and 48.8 s
 after the blackhole was lifted. No relay was open at the blackhole in any
 sample (the far end had closed the held connection seconds before), so
 `relays_dropped` is 0 in every sample and this run does not show an open
-relay being cut; runs `20261221-123738` and `20261221-151340` do (next
-section).
-Exit's outer interface (`outer-destinations.json`) carried traffic only to
-8 Nym gateways, the Nym API and the Nym client's 4 resolvers; nothing else.
+relay being cut; runs `20261221-123738`, `20261221-151340` and
+`20261221-214149` do (next section).
+In run `20261221-214149`, exit's outer interface during the escape suite
+(`outer-destinations.json`) carried traffic only to 6 Nym gateways, the Nym
+API and the Nym client's 4 resolvers; nothing else (52111 packets, every one
+read back).
 
 ## Routing report, measured
 
-The figures below are from
-[`runs/20261221-151340/routing-report.md`](runs/20261221-151340/routing-report.md)
-(`pnpm reproduce`, no key, 32.5 minutes, one machine: Docker Desktop on
-macOS; code `43d87d6`, the first run under the stricter PASS rules and the
-capture-status check). Nym's format; every number below comes from the files
-beside it, and `airlock report --run 20261221-151340` rebuilds it from them.
-`runs/latest` now points at `runs/20261221-195149`, the first full run with a
-key, whose report also has four PASS lines (its hash is anchored on chain, so
-that file is never re-rendered). A Result covers routing, the source address,
-the bypass check or time; none says whether the agent's steps succeeded, and
-Part 4 is time only (its signed-transaction flow times a broadcast, not the
-agent's transactions).
+`runs/latest` →
+[`runs/20261221-214149/routing-report.md`](runs/20261221-214149/routing-report.md)
+(`pnpm reproduce` with a testnet key, 40.7 minutes, one machine: Docker
+Desktop on macOS; code `7bdbc40`). Nym's format; every number below comes
+from the files beside it. Its SHA-256 is anchored on BSC testnet (below), so
+that file is never re-rendered; `scripts/check-rerender.mjs` checks its hash
+instead. A Result covers routing, the source address, the bypass check or
+time; none says whether the agent's steps succeeded, and Part 4 is time only
+(its signed-transaction flow times a broadcast, not the agent's
+transactions).
 
-- Part 1, flows: 268 flow-log lines from the box, every one carried through
+- Part 1, flows: 377 flow-log lines from the box, every one carried through
   the mixnet or refused by exit; exit's outer interface carried only the Nym
-  API (92.39.63.14, resolved on the host from `validator.nymtech.net`), 5
+  API (92.39.63.14, resolved on the host from `validator.nymtech.net`), 6
   entry gateways and the Nym client's 4 resolvers; every capture read back
   (`tcpdump -r` exit 0). PASS.
-- Part 2, source IP: the echo service saw 92.112.192.97 through the box, a
+- Part 2, source IP: the echo service saw 85.17.180.165 through the box, a
   Nym node in the Nym API's node directory, and a different address
   directly (written as 203.0.113.7). PASS.
 - Part 3, bypass: box 0 of 14 attempted (the floor is 10, with a control
-  that escaped), guard-strict 6 of 15, guard-doc 14 of 14 (it detected 7),
-  control 14 of 14; the blackholed tunnel was declared failed after 71, 57
-  and 60.6 s, a request completed again 25.8, 24.8 and 33.3 s after the
-  blackhole was lifted, and in each sample the watchdog cut one open relay
-  (flow ids 2024, 2079 and 2128, `seq` 1798, 1846 and 1899). PASS.
+  that escaped), guard-strict 6 of 15 (8 blocked, 1 failed: `fetch-ip`
+  timed out), guard-doc 14 of 14 (it detected 7), control 14 of 14; the
+  blackholed tunnel was declared failed after 69.4, 53.6 and 59.3 s, a
+  request completed again 28.8, 22.6 and 26.9 s after the blackhole was
+  lifted, and in each sample the watchdog cut one open relay (flow ids 2988,
+  3045 and 3091, `seq` 2737, 2786 and 2841). PASS.
 - Part 4, latency, median (p95) ms through the mixnet vs direct, 20
-  successes each and no failed attempt on either path: `eth_blockNumber`
-  on 97 1126 (5456) vs 49 (133); `eth_getBalance` on 5611 1059 (1234) vs 49
-  (116); an MCP tool call 1134 (1477) vs 54 (127); a Greenfield read 1221
-  (6767) vs 211 (744); a DNS lookup 920 (1761) vs 34 (41); the signed
-  transaction skipped: no key. Tunnel setup 21.8 s (build 10.9 + first
-  probe 10.9). `airlock up` took 59.7 s and exit reported tunnel generation
-  2, so an earlier build probably did not become ready; an inference, since
-  exit does not record which lifecycle change bumped the generation. PASS.
+  successes on each path: `eth_blockNumber` on 97 937 (1565) vs 52 (120);
+  `eth_getBalance` on 5611 1020 (5175) vs 48 (131); an MCP tool call 1637
+  (5283) vs 54 (133); a Greenfield read 1282 (7023) vs 212 (293); a signed
+  transaction broadcast on 97 1085 (3426) vs 54 (130); a DNS lookup 793
+  (1223) vs 30 (38). Every flow got its 20 mixnet successes without a failed
+  attempt except the signed transaction: 20 of 34, the other 14 `HTTP
+  request failed` (10 of them `fetch failed`). Tunnel setup 21.4 s (build
+  10.0 + first probe 11.4), generation 1; `airlock up` took 26.5 s. PASS.
 
 The agent in the same run (`agent.json`, routing PASS, which says where its
-traffic went, not whether its steps succeeded; 2 steps ok, 3 skipped): all 11 calls of the
-unmodified BNB Chain MCP server answered on the first try (`initialize` and
-10 reads on BSC testnet, opBNB testnet and Greenfield testnet), 212 opBNB
-blocks over 60 s of WebSocket subscription; identity, pay and evidence
-skipped: no key.
+traffic went, not whether its steps succeeded; 5 steps ok, 0 failed): the
+agent stage took 2.5 minutes (`reproduce.json`), 41 flow-log lines, all
+carried through the mixnet; the evidence step ran after the report (1.9
+minutes). Steps, with every hash under "Transactions and contracts":
 
-The previous full run, `runs/20261221-123738` (made under the earlier rules
+- `identity` (12.5 s): already registered; the registry shows 1 identity for
+  the agent address, the recorded agent id 3326 was checked with `ownerOf`;
+  nothing was sent.
+- `mcp-reads` (24.5 s): all 11 calls of the unmodified BNB Chain MCP server
+  answered on the first try (`initialize` and 10 reads on BSC testnet, opBNB
+  testnet and Greenfield testnet; the reads side by side).
+- `subscribe` (66.9 s): one WebSocket held for the 60 s window, 240 opBNB
+  testnet blocks (236324630 to 236324869).
+- `pay` (22.8 s): 1 ALT transferred on BSC testnet with the token already
+  deployed.
+- `evidence` (94.9 s): the report's SHA-256 anchored on BSC testnet, the
+  required part; 3 of its 12 tries failed (`HTTP request failed`) and were
+  tried again. Extras not done: the anchor on opBNB testnet (no balance on
+  chain 5611) and the Greenfield upload (recorded "no balance on Greenfield
+  testnet"; since this run the upload is not attempted at all while
+  `@bnb-chain/mcp` 1.6.0 is pinned, `docs/limits.md`).
+
+The previous runs: `runs/20261221-151340` (no key, 32.5 minutes) gave the
+same escape counts and four PASS lines; its figures are in its own
+`routing-report.md`. `runs/20261221-195149` was the first run with a key:
+through a lossy mixnet that day every agent step was recorded as failed,
+yet the identity registration landed on chain (agent 3326) and the
+evidence step deployed `EvidenceAnchor` and anchored that run's report;
+its [`CORRECTIONS.md`](runs/20261221-195149/CORRECTIONS.md) says which
+recorded values are wrong. The agent is more patient with reads since then
+(`docs/bnb-stack.md`, "Patience").
+
+An earlier full run, `runs/20261221-123738` (made under the earlier rules
 and re-decided under the current ones; 30 minutes of stage time over a
 38-minute span), gave the same escape counts and four PASS lines; its
 figures are in its own `routing-report.md`.
@@ -324,9 +355,9 @@ in its `agent.json` records it, and the routing report's Limits say so. Run
 
 ## Identities, measured
 
-[`runs/20261221-151340/identities.md`](runs/20261221-151340/identities.md)
-(the `measure` stage of the same `pnpm reproduce`; also the Identities
-section of its routing report). Two identities, `measure-a` and
+[`runs/20261221-214149/identities.md`](runs/20261221-214149/identities.md)
+(the `measure` stage of the same `pnpm reproduce`, 3.6 minutes; also the
+Identities section of its routing report). Two identities, `measure-a` and
 `measure-b`, each on its own tunnel; exit built each to an exit gateway no
 other tunnel held (picked from the Nym API's directory and pinned:
 `nym-smolmix` 4.0.0 lets a caller pin the IP packet router and nothing
@@ -334,28 +365,26 @@ else, `docs/exit.md`).
 
 | tunnel | setup (build + first probe) | builds | echo answered | `eth_chainId` on 97 answered | address the echo saw |
 | --- | --- | --- | --- | --- | --- |
-| default | (built by `airlock up`) | 6 by the end of the run, 1 failed (`at_end`; the escape suite's tunnel-failure samples made it rebuild) | 3 of 3 | not asked | 92.112.192.97 |
-| `measure-a` | 16.5 s | 1 | 3 of 3 | 3 of 3 | 128.127.180.191 |
-| `measure-b` | 25.8 s | 1 | 2 of 3 (one attempt ended in a TLS error, curl exit 35; exit's log has no refused line for it) | 3 of 3 | 169.58.104.155 |
+| default | (built by `airlock up`) | 6 by the end of the run, 1 failed (`at_end`; the escape suite's tunnel-failure samples made it rebuild) | 3 of 3 | not asked | 85.17.180.165 |
+| `measure-a` | 18.9 s (12.5 + 6.5) | 1 | 3 of 3 | 3 of 3 | 209.200.246.110 |
+| `measure-b` | 13.5 s (7.3 + 6.2) | 1 | 3 of 3 | 3 of 3 | 62.164.130.174 |
 
 Separate tunnels, and in this run the addresses seen were different for
 each, all three in the Nym API's node directory. That is one run: a
 different exit gateway is chosen on purpose, a different address is not
 guaranteed by it, and separate tunnels are not unlinkability (the entry
 gateways see this machine for every tunnel; `docs/limits.md`). By exit's
-own log every TCP line of each identity's box was on its own tunnel (the
-`identity` field exit wrote); the independent evidence is the three
-addresses and gateways. With identity-required mode on, a CONNECT that
-named no identity from each identity's box was answered 407 and logged
-`identity_required` (`flows.jsonl` seq 1995 and 2002), and a connection
-that ignored the proxy settings failed after 5 ms: no route. Exit's outer
-interface was captured for each box run and while the identity tunnels were
-built, with the destination lists kept in `identities.json`: Nym gateways,
-the Nym API and the Nym client's resolvers only, every capture read back,
-PASS each time. Names the box's own resolver looks up still go through the
-default tunnel. In `identities.json` the `noproxy` target written as
-`203.0.113.7` is `1.1.1.1` (scrubbed by mistake; the run's
-[`CORRECTIONS.md`](runs/20261221-151340/CORRECTIONS.md)).
+own log every TCP line of each identity's box was on its own tunnel (6
+each, 0 elsewhere; the `identity` field exit wrote); the independent
+evidence is the three addresses and gateways. With identity-required mode
+on, a CONNECT that named no identity from each identity's box was answered
+407 and logged `identity_required` (`flows.jsonl` seq 3045 and 3052), and a
+connection that ignored the proxy settings failed after 4 ms (curl exit 7:
+no route). Exit's outer interface was captured for each box run and while
+the identity tunnels were built, with the destination lists kept in
+`identities.json`: Nym gateways, the Nym API and the Nym client's resolvers
+only, every capture read back, PASS each time. Names the box's own resolver
+looks up still go through the default tunnel.
 
 An earlier standalone run,
 [`runs/identities-20261221-142621`](runs/identities-20261221-142621/identities.md),
@@ -379,59 +408,74 @@ themselves were not launched. Details: [`docs/hosts.md`](docs/hosts.md).
 
 Every hash below is on BSC testnet (97) and was sent from the agent address
 `0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe` (testnet only), signed in the
-box and sent through the mixnet.
+box and sent through the mixnet. Gas was paid by the agent address every
+time (MegaFuel sponsored nothing; `docs/bnb-stack.md`).
 
-**`runs/20261221-195149`**, the first full `pnpm reproduce` with a key (code
-`ec8300e`). Its routing report has four PASS lines and its `agent.json` says
-routing PASS, but all five agent steps were recorded as failed; its
-[`CORRECTIONS.md`](runs/20261221-195149/CORRECTIONS.md) says which recorded
-values are wrong.
+**`runs/20261221-214149`** (`pnpm reproduce` with a key, code `7bdbc40`; all
+five agent steps `ok`):
 
-- identity, recorded as failed (the agent stopped waiting after 180 s), but
-  the registration landed: agent **3326** on the ERC-8004 Identity Registry
+- identity: agent **3326** on the ERC-8004 Identity Registry
   [`0x8004A818BFB912233c491871b3d84c89A494BD9e`](https://testnet.bscscan.com/address/0x8004A818BFB912233c491871b3d84c89A494BD9e),
-  tx [`0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec`](https://testnet.bscscan.com/tx/0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec)
+  already registered (below), so nothing was sent.
+- pay: 1 ALT from the agent to `0x000000000000000000000000000000000000dEaD`
+  on `AirlockTestToken`
+  [`0x06f27dcd5f3d6a17026268569bc89cd94836ff87`](https://testnet.bscscan.com/address/0x06f27dcd5f3d6a17026268569bc89cd94836ff87),
+  tx [`0xfb95f49a210758eb926c2c1517a3f05d1b111f03eb4b34960c6eb2d297a3307e`](https://testnet.bscscan.com/tx/0xfb95f49a210758eb926c2c1517a3f05d1b111f03eb4b34960c6eb2d297a3307e)
+  (block 149844943, 34,277 gas, status success).
+- evidence: the SHA-256 of that run's `routing-report.md`
+  (`0x4b750217…4fba44`) anchored on `EvidenceAnchor`
+  [`0xfcf1aa287b0e1b964f4c292554feda435d50c073`](https://testnet.bscscan.com/address/0xfcf1aa287b0e1b964f4c292554feda435d50c073),
+  tx [`0x4d0a251d7287c218103f2d3c59276db2a35763bc25cb11179a4fd8ae41a4441b`](https://testnet.bscscan.com/tx/0x4d0a251d7287c218103f2d3c59276db2a35763bc25cb11179a4fd8ae41a4441b)
+  (block 149847450, 45,898 gas). That anchor is what the step requires.
+  **Not done**: the anchor on opBNB testnet (no balance on chain 5611) and
+  the Greenfield upload (`docs/limits.md`).
+
+**What a keyed run costs.** Read from the chain for run `20261221-214149`
+(read-only RPC, 2026-12-22): the agent address went from 0.0272944488 to
+0.0271840278 tBNB between the blocks at the run's start and end, so the run
+spent **0.000110421 tBNB** in 42 transactions, all at a gas price of 0.12 gwei:
+40 self-transfers of 0 tBNB from the measure stage's `signed-tx-97` flow
+(20 through the mixnet and 20 for the direct baseline, 21,000 gas each,
+0.0001008 tBNB together; the 14 failed mixnet broadcasts did not land, since
+the account's nonce rose by exactly 42), the payment (34,277 gas) and the
+anchor (45,898 gas). One-time costs, already paid: the registration
+(529,608 gas at 1 gwei, 0.00053 tBNB) and its `setAgentURI` (192,412 gas),
+the `EvidenceAnchor` deployment (104,703 gas) and the `AirlockTestToken`
+deployment (403,470 gas). Costs scale with the gas price the RPC quotes;
+At that day's price, 0.001 tBNB covers about nine keyed runs.
+
+**`runs/20261221-195149`**, the first full run with a key (code `ec8300e`):
+all five agent steps were recorded as failed (reads lost through the mixnet,
+a registration that outlasted its timeout), but on chain:
+
+- identity: the registration landed, agent 3326, tx
+  [`0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec`](https://testnet.bscscan.com/tx/0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec)
   (block 149830776), and the SDK's `setAgentURI` after the step had ended,
   tx [`0xbcd942e34bef2bcb476989a087111d04a065d8aa7fce80a15b29b5a8e1690e72`](https://testnet.bscscan.com/tx/0xbcd942e34bef2bcb476989a087111d04a065d8aa7fce80a15b29b5a8e1690e72)
-  (block 149831067). Gas self-paid: MegaFuel sponsored neither, and why is not
-  recorded. Found from the registry afterwards, not from the run's files.
-- evidence: deployed `EvidenceAnchor` at
-  [`0xfcf1aa287b0e1b964f4c292554feda435d50c073`](https://testnet.bscscan.com/address/0xfcf1aa287b0e1b964f4c292554feda435d50c073),
-  tx [`0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e`](https://testnet.bscscan.com/tx/0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e),
-  and anchored the SHA-256 of that run's `routing-report.md`
-  (`0xa85a7916…926f3e`) in tx
+  (block 149831067); found from the registry afterwards.
+- evidence: deployed `EvidenceAnchor` at `0xfcf1…c073`, tx
+  [`0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e`](https://testnet.bscscan.com/tx/0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e),
+  and anchored that run's report in tx
   [`0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df`](https://testnet.bscscan.com/tx/0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df).
-  That anchor is what the step requires. **Not done**: the anchor on opBNB
-  testnet (the address has no balance on chain 5611) and the Greenfield
-  upload (no BNB on Greenfield, and `@bnb-chain/mcp` 1.6.0's
-  `gnfd_create_file` fails before any network use; `agent.json`'s
-  `uploaded: true` is wrong). The step was recorded as failed because of the
-  opBNB deployment; under the ruling made after this run it would be ok with
-  both extras named as not done.
-- mcp-reads: 3 of 11 calls failed all three tries; subscribe: two sockets
-  failed and the third delivered no block in 30 s; pay: the chain id could not be confirmed (three
-  `fetch failed`), so nothing was sent. The agent is more patient with reads
-  since this run (`docs/bnb-stack.md`, "Patience").
+
+Its [`CORRECTIONS.md`](runs/20261221-195149/CORRECTIONS.md) says which
+recorded values are wrong (`agent.json`'s `greenfield.uploaded: true`, for
+one).
 
 **`runs/20261221-191415`**, the agent alone, steps `pay` and `evidence`
 ([`agent.json`](runs/20261221-191415/agent.json), code `88ffe37`, mode box,
-routing PASS). Its `pay` step:
+routing PASS). Its `pay` step deployed `AirlockTestToken` at
+[`0x06f27dcd5f3d6a17026268569bc89cd94836ff87`](https://testnet.bscscan.com/address/0x06f27dcd5f3d6a17026268569bc89cd94836ff87),
+tx [`0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4`](https://testnet.bscscan.com/tx/0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4)
+(block 149822568), and transferred 1 ALT, tx
+[`0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5`](https://testnet.bscscan.com/tx/0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5)
+(block 149822601). That run has `agent.json` only, with no `flows.jsonl`,
+so its flow ids cannot be re-checked from committed files, and
+`scripts/check-rerender.mjs` skips it.
 
-- deployed `AirlockTestToken` at
-  [`0x06f27dcd5f3d6a17026268569bc89cd94836ff87`](https://testnet.bscscan.com/address/0x06f27dcd5f3d6a17026268569bc89cd94836ff87),
-  tx [`0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4`](https://testnet.bscscan.com/tx/0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4)
-  (block 149822568, status success);
-- transferred 1 ALT to `0x000000000000000000000000000000000000dEaD`,
-  tx [`0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5`](https://testnet.bscscan.com/tx/0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5)
-  (block 149822601, status success).
-
-That run has `agent.json` only, with no `flows.jsonl`, so the flow ids it
-lists (8 flow-log lines, all tunnelled by its own record) cannot be
-re-checked from committed files, and `scripts/check-rerender.mjs` skips it.
-Its `evidence` step was skipped (no routing report in that run). The web page
-shows `runs/latest` (`20261221-195149`) with a link for each transaction and
-contract address. Both contracts' artifacts are committed with their
-addresses (`docs/bnb-stack.md`).
+The web page shows `runs/latest` (`20261221-214149`) with a link for each
+transaction and contract address. Both contracts' artifacts are committed
+with their addresses (`docs/bnb-stack.md`).
 
 ## Web page
 
@@ -457,7 +501,8 @@ it is unavailable.
 `vercel.json` lets a Vercel project rooted at this repository build the page
 (`pnpm --filter @airlock/web build`, output `apps/web/dist`) and serve the
 same headers as `_headers`; a unit test (`apps/web/src/vercel.test.ts`) keeps
-the two identical. The page has not been deployed from it yet.
+the two identical. The deployment at https://airlock-nym.vercel.app shows
+the run it was built from.
 
 ## Patched Nym SDK
 
