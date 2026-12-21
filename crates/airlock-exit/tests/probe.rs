@@ -325,3 +325,33 @@ async fn a_second_start_cancels_a_build_that_hangs() {
     assert_eq!(f.builds(), 1, "the hung build was cancelled, not completed");
     assert_eq!(exit.snapshot().state, "ready");
 }
+
+#[tokio::test]
+async fn a_first_build_that_keeps_hanging_is_retried_forever_and_never_parks() {
+    // The very first build hangs at the gate. Every attempt is abandoned at
+    // the build limit (200 ms) and the backoff (50 ms, then 100 ms repeated)
+    // starts the next, well past the end of the backoff list.
+    let mut opts = probing(40);
+    opts.gate_open = false;
+    let st = start(opts).await;
+    tokio::time::sleep(ms(3000)).await;
+    let attempts = st.factory.attempts();
+    assert!(
+        attempts >= 8,
+        "only {attempts} attempts in 3 s: the rebuild loop parked"
+    );
+    let s = st.exit.snapshot();
+    assert_eq!(s.state, "failed");
+    assert!(
+        s.error
+            .as_deref()
+            .is_some_and(|e| e.contains("longer than")),
+        "{:?}",
+        s.error
+    );
+    // Still retrying: more attempts follow.
+    tokio::time::sleep(ms(600)).await;
+    assert!(st.factory.attempts() > attempts, "retries stopped");
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
+}
