@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { Manifest } from '@airlock/report';
 
 import { parseArgs } from '../src/args.js';
-import { maxSeqOf, reproduce, StageFailed } from '../src/reproduce.js';
+import { exitCodeOf, maxSeqOf, reproduce, StageFailed } from '../src/reproduce.js';
 import type { ReproduceDeps, StageRunners } from '../src/reproduce.js';
 
 function setup(over: Partial<StageRunners> = {}, key = false) {
@@ -33,7 +33,7 @@ function setup(over: Partial<StageRunners> = {}, key = false) {
     measure: step('measure'),
     report: async (_id, from, to) => {
       ran.push(`report ${from}-${to}`);
-      return 'ok';
+      return { note: 'PASS, PASS, PASS, PASS', pass: true };
     },
     evidence: step('evidence'),
     down: step('down'),
@@ -88,10 +88,32 @@ describe('reproduce', () => {
     const again = setup();
     again.d.out = first.out;
     await reproduce(again.d, { id: 'r4', from: 'measure' });
-    expect(again.ran).toEqual(['measure', 'report 1-5', 'down']); // from = the first stage's seq_from (1); to = now
+    // down removed the first tunnel: a resume starts a new one first and records its setup.
+    expect(again.ran).toEqual(['up', 'measure', 'report 1-5', 'down']); // from = the first stage's seq_from (1); to = now
     const m = manifest(first.out, 'r4');
     expect(m.stages.escape.status).toBe('done');
     expect(m.stages.measure.status).toBe('done');
+  });
+
+  it('a resume records the new tunnel as tunnel_setup and keeps the earlier one under resumes', async () => {
+    const first = setup({ agent: async () => Promise.reject(new Error('mcp down')) });
+    await expect(reproduce(first.d, { id: 'r6' })).rejects.toThrow();
+    const again = setup({ up: async () => ({ setup_ms: 30000, first_probe_ms: 9000, total_ms: 39000, generation: 1, at: 'y' }) });
+    again.d.out = first.out;
+    const m = await reproduce(again.d, { id: 'r6', from: 'agent' });
+    expect(m.tunnel_setup?.total_ms).toBe(39000);
+    expect(m.resumes).toHaveLength(1);
+    expect(m.resumes?.[0]).toMatchObject({ from: 'agent', previous_tunnel_setup: { total_ms: 12000 } });
+    expect(manifest(first.out, 'r6').resumes?.[0]?.previous_tunnel_setup?.total_ms).toBe(12000);
+  });
+
+  it('exits non-zero when a part of the report is FAIL (the stage itself is done, and runs/latest still moves: failures are published)', async () => {
+    const { d, out } = setup({ report: async () => ({ note: 'PASS, PASS, FAIL, PASS', pass: false }) });
+    const m = await reproduce(d, { id: 'r7' });
+    expect(m.stages.report).toMatchObject({ status: 'done', pass: false, note: 'PASS, PASS, FAIL, PASS' });
+    expect(exitCodeOf(m)).toBe(1);
+    expect(readFileSync(join(out, 'latest'), 'utf8')).toBe('r7\n');
+    expect(exitCodeOf(await reproduce(setup().d, { id: 'r8' }))).toBe(0);
   });
 
   it('refuses to resume a run that does not exist, and to start over a run that does', async () => {

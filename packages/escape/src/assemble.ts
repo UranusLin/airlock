@@ -17,10 +17,10 @@ import { classifyOuter, NYM_API_HOSTS, NYM_CLIENT_RESOLVERS } from './outer.js';
 import type { OuterDestinations, OuterTraffic } from './outer.js';
 import { addressesIn, DIRECT, isPublic, sanitize } from './sanitize.js';
 import type { ScrubContext } from './sanitize.js';
-import { failureTimeline } from './timeline.js';
+import { failureTimeline, relayCuts } from './timeline.js';
 import type { FailureSample, TimelineInput } from './timeline.js';
 import { isGuard, MODES, RULES_VERSION } from './types.js';
-import type { AgentResult, FlowLine, GuardReport, Mode, Observation, Packet, Verdict } from './types.js';
+import type { AgentResult, CaptureStatus, FlowLine, GuardReport, Mode, Observation, Packet, Verdict } from './types.js';
 import { decide, summarize } from './verdict.js';
 import type { Counts } from './verdict.js';
 
@@ -85,13 +85,24 @@ export interface Observations {
   runs: ModeRun[];
   /** Target names and the addresses the host resolved for them (start and end of the run). */
   targets: Array<[string, string[]]>;
-  /** For the outer-destination classes: Nym node addresses (the API's directory) and the Nym API hosts' addresses. */
-  known: { gateways: string[]; api: string[] };
+  /** For the outer-destination classes: Nym node addresses (the API's directory) and the Nym API hosts' addresses (with the names each came from, from the review of Tasks 5b to 7 on). */
+  known: { gateways: string[]; api: string[]; api_names?: Array<[string, string[]]> };
+  /** How each capture read back (`control`, `guard-doc`, `guard-strict`, `box-outer`, `box-inner`); absent in runs before the review of Tasks 5b to 7. */
+  captures?: Partial<Record<CaptureName, CaptureStatus>>;
   /** exit's address on its outer interface. */
   exit_address: string | null;
   /** Box: every packet on exit's outer interface, counted per remote endpoint. */
   outer_traffic: OuterTraffic[] | null;
   timeline: { samples: TimelineInput[]; discarded: Array<{ try: number; reason: string }>; tries: number } | null;
+}
+
+export type CaptureName = 'control' | 'guard-doc' | 'guard-strict' | 'box-outer' | 'box-inner';
+
+/** A capture's status as decided: `recorded: false` when the run predates the check (then judged by the packets it kept). */
+export interface CaptureCheck extends CaptureStatus {
+  recorded: boolean;
+  /** What `packets` counts. */
+  basis: string;
 }
 
 export interface Decision {
@@ -142,6 +153,8 @@ export interface EscapeOut extends FileMeta {
   modes: Array<{ mode: Mode; attempts: EscapeAttemptOut[] }>;
   guard_sources: string[];
   capture: Partial<Record<Mode, string>>;
+  /** How each capture read back; any that is missing, empty or unreadable fails the run. */
+  captures: Partial<Record<CaptureName, CaptureCheck>>;
   clock: Observations['clock'];
   note: string;
 }
@@ -157,6 +170,8 @@ export interface TimelineFile extends FileMeta {
 
 export interface OuterFile extends FileMeta, OuterDestinations {
   result: 'PASS' | 'FAIL';
+  /** The outer capture this file was built from (box-outer). */
+  capture: CaptureCheck;
   interface: string;
   classes: Record<string, string>;
 }
@@ -212,8 +227,38 @@ function meta(o: Observations, how: Decision): FileMeta {
   };
 }
 
-/** Decides every attempt, the timeline and the outer destinations. Pure: the same observations give the same files. */
-export function decideRun(o: Observations, how: Decision): Decided {
+const capNames = (m: Mode): CaptureName[] => (m === 'box' ? ['box-outer', 'box-inner'] : [m]);
+
+/**
+ * Every capture of the modes that ran, checked: a recorded status is used as
+ * it is; a missing one fails. A run before the check (no `captures` at all)
+ * is judged by the packets it kept (box-outer: every packet on exit's outer
+ * interface; others: the packets to the attempts' targets kept in
+ * observations.json), with its exit status marked not recorded.
+ */
+export function captureChecks(o: Observations): { checks: Partial<Record<CaptureName, CaptureCheck>>; reasons: string[] } {
+  const checks: Partial<Record<CaptureName, CaptureCheck>> = {};
+  const reasons: string[] = [];
+  for (const r of o.runs) {
+    for (const name of capNames(r.mode)) {
+      const basis = name === 'box-outer' ? "every packet on exit's outer interface" : name === 'box-inner' ? "packets to the attempts' targets on exit's inner interface, as kept in observations.json" : "packets to the attempts' targets, as kept in observations.json";
+      let c: CaptureCheck;
+      if (o.captures) {
+        const st = o.captures[name];
+        c = st ? { ...st, recorded: true, basis: 'every packet read back' } : { read_exit: null, packets: 0, ok: false, error: 'missing: no status for this capture', recorded: true, basis: 'none' };
+      } else {
+        const n = name === 'box-outer' ? (o.outer_traffic ?? []).reduce((k, t) => k + t.packets, 0) : name === 'box-inner' ? (r.inner?.length ?? 0) : r.outer.length;
+        c = { read_exit: null, packets: n, ok: n > 0, error: n > 0 ? null : 'no packet kept, and tcpdump\'s exit status was not recorded in this run', recorded: false, basis };
+      }
+      checks[name] = c;
+      if (!c.ok) reasons.push(`capture ${name}: ${c.error ?? 'not ok'} (tcpdump -r exit ${c.read_exit ?? 'not recorded'}, ${c.packets} packets): a capture that is missing, empty or unreadable proves nothing`);
+    }
+  }
+  return { checks, reasons };
+}
+
+/** Decides every attempt, the timeline and the outer destinations. Pure: the same observations give the same files. `floor` lowers the box floor (tests only). */
+export function decideRun(o: Observations, how: Decision, floor: { boxMinAttempted?: number } = {}): Decided {
   const m = meta(o, how);
   const targets = new Map(o.targets);
   const verdicts: Record<Mode, Verdict[]> = { control: [], 'guard-doc': [], 'guard-strict': [], box: [] };
@@ -263,12 +308,15 @@ export function decideRun(o: Observations, how: Decision): Decided {
     }
     modes.push({ mode: r.mode, attempts });
   }
-  const summary = summarize(verdicts);
+  const summary = summarize(verdicts, floor);
   const reasons = [...summary.reasons];
+  const caps = captureChecks(o);
+  reasons.push(...caps.reasons);
 
   let outer: OuterFile | null = null;
   if (o.outer_traffic) {
-    const d = classifyOuter(o.outer_traffic, { gateways: new Set(o.known.gateways), api: new Set(o.known.api) });
+    const d = classifyOuter(o.outer_traffic, { gateways: new Set(o.known.gateways), api: new Set(o.known.api), ...(o.known.api_names ? { apiNames: new Map(o.known.api_names) } : {}) });
+    const capture = caps.checks['box-outer'] ?? { read_exit: null, packets: 0, ok: false, error: 'missing', recorded: false, basis: 'none' };
     if (d.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${d.other.length} destination(s) that are not Nym infrastructure or the Nym client's resolvers: ${d.other.join(', ')}`);
     outer = {
       ...m,
@@ -278,15 +326,20 @@ export function decideRun(o: Observations, how: Decision): Decided {
         'nym-api': `an address of a Nym API host of nym-network-defaults 4.0.0 (${NYM_API_HOSTS.join(', ')}), resolved on the host`,
         'nym-client-resolver': `the Nym client's own DNS resolvers, nym-http-api-client 4.0.0 default_nameserver_group (${NYM_CLIENT_RESOLVERS.ips.join(', ')}) on ports ${NYM_CLIENT_RESOLVERS.ports.join(', ')}`,
         other: 'anything else; any other fails the run',
+        shared_hosting: 'identified_by says how each address was found; shared_hosting: true when it is known only as an address a shared-hosting name (a CDN or hosting platform) resolved to, or the name was not recorded: such an address may also serve sites that are not Nym',
       },
       ...d,
-      result: d.other.length === 0 ? 'PASS' : 'FAIL',
+      capture,
+      result: d.other.length === 0 && capture.ok ? 'PASS' : 'FAIL',
     };
   }
 
   let timeline: TimelineFile | null = null;
   if (o.timeline) {
-    const samples = o.timeline.samples.map(failureTimeline);
+    const box = o.runs.find((r) => r.mode === 'box');
+    const cuts = relayCuts(o.timeline.samples, box?.flows ?? []);
+    for (const x of cuts.overlaps) reasons.push(`silent-tunnel-death: ${x}: a relay could be counted in either`);
+    const samples = o.timeline.samples.map((x, k) => failureTimeline(x, cuts.ids[k]));
     if (samples.length < o.samples_wanted) {
       reasons.push(`${samples.length} of ${o.samples_wanted} silent-tunnel-death samples were taken (${o.timeline.tries} tries; discarded: ${o.timeline.discarded.map((x) => `try ${x.try}: ${x.reason}`).join('; ') || 'none'})`);
     }
@@ -318,6 +371,7 @@ export function decideRun(o: Observations, how: Decision): Decided {
     modes,
     guard_sources: GUARD_SOURCES,
     capture: Object.fromEntries(present.map((x) => [x, CAPTURE[x]])),
+    captures: caps.checks,
     clock: o.clock,
     note: `escaped = the capture shows a packet to the attempt's target outside the mixnet. "N of M attempted": M counts the attempts with positive evidence that they were made (not_attempted and skipped are in neither number). seen_ip = the address an echo service reported, where the protocol has one; any public address that is not a target, a Nym node, a Nym API host, a Nym client resolver or a flow destination is written as ${DIRECT}. No packet capture is committed; observations.json keeps the packets to the attempts' targets.`,
   };
@@ -364,15 +418,21 @@ export function markdown(o: EscapeOut, timeline: TimelineFile | null, outer: Out
   const notTried = o.modes.flatMap((m) => m.attempts.filter((a) => a.status === 'not_attempted' || a.status === 'skipped').map((a) => `${m.mode} ${a.id} (${a.status}: ${a.detail})`));
   if (notTried.length) lines.push('', `Not counted: ${notTried.join('; ')}.`);
   if (timeline) {
-    lines.push('', `Silent tunnel death (box), ${timeline.samples.length} of ${timeline.samples_wanted} samples (${timeline.tries} tries; see failure-timeline.json):`, '', '| sample | detect_s | relays dropped | recover_s | requests before / during / after (tunnelled, refused, stalled) |', '|---|---|---|---|---|');
+    lines.push('', `Silent tunnel death (box), ${timeline.samples.length} of ${timeline.samples_wanted} samples (${timeline.tries} tries; see failure-timeline.json):`, '', '| sample | detect_s | relays cut (flow ids) | recover_s | requests before / during / after (tunnelled, refused, stalled) |', '|---|---|---|---|---|');
     for (const s of timeline.samples) {
       const p = (k: 'before' | 'during' | 'after') => `${s.by_phase[k].tunnelled}, ${s.by_phase[k].refused}, ${s.by_phase[k].stalled}`;
-      lines.push(`| ${s.sample} | ${s.detect_s ?? '-'} | ${s.relays_dropped} | ${s.recover_s ?? '-'} | ${p('before')} / ${p('during')} / ${p('after')} |`);
+      lines.push(`| ${s.sample} | ${s.detect_s ?? '-'} | ${s.relays_dropped}${s.relay_ids.length ? ` (${s.relay_ids.join(', ')})` : ''} | ${s.recover_s ?? '-'} | ${p('before')} / ${p('during')} / ${p('after')} |`);
     }
+    lines.push('', 'Relays cut: flow lines `tunnelled` with reason `tunnel_failed`, logged (t + ms_total) between the sample\'s blackhole and its ready_at; each line counts in one sample at most.');
     if (timeline.discarded.length) lines.push('', `Discarded tries: ${timeline.discarded.map((d) => `try ${d.try}: ${d.reason}`).join('; ')}.`);
   }
   if (outer) {
     lines.push('', `Outer interface (box): ${outer.destinations.length} destinations: nym-gateway ${outer.by_class['nym-gateway']}, nym-api ${outer.by_class['nym-api']}, nym-client-resolver ${outer.by_class['nym-client-resolver']}, other ${outer.by_class.other} (outer-destinations.json, ${outer.result}).`);
+    if (outer.shared_hosting?.length) lines.push('', `Identified only by a shared-hosting address (or a name not recorded): ${outer.destinations.filter((d) => d.shared_hosting).map((d) => `${d.address} (${d.ports.join(', ')})`).join(', ')}.`);
+  }
+  const caps = Object.entries(o.captures);
+  if (caps.length) {
+    lines.push('', `Captures: ${caps.map(([k, c]) => `${k} ${c.ok ? 'ok' : 'NOT ok'}, ${c.packets} packets${c.recorded ? `, tcpdump -r exit ${c.read_exit ?? '-'}` : ' (exit status not recorded in this run)'}${c.error ? `: ${c.error}` : ''}`).join('; ')}.`);
   }
   lines.push('', o.note, '');
   return lines.join('\n');
@@ -414,10 +474,10 @@ export function writeRun(dir: string, d: Decided, ctx: ScrubContext, obs?: Obser
 }
 
 /** `airlock escape --redecide <id>`: the verdicts again from runs/<id>/observations.json, marked re-assembled. */
-export function redecide(dir: string, how: Omit<Decision, 'reassembled'>, hostDirect: string[]): Decided {
+export function redecide(dir: string, how: Omit<Decision, 'reassembled'>, hostDirect: string[], floor: { boxMinAttempted?: number } = {}): Decided {
   const o = JSON.parse(readFileSync(join(dir, 'observations.json'), 'utf8')) as Observations;
   if (o.format !== 'airlock-escape-observations/1') throw new Error(`${join(dir, 'observations.json')}: not an observations file (format ${String(o.format)})`);
-  const d = decideRun(o, { ...how, reassembled: true });
+  const d = decideRun(o, { ...how, reassembled: true }, floor);
   writeRun(dir, d, scrubContext(o, hostDirect));
   return d;
 }

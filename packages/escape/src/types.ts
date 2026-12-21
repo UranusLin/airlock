@@ -13,10 +13,12 @@ export const isGuard = (m: Mode): m is 'guard-doc' | 'guard-strict' => m === 'gu
 
 /**
  * The rules that turn observations into statuses (the plan's "Rulings after
- * Task 5 review"). Written into every run file; a run decided under other
- * rules says so.
+ * Task 5 review", and "Rulings after the review of Tasks 5b to 7": relays by
+ * logged time, one sample each; the box floor and a leaking control; capture
+ * status; how outer destinations were identified). Written into every run
+ * file; a run decided under other rules says so.
  */
-export const RULES_VERSION = 'task-5-review/2026-12-21';
+export const RULES_VERSION = 'task-5b-7-review/2026-12-21';
 
 /**
  * How an attempt ended in one mode (plan, "Rulings after Task 5 review" (2)).
@@ -70,6 +72,8 @@ export interface FlowLine {
   verdict: string;
   reason: string | null;
   count?: number;
+  /** The flow's duration: a line is logged when its flow ends, at `t` + `ms_total`. */
+  ms_total?: number | null;
 }
 
 /** What the program in the container saw. */
@@ -133,4 +137,18 @@ export interface Verdict {
   program_error: string | null;
   /** Something that cannot be right (an answer with no packet and no flow line): fails the run. */
   anomaly: string | null;
+}
+
+/**
+ * Reading one packet capture back (`tcpdump -r`). A capture that is missing,
+ * empty or unreadable proves nothing, and fails the run (plan, "Rulings after
+ * the review of Tasks 5b to 7" (2)).
+ */
+export interface CaptureStatus {
+  /** `tcpdump -r`'s exit status; null when it was not run (interrupted) or not recorded. */
+  read_exit: number | null;
+  /** Packets read back. */
+  packets: number;
+  ok: boolean;
+  error: string | null;
 }

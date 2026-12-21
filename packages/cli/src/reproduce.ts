@@ -5,7 +5,10 @@
 // runs/<id>/reproduce.json as it ends, and progress to a log under the state
 // directory, so a run that fails late resumes with
 // `pnpm reproduce --from <stage> --run <id>` without redoing earlier stages.
-// `down` runs at the end whatever happened.
+// `down` runs at the end whatever happened; so a resume first starts a new
+// tunnel (`up`) and records its setup, keeping the earlier one under
+// `resumes`. The exit status is non-zero when a stage failed or any part of
+// the report is FAIL.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,8 +21,8 @@ export interface StageRunners {
   escape: (id: string) => Promise<string>;
   agent: (id: string) => Promise<string>;
   measure: (id: string, setup: TunnelSetup | null) => Promise<string>;
-  /** Writes flows.jsonl for [from, to] and the report; returns a summary. */
-  report: (id: string, from: number, to: number) => Promise<string>;
+  /** Writes flows.jsonl for [from, to] and the report; returns a summary and whether every part said PASS. */
+  report: (id: string, from: number, to: number) => Promise<{ note: string; pass: boolean }>;
   /** Only with a key; returns a summary. */
   evidence: (id: string) => Promise<string>;
   down: () => Promise<string>;
@@ -89,7 +92,13 @@ export async function reproduce(d: ReproduceDeps, o: ReproduceOpts): Promise<Man
   const save = () => writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
   save();
   const start = o.from ? STAGES.indexOf(o.from) : 0;
-  say(`reproduce: run ${o.id}; stages ${STAGES.slice(start).join(' → ')}; log ${logFile}`);
+  // `down` ended the earlier tunnel: a resume after `up` starts a new one, and the report states its setup.
+  const restart = start > STAGES.indexOf('up');
+  if (restart && o.from) {
+    m.resumes = [...(m.resumes ?? []), { from: o.from, at: iso(), previous_tunnel_setup: m.tunnel_setup }];
+    save();
+  }
+  say(`reproduce: run ${o.id}; stages ${[...(restart ? ['up'] : []), ...STAGES.slice(start)].join(' → ')}; log ${logFile}`);
 
   const runStage = async (s: Stage, f: () => Promise<string>): Promise<void> => {
     const st: StageState = { status: 'running', started: iso(), seq_from: d.maxSeq() + 1 };
@@ -114,16 +123,19 @@ export async function reproduce(d: ReproduceDeps, o: ReproduceOpts): Promise<Man
 
   const r = d.runners;
   let failure: unknown = null;
+  const up = () =>
+    runStage('up', async () => {
+      const t = await r.up();
+      m.tunnel_setup = t;
+      return `tunnel ready after ${t.total_ms} ms (build ${t.setup_ms} + first probe ${t.first_probe_ms ?? 0}), generation ${t.generation}${restart ? `; a new tunnel for the resume from ${o.from}` : ''}`;
+    });
   try {
+    if (restart) await up();
     for (const s of STAGES.slice(start)) {
       if (s === 'down') break;
       switch (s) {
         case 'up':
-          await runStage(s, async () => {
-            const t = await r.up();
-            m.tunnel_setup = t;
-            return `tunnel ready after ${t.total_ms} ms (build ${t.setup_ms} + first probe ${t.first_probe_ms ?? 0}), generation ${t.generation}`;
-          });
+          await up();
           break;
         case 'escape':
           await runStage(s, () => r.escape(o.id));
@@ -136,7 +148,11 @@ export async function reproduce(d: ReproduceDeps, o: ReproduceOpts): Promise<Man
           break;
         case 'report': {
           const from = Math.min(...STAGES.flatMap((x) => (m.stages[x].seq_from !== undefined && x !== 'report' ? [m.stages[x].seq_from as number] : [])));
-          await runStage(s, () => r.report(o.id, Number.isFinite(from) ? from : 1, d.maxSeq()));
+          await runStage(s, async () => {
+            const rep = await r.report(o.id, Number.isFinite(from) ? from : 1, d.maxSeq());
+            m.stages.report.pass = rep.pass;
+            return rep.note;
+          });
           writeFileSync(join(d.out, 'latest'), `${o.id}\n`);
           say(`reproduce: runs/latest → ${o.id}`);
           break;
@@ -164,4 +180,9 @@ export async function reproduce(d: ReproduceDeps, o: ReproduceOpts): Promise<Man
   if (failure) throw failure;
   say(`reproduce: run ${o.id} complete`);
   return m;
+}
+
+/** 1 if a stage failed or any part of the report is FAIL; else 0. */
+export function exitCodeOf(m: Manifest): number {
+  return Object.values(m.stages).some((s) => s.status === 'failed') || m.stages.report.pass === false ? 1 : 0;
 }

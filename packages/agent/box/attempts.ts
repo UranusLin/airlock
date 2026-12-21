@@ -38,6 +38,8 @@ export interface AttemptOpts {
   redact?: (s: string) => string;
   /** An error message that is itself a timeout (e.g. the MCP server's own "took too long to respond"). */
   timeoutText?: RegExp;
+  /** Whether a failed try is worth another (default: always). An answer that is itself a refusal is not. */
+  retryIf?: (e: unknown) => boolean;
 }
 
 export type Attempted<T> = { ok: true; value: T; attempts: Attempt[] } | { ok: false; attempts: Attempt[] };
@@ -74,6 +76,7 @@ export async function tryAttempts<T>(fn: (signal: AbortSignal) => Promise<T>, o:
       const text = message(e);
       const isTimeout = e instanceof AttemptTimeout || ac.signal.reason instanceof AttemptTimeout || (o.timeoutText?.test(text) ?? false);
       attempts.push({ n, t, done: o.clock.now() / 1000, ok: false, timeout: isTimeout, error: redact(text).slice(0, 500) });
+      if (o.retryIf && !o.retryIf(e)) break;
       if (n < o.max) await o.clock.sleep(o.pauseMs ?? 2000);
     } finally {
       clearTimeout(timer);

@@ -22,7 +22,7 @@ import {
   startCapture,
   stopCapture,
 } from '@airlock/escape';
-import type { Ctx, EscapeDeps, FlowLine, Io, Known, Live, OuterDestinations } from '@airlock/escape';
+import type { CaptureStatus, Ctx, EscapeDeps, FlowLine, Io, Known, Live, OuterDestinations } from '@airlock/escape';
 
 export type StageDeps = Pick<EscapeDeps, 'root' | 'stateDir' | 'control' | 'ensureReady' | 'err' | 'now' | 'sleep' | 'onInterrupt' | 'nymNodes' | 'resolve'> & { io?: Io };
 
@@ -43,6 +43,8 @@ export interface InBoxOpts {
 export interface OuterSummary extends OuterDestinations {
   result: 'PASS' | 'FAIL';
   interface: string;
+  /** How the capture read back (absent in files written before the review of Tasks 5b to 7). */
+  capture?: CaptureStatus;
 }
 
 export interface BoxRun {
@@ -87,7 +89,20 @@ export const CLASSES: Record<string, string> = {
 
 export async function knownNym(d: StageDeps): Promise<Known> {
   const api = await resolveAll(d as EscapeDeps, NYM_API_HOSTS);
-  return { gateways: new Set(await (d.nymNodes ?? nymAddresses)()), api: new Set([...api.values()].flat()) };
+  const k: Known = { gateways: new Set(await (d.nymNodes ?? nymAddresses)()), api: new Set(), apiNames: new Map() };
+  addApi(k, api);
+  return k;
+}
+
+/** Adds resolved Nym API host addresses, remembering which names each came from. */
+export function addApi(k: Known, byName: Map<string, string[]>): void {
+  for (const [name, ips] of byName) {
+    for (const ip of ips) {
+      k.api.add(ip);
+      const names = k.apiNames?.get(ip) ?? [];
+      if (!names.includes(name)) k.apiNames?.set(ip, [...names, name].sort());
+    }
+  }
 }
 
 function composeRun(d: StageDeps, file: 'compose.yaml' | 'compose.control.yaml', o: InBoxOpts, mode: 'box' | 'control'): string[] {
@@ -142,20 +157,19 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
     const boxImage = await imageId(x, BOX_IMAGE);
     const since = (await flowsSince(d as EscapeDeps, 0)).reduce((m, l) => Math.max(m, l.seq), 0);
     const known = await knownNym(d);
-    let packets: Awaited<ReturnType<typeof stopCapture>> = [];
+    let read: Awaited<ReturnType<typeof stopCapture>> = { packets: [], status: { read_exit: null, packets: 0, ok: false, error: 'not read back' } };
     let r: { code: number; lines: string[]; errTail: string };
     try {
       await startCapture(x, cap, `container:${exit.id}`, exit.outer);
       r = await runLive(x, boxArgs(d, o), o);
     } finally {
-      packets = await stopCapture(x, cap);
+      read = await stopCapture(x, cap);
     }
     // The answers of CDN names rotate: what the host resolves at the end counts too.
-    const apiEnd = await resolveAll(d as EscapeDeps, NYM_API_HOSTS);
-    for (const v of apiEnd.values()) for (const a of v) known.api.add(a);
-    const outer = classifyOuter(aggregateOuter(packets, exit.outerAddress), known);
+    addApi(known, await resolveAll(d as EscapeDeps, NYM_API_HOSTS));
+    const outer = classifyOuter(aggregateOuter(read.packets, exit.outerAddress), known);
     const { flows, settled } = await settledFlows(d, since);
-    return { ...r, since, flows, settled, outer: { ...outer, result: outer.other.length === 0 ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
+    return { ...r, since, flows, settled, outer: { ...outer, capture: read.status, result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
   } finally {
     await c.undoAll();
     off?.();

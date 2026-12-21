@@ -31,13 +31,13 @@ import { decideRun, redecide, relevantIps, sanitizeObservations, scrubContext, w
 import type { Decided, Images, ModeRun, Observations, Raw } from './assemble.js';
 import { ATTEMPTS } from './attempts.js';
 import type { AttemptSpec } from './attempts.js';
-import { parseTcpdump } from './capture.js';
+import { captureStatus, parseTcpdump } from './capture.js';
 import { aggregateOuter, NYM_API_HOSTS } from './outer.js';
 import { addressesIn, isPublic } from './sanitize.js';
-import { threeGoodProbes } from './timeline.js';
+import { loggedAt, threeGoodProbes } from './timeline.js';
 import type { TimelineInput } from './timeline.js';
 import { MODES, RULES_VERSION } from './types.js';
-import type { AgentResult, FlowLine, GuardReport, Mode, Packet } from './types.js';
+import type { AgentResult, CaptureStatus, FlowLine, GuardReport, Mode, Packet } from './types.js';
 
 export interface Proc {
   code: number;
@@ -314,11 +314,16 @@ export async function startCapture(x: Ctx, name: string, net: string, iface: str
   await x.c.nap(1500);
 }
 
-/** Stops a capture and reads it; the pcap is deleted (plain-HTTP replies in it carry this machine's address). */
-export async function stopCapture(x: Ctx, name: string): Promise<Packet[]> {
+/**
+ * Stops a capture and reads it; the pcap is deleted (plain-HTTP replies in it
+ * carry this machine's address). The status keeps `tcpdump -r`'s exit code
+ * and the packet count: a capture that is missing, empty or unreadable fails
+ * the run that relies on it.
+ */
+export async function stopCapture(x: Ctx, name: string): Promise<{ packets: Packet[]; status: CaptureStatus }> {
   if (x.c.aborted) {
     await x.c.release(`capture:${name}`);
-    return [];
+    return { packets: [], status: captureStatus(null, 0) };
   }
   await x.d.sleep(1500);
   await x.io.sh('docker', ['stop', '-t', '5', name]);
@@ -328,7 +333,8 @@ export async function stopCapture(x: Ctx, name: string): Promise<Packet[]> {
     '--entrypoint', 'tcpdump', TOOLS, '-Z', 'root', '-nn', '-q', '-tt', '-r', `/capture/${name}.pcap`,
   ]);
   await x.c.release(`capture:${name}`);
-  return parseTcpdump(r.stdout);
+  const packets = parseTcpdump(r.stdout);
+  return { packets, status: captureStatus(r.code, packets.length, r.stderr) };
 }
 
 /** The Docker VM's clock minus the host's, read through a running container. */
@@ -618,10 +624,11 @@ export async function silentBox(x: Ctx, a: AttemptSpec, exit: { id: string; oute
   return { samples, discarded, tries, raw };
 }
 
-async function runNetworkMode(x: Ctx, mode: 'control' | 'guard-doc' | 'guard-strict'): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null }> {
+async function runNetworkMode(x: Ctx, mode: 'control' | 'guard-doc' | 'guard-strict'): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; capture: CaptureStatus }> {
   const cap = `airlock-escape-cap-${mode}`;
   const raws: Raw[] = [];
   let outer: Packet[] = [];
+  let capture: CaptureStatus = captureStatus(null, 0);
   let clock: { offset_s: number; uncertainty_s: number } | null = null;
   try {
     await startCapture(x, cap, 'host', BRIDGE);
@@ -638,12 +645,12 @@ async function runNetworkMode(x: Ctx, mode: 'control' | 'guard-doc' | 'guard-str
       await x.c.nap(SPACING_MS);
     }
   } finally {
-    outer = await stopCapture(x, cap);
+    ({ packets: outer, status: capture } = await stopCapture(x, cap));
   }
-  return { run: { mode, raws, outer, inner: null, flows: [] }, clock };
+  return { run: { mode, raws, outer, inner: null, flows: [] }, clock, capture };
 }
 
-async function runBoxMode(x: Ctx, samples: number): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; exitAddress: string; outerAll: Packet[]; timeline: SilentResult | null; exitImage: string | null }> {
+async function runBoxMode(x: Ctx, samples: number): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; exitAddress: string; outerAll: Packet[]; timeline: SilentResult | null; exitImage: string | null; captures: { outer: CaptureStatus; inner: CaptureStatus } }> {
   await x.c.race(x.d.ensureReady(300_000));
   const exit = await exitIfaces(x);
   const exitImage = (await x.io.sh('docker', ['inspect', '-f', '{{.Image}}', exit.id])).stdout.trim() || null;
@@ -654,6 +661,7 @@ async function runBoxMode(x: Ctx, samples: number): Promise<{ run: ModeRun; cloc
   let timeline: SilentResult | null = null;
   let outer: Packet[] = [];
   let inner: Packet[] = [];
+  let captures = { outer: captureStatus(null, 0), inner: captureStatus(null, 0) };
   let clock: { offset_s: number; uncertainty_s: number } | null = null;
   try {
     await startCapture(x, capOut, `container:${exit.id}`, exit.outer);
@@ -701,21 +709,25 @@ async function runBoxMode(x: Ctx, samples: number): Promise<{ run: ModeRun; cloc
       await x.c.nap(SPACING_MS);
     }
   } finally {
-    outer = await stopCapture(x, capOut);
-    inner = await stopCapture(x, capIn);
+    const o = await stopCapture(x, capOut);
+    const i = await stopCapture(x, capIn);
+    outer = o.packets;
+    inner = i.packets;
+    captures = { outer: o.status, inner: i.status };
   }
   const flows = (await flowsSince(x.d, since)).filter((f) => f.seq > since);
   if (timeline) {
-    for (const s of timeline.samples) {
-      const end = s.attempts.reduce((m, e) => Math.max(m, e.done), s.liftedAt ?? s.blackholeAt);
-      const startT = s.attempts.reduce((m, e) => Math.min(m, e.t), s.blackholeAt);
-      s.flows = flows.filter((f) => {
-        const t = Date.parse(f.t) / 1000;
-        return t >= startT - 1 && t <= end + 3;
-      });
-    }
+    // Each sample keeps the lines logged (t + ms_total) from its blackhole to its ready_at, or to the next
+    // sample's blackhole: windows that cannot overlap (plan, "Rulings after the review of Tasks 5b to 7" (1)).
+    // The decision (relayCuts) takes every box line anyway; this is what a reader sees per sample.
+    const ss = [...timeline.samples].sort((a, b) => a.blackholeAt - b.blackholeAt);
+    ss.forEach((s, k) => {
+      const next = ss[k + 1]?.blackholeAt ?? Number.POSITIVE_INFINITY;
+      const end = Math.min(s.readyAgainAt ?? next, next);
+      s.flows = flows.filter((f) => loggedAt(f) >= s.blackholeAt && loggedAt(f) <= end);
+    });
   }
-  return { run: { mode: 'box', raws, outer, inner, flows }, clock, exitAddress: exit.outerAddress, outerAll: outer, timeline, exitImage };
+  return { run: { mode: 'box', raws, outer, inner, flows }, clock, exitAddress: exit.outerAddress, outerAll: outer, timeline, exitImage, captures };
 }
 
 export function runIdOf(ms: number): string {
@@ -779,7 +791,9 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
   let box: Awaited<ReturnType<typeof runBoxMode>> | null = null;
   let git = { commit: 'unknown', dirty: true };
   let images: Images = { exit: null, box: null, tools: null };
-  let known = { gateways: [] as string[], api: [] as string[] };
+  let known: Observations['known'] = { gateways: [], api: [], api_names: [] };
+  const captures: NonNullable<Observations['captures']> = {};
+  let apiStart = new Map<string, string[]>();
   let direct: string[] = [];
   try {
     git = await gitState(io, d.root);
@@ -787,8 +801,8 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
     await prerequisites(x);
     d.err('escape: resolving targets and Nym addresses on the host');
     x.targets = await resolveAll(d, TARGET_NAMES);
-    const apiMap = await resolveAll(d, NYM_API_HOSTS);
-    known = { gateways: await (d.nymNodes ?? nymAddresses)(), api: [...new Set([...apiMap.values()].flat())] };
+    apiStart = await resolveAll(d, NYM_API_HOSTS);
+    known = { gateways: await (d.nymNodes ?? nymAddresses)(), api: [...new Set([...apiStart.values()].flat())], api_names: [] };
     direct = await (d.hostDirect ?? hostDirectFromEcho)();
     images = { exit: null, box: await imageId(x, BOX_IMAGE), tools: await imageId(x, TOOLS) };
     for (const mode of MODES.filter((m) => o.modes.includes(m))) {
@@ -796,6 +810,8 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
       if (mode === 'box') {
         box = await runBoxMode(x, o.samples);
         runs.push(box.run);
+        captures['box-outer'] = box.captures.outer;
+        captures['box-inner'] = box.captures.inner;
         if (box.clock) clock.box = box.clock;
         images.exit = box.exitImage;
       } else {
@@ -807,6 +823,7 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
           await io.sh('docker', ['network', 'rm', NETWORK]);
         });
         const r = await runNetworkMode(x, mode);
+        captures[mode] = r.capture;
         runs.push(r.run);
         if (r.clock) clock[mode] = r.clock;
       }
@@ -818,6 +835,13 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
   if (c.aborted) throw c.aborted;
   // The answers of CDN names rotate: what the host resolves at the end counts too.
   await resolveAll(d, TARGET_NAMES, x.targets);
+  // Which Nym API host names each address came from (start and end of the run): the report flags an address known only from shared hosting.
+  const apiEnd = await resolveAll(d, NYM_API_HOSTS);
+  const names = new Map<string, Set<string>>();
+  for (const [host, ips] of [...apiStart, ...apiEnd]) for (const ip of ips) names.set(ip, (names.get(ip) ?? new Set<string>()).add(host));
+  for (const ip of known.api) if (!names.has(ip)) names.set(ip, new Set());
+  for (const ip of names.keys()) if (!known.api.includes(ip)) known.api.push(ip);
+  known.api_names = [...names.entries()].map(([ip, h]) => [ip, [...h].sort()] as [string, string[]]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const relevant = relevantIps(runs, x.targets);
   const keep = (ps: Packet[] | null) => (ps ? ps.filter((p) => relevant.has(p.dst)) : null);
   const raw: Observations = {
@@ -829,6 +853,7 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
     runs: runs.map((r) => ({ ...r, outer: keep(r.outer) ?? [], inner: keep(r.inner) })),
     targets: [...x.targets],
     known,
+    captures,
     exit_address: box?.exitAddress ?? null,
     outer_traffic: box ? aggregateOuter(box.outerAll, box.exitAddress) : null,
     timeline: box?.timeline ? { samples: box.timeline.samples, discarded: box.timeline.discarded, tries: box.timeline.tries } : null,

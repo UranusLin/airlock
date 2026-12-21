@@ -1,6 +1,6 @@
 // Reading packet captures: `tcpdump -nn -q -tt -r <file>` text.
 
-import type { Packet } from './types.js';
+import type { CaptureStatus, Packet } from './types.js';
 
 const LINE = /^(\d+\.\d+) (IP6?) (\S+) > (\S+): (.*)$/;
 
@@ -33,4 +33,14 @@ export function parseTcpdump(text: string): Packet[] {
     out.push({ t: Number(t), proto, src: src.ip, dst: dst.ip, sport: src.port, dport: dst.port });
   }
   return out;
+}
+
+/** The status of a capture read back with `tcpdump -r`: ok only if tcpdump exited 0 and read at least one packet. */
+export function captureStatus(readExit: number | null, packets: number, stderr = ''): CaptureStatus {
+  const tail = stderr.split('\n').map((l) => l.trim()).filter((l) => l && !/^reading from file/.test(l)).slice(-2).join(' | ').slice(0, 300);
+  let error: string | null = null;
+  if (readExit === null) error = 'not read back (interrupted)';
+  else if (readExit !== 0) error = `tcpdump -r exit ${readExit}${tail ? `: ${tail}` : ''}`;
+  else if (packets === 0) error = 'no packet in the capture';
+  return { read_exit: readExit, packets, ok: error === null, error };
 }

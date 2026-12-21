@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { NYM_API_HOSTS, NYM_CLIENT_RESOLVERS, outerDestinations } from '../src/outer.js';
+import { isSharedHost, NYM_API_HOSTS, NYM_CLIENT_RESOLVERS, outerDestinations } from '../src/outer.js';
 import type { Packet } from '../src/types.js';
 
 const EXIT = '172.22.0.2';
@@ -22,7 +22,7 @@ describe('outer destinations', () => {
       p({ dst: '149.112.112.112', dport: 443 }),
     ];
     const d = outerDestinations(packets, EXIT, known);
-    expect(d.destinations).toEqual([
+    expect(d.destinations.map(({ address, class: c, packets: n, ports }) => ({ address, class: c, packets: n, ports }))).toEqual([
       { address: '85.17.179.216', class: 'nym-gateway', packets: 2, ports: ['tcp/9001'] },
       { address: '1.1.1.1', class: 'nym-client-resolver', packets: 1, ports: ['tcp/853'] },
       { address: '149.112.112.112', class: 'nym-client-resolver', packets: 1, ports: ['tcp/443'] },
@@ -43,5 +43,36 @@ describe('outer destinations', () => {
     expect(NYM_CLIENT_RESOLVERS.ips).toHaveLength(8);
     expect(NYM_CLIENT_RESOLVERS.ports).toEqual([443, 853]);
     expect(NYM_API_HOSTS).toEqual(expect.arrayContaining(['validator.nymtech.net', 'cdn1.media-platform.net', 'nym-frontdoor.global.ssl.fastly.net', 'nym-frontdoor.vercel.app']));
+  });
+
+  describe('how each destination was identified (review of Tasks 5b to 7, ruling 3)', () => {
+    it('records the source of the class; a gateway is in the node directory', () => {
+      const d = outerDestinations([p({}), p({ dst: '1.1.1.1', dport: 853 })], EXIT, known);
+      expect(d.destinations.find((x) => x.address === '85.17.179.216')).toMatchObject({ identified_by: expect.stringMatching(/node directory/), shared_hosting: false });
+      expect(d.destinations.find((x) => x.address === '1.1.1.1')).toMatchObject({ identified_by: expect.stringMatching(/resolver list.*443.*853/), shared_hosting: false });
+      expect(d.shared_hosting).toEqual([]);
+    });
+
+    it('a Nym API address resolved from a Nym-operated name is not shared hosting', () => {
+      const k = { ...known, apiNames: new Map([['92.39.63.14', ['validator.nymtech.net']]]) };
+      const x = outerDestinations([p({ dst: '92.39.63.14', dport: 443 })], EXIT, k).destinations[0];
+      expect(x).toMatchObject({ class: 'nym-api', shared_hosting: false, identified_by: expect.stringMatching(/validator\.nymtech\.net/) });
+    });
+
+    it('an address known only from a shared CDN name (Vercel, Fastly) is flagged shared hosting', () => {
+      const k = { gateways: new Set<string>(), api: new Set(['76.76.21.21']), apiNames: new Map([['76.76.21.21', ['vercel.app', 'nym-frontdoor.vercel.app']]]) };
+      const d = outerDestinations([p({ dst: '76.76.21.21', dport: 443 })], EXIT, k);
+      expect(d.destinations[0]).toMatchObject({ class: 'nym-api', shared_hosting: true, identified_by: expect.stringMatching(/vercel\.app/) });
+      expect(d.shared_hosting).toEqual(['76.76.21.21']);
+      expect(isSharedHost('pypi.global.ssl.fastly.net')).toBe(true);
+      expect(isSharedHost('cdn1.media-platform.net')).toBe(true);
+      expect(isSharedHost('validator.nymtech.net')).toBe(false);
+    });
+
+    it('when the name behind a Nym API address was not recorded (older runs), it cannot be told apart from shared hosting', () => {
+      const d = outerDestinations([p({ dst: '92.39.63.14', dport: 443 })], EXIT, known);
+      expect(d.destinations[0]).toMatchObject({ class: 'nym-api', shared_hosting: true, identified_by: expect.stringMatching(/not recorded/) });
+      expect(d.shared_hosting).toEqual(['92.39.63.14']);
+    });
   });
 });

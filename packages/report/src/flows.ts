@@ -60,7 +60,8 @@ export function stageOf(seq: number, ranges: StageRange[]): string {
   return ranges.find((r) => seq >= r.from && seq <= r.to)?.stage ?? 'between stages';
 }
 
-export function destRows(lines: FlowLine[], ranges: StageRange[]): DestRow[] {
+/** `owner`: lines whose stage is known from a run file (agent.json's matched flow ids), whatever the seq ranges say. */
+export function destRows(lines: FlowLine[], ranges: StageRange[], owner: ReadonlyMap<number, string> = new Map()): DestRow[] {
   const by = new Map<string, DestRow>();
   for (const l of lines) {
     const dest = lineDest(l);
@@ -75,7 +76,7 @@ export function destRows(lines: FlowLine[], ranges: StageRange[]): DestRow[] {
       const why = l.reason ?? 'refused';
       r.reasons[why] = (r.reasons[why] ?? 0) + n;
     }
-    const st = stageOf(l.seq, ranges);
+    const st = owner.get(l.id) ?? stageOf(l.seq, ranges);
     if (!r.stages.includes(st)) r.stages.push(st);
     by.set(key, r);
   }

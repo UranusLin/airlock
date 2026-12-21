@@ -15,6 +15,8 @@ export interface StageState {
   seq_from?: number;
   seq_to?: number;
   note?: string;
+  /** report stage: whether every part said PASS. */
+  pass?: boolean;
 }
 
 export interface TunnelSetup {
@@ -34,6 +36,8 @@ export interface Manifest {
   key: boolean;
   tunnel_setup: TunnelSetup | null;
   stages: Record<Stage, StageState>;
+  /** Each resume after `down`: the stage it resumed from, and the tunnel the earlier stages ran on (a resume starts a new tunnel and records its setup as `tunnel_setup`). */
+  resumes?: Array<{ from: Stage; at: string; previous_tunnel_setup: TunnelSetup | null }>;
 }
 
 /** runs/<id>/sourceip.json */

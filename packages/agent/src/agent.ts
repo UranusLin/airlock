@@ -45,6 +45,12 @@ export interface AgentFile {
   /** The step-to-line match was rebuilt from the committed flows.jsonl. */
   reassembled?: boolean;
   redecided_at?: string;
+  /**
+   * The match as the stage made it on the day, judged under the current
+   * rules (set by the first re-match, kept by later ones): `result` is what
+   * that match gives now, `recorded_result` what the file said then.
+   */
+  first_decision?: { result: 'PASS' | 'FAIL'; reasons: string[]; recorded_result: 'PASS' | 'FAIL'; decided_at: string; code_commit: string; flow_ids: Record<string, number[]> };
   /** Steps re-run later (e.g. evidence after the report), with their own flows and outer capture. */
   reruns?: Array<{ steps: StepName[]; started: string; finished: string; code_commit: string; code_dirty: boolean; flows: AgentFile['flows']; outer_destinations: AgentFile['outer_destinations']; result: 'PASS' | 'FAIL'; reasons: string[] }>;
 }
@@ -114,6 +120,13 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
   const steps: AgentStepOut[] = records.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
   const kept = a.reasons.filter((r) => !/no flow line matches|no tunnelled TCP line|did not go quiet/.test(r));
   const reasons = [...kept, ...stepEvidence(steps, flows)];
+  // The day's own match, judged by today's rule; only a file not yet re-matched still has it.
+  let first = a.first_decision;
+  if (!first && !a.reassembled) {
+    const was = [...kept, ...stepEvidence(a.steps, lines)];
+    first = { result: was.length === 0 ? 'PASS' : 'FAIL', reasons: was, recorded_result: a.result, decided_at: a.finished, code_commit: a.code_commit, flow_ids: Object.fromEntries(a.steps.map((s) => [s.step, s.flow_ids])) };
+  }
+  const baseNote = a.note.replace(/ Re-matched on .*$/s, '');
   return {
     ...a,
     steps,
@@ -122,7 +135,8 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
     flows: { total: flows.length, tunnelled: flows.filter((l) => l.verdict === 'tunnelled').length, refused: flows.filter((l) => l.verdict === 'refused').length, unattributed, seq_from: a.flows.seq_from, seq_to: flows.reduce((m, l) => Math.max(m, l.seq), a.flows.seq_from - 1) },
     reassembled: true,
     redecided_at: at,
-    note: `${a.note} Re-matched on ${at} from this run's flows.jsonl (reassembled): a line is written when its flow ends, so a connection still open when the box exited was logged after the agent stage had read the log.`,
+    ...(first ? { first_decision: first } : {}),
+    note: `${baseNote} Re-matched on ${at} from this run's flows.jsonl (reassembled): a line is written when its flow ends, so a connection still open when the box exited was logged after the agent stage had read the log.`,
   };
 }
 
@@ -132,6 +146,7 @@ export function assembleAgent(run: Pick<BoxRun, 'flows' | 'outer' | 'since' | 'c
   const { byStep, unattributed } = attribute(run.flows, printed.steps);
   const steps: AgentStepOut[] = printed.steps.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
   for (const w of wanted) if (!printed.steps.some((s) => s.step === w)) reasons.push(`step ${w} printed no result (agent exit code ${run.code}: ${run.errTail.split('\n').filter(Boolean).slice(-2).join(' | ').slice(0, 300)})`);
+  if (run.outer.capture && !run.outer.capture.ok) reasons.push(`exit's outer capture: ${run.outer.capture.error ?? 'not ok'} (tcpdump -r exit ${run.outer.capture.read_exit ?? 'not recorded'}, ${run.outer.capture.packets} packets): a capture that is missing, empty or unreadable proves nothing`);
   if (run.outer.other.length > 0) reasons.push(`exit's outer interface carried traffic to ${run.outer.other.length} destination(s) that are not Nym infrastructure`);
   const odd = run.flows.filter((l) => l.verdict !== 'tunnelled' && l.verdict !== 'refused');
   if (odd.length > 0) reasons.push(`${odd.length} flow line(s) neither tunnelled nor refused`);

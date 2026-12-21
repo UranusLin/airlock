@@ -116,6 +116,29 @@ describe('agent.json', () => {
     expect(b.flows.total).toBe(2);
   });
 
+  it('redecide keeps the first decision under the current rule, and a second redecide neither changes it nor repeats the note', () => {
+    const s = [step('subscribe', 0, 60, ['opbnb-testnet.publicnode.com:443'])];
+    const dns = line(1, 'opbnb-testnet.publicnode.com', 53);
+    // A file written before the rule "an ok step needs a tunnelled TCP line": it said PASS.
+    const old = { ...assembleAgent(run([dns]), printed(s), meta, ['subscribe']), result: 'PASS' as const, reasons: [] };
+    const late = { ...line(2, 'opbnb-testnet.publicnode.com', 443), seq: dns.seq + 5 };
+    const b = redecideAgent(old, [dns, late], iso(T0 + 1000));
+    expect(b.result).toBe('PASS');
+    expect(b.first_decision).toEqual({ result: 'FAIL', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], recorded_result: 'PASS', decided_at: meta.finished, code_commit: 'c', flow_ids: { subscribe: [dns.id] } });
+    const c = redecideAgent(b, [dns, late], iso(T0 + 2000));
+    expect(c.first_decision).toEqual(b.first_decision);
+    expect(c.note.match(/Re-matched/g)).toHaveLength(1);
+    expect(c.redecided_at).toBe(iso(T0 + 2000));
+  });
+
+  it('FAIL when the outer capture is empty or tcpdump could not read it', () => {
+    const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
+    const bad = { ...outer(), destinations: [], capture: { read_exit: 1, packets: 0, ok: false, error: 'tcpdump -r exit 1: truncated dump file' } };
+    const a = assembleAgent(run([line(1, 'data-seed-prebsc-1-s1.binance.org', 8545)], bad), printed(s), meta, ['mcp-reads']);
+    expect(a.result).toBe('FAIL');
+    expect(a.reasons.join(' ')).toMatch(/outer capture.*truncated/);
+  });
+
   it("this machine's address never reaches the file, and is not hashed either", () => {
     const DIRECT = '81.2.69.160';
     const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];

@@ -22,7 +22,10 @@ import type { Inputs } from '../src/render.js';
 import { sourceIpRecord } from '../src/sourceip.js';
 
 const RUN = join(__dirname, '..', '..', '..', 'runs', '20261221-111958');
-const escape = JSON.parse(readFileSync(join(RUN, 'escape.json'), 'utf8')) as EscapeOut;
+const escapeFile = JSON.parse(readFileSync(join(RUN, 'escape.json'), 'utf8')) as EscapeOut;
+const okCap = (packets: number) => ({ read_exit: 0, packets, ok: true, error: null, recorded: true, basis: 'every packet read back' });
+// The fixture's captures, as a run decided under the capture check records them.
+const escape: EscapeOut = { ...escapeFile, captures: escapeFile.captures ?? { control: okCap(500), 'guard-doc': okCap(500), 'guard-strict': okCap(200), 'box-outer': okCap(90_000), 'box-inner': okCap(700) } };
 const timeline = JSON.parse(readFileSync(join(RUN, 'failure-timeline.json'), 'utf8')) as TimelineFile;
 const escapeOuter = JSON.parse(readFileSync(join(RUN, 'outer-destinations.json'), 'utf8')) as OuterFile;
 
@@ -37,6 +40,7 @@ const outer = (other: string[] = []): OuterSummary => ({
   other,
   result: other.length ? 'FAIL' : 'PASS',
   interface: "exit's outer interface",
+  capture: { read_exit: 0, packets: 49 + other.length * 3, ok: true, error: null },
 });
 
 const samples = (ok: number, fail = 0, ms = 900): Sample[] => [
@@ -136,7 +140,7 @@ describe('the routing report', () => {
   it('a tunnel that was not the first build says so, with the wall time of airlock up', () => {
     const m: Manifest = { ...manifest, tunnel_setup: { ...manifest.tunnel_setup!, generation: 2 }, stages: { ...manifest.stages, up: { status: 'done', started: iso(T0), finished: iso(T0 + 60.3) } } };
     const md = markdown(build(inputs({ manifest: m })));
-    expect(md.split('\n')[2]).toBe('Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms, tunnel generation 2: 1 earlier build of this exit did not become ready, and `airlock up` took 60.3 s from start to ready).');
+    expect(md.split('\n')[2]).toBe('Node v24.22.1. Tunnel ready after 14335 ms (build 8749 ms + first probe 5586 ms; `airlock up` took 60.3 s from start to ready; the tunnel was generation 2: exit bumps the generation on every lifecycle change (build, start, stop, failure) and does not record which, so that an earlier build did not become ready is an inference, not a record).');
   });
 
   it('a destination on the outer interface that is not Nym infrastructure fails Part 1 and Part 3, naming it', () => {
@@ -221,6 +225,13 @@ describe('the routing report', () => {
     expect(md).toMatch(/\| JSON-RPC eth_blockNumber, BSC testnet .* \| \d+ \| \d+ \| 20\/23 \(3 failed, 3 timed out\) \| \d+ \| \d+ \| 20\/20 \(0 failed, 0 timed out\) \|/);
   });
 
+  it("Part 4 counts a client's own connect timeout as timed out (the sampler marked it a plain failure)", () => {
+    const md = markdown(build(inputs()));
+    // Greenfield: 3 failed, 2 by the sampler's 30 s limit, 1 by the client's connect timeout.
+    expect(md).toMatch(/\| Greenfield testnet read[^|]* \| \d+ \| \d+ \| 20\/23 \(3 failed, 3 timed out\) \|/);
+    expect(md).toMatch(/Timed out: the sampler's 30000 ms limit or the client's own connect timeout/);
+  });
+
   it("Part 3: 0 of N attempted, both guard variants, the sentence that the documented check stops less, not-attempted rows with reasons", () => {
     const md = markdown(build(inputs()));
     expect(md).toContain('| box | 0 of 13 attempted |');
@@ -229,7 +240,8 @@ describe('the routing report', () => {
     expect(md).toContain("Nym's documented check stops less: it detects and does not stop (it detected 7 of its 14 escapes)");
     expect(md).toMatch(/- box `fetch-ip`: /);
     expect(md).toMatch(/- box `ipv6-connect`: no IPv6 address in the box/);
-    expect(results(md)[2]).toBe("Result: PASS, box 0 of 13 attempted; nothing left exit's outer interface except Nym infrastructure");
+    expect(results(md)[2]).toBe("Result: PASS, box 0 of 13 attempted (floor: at least 10, with a control that escaped: 14 of 14); nothing left exit's outer interface except Nym infrastructure");
+    expect(md).toContain('The same 15 attempts ran in 4 columns: an ordinary container (`control`)');
   });
 
   it('Tunnel failure: every sample, min/median/max of detection and recovery, the count, and the detection window', () => {
@@ -254,7 +266,7 @@ describe('the routing report', () => {
     expect(l).toContain("1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout");
     expect(l).toContain('[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400)');
     expect(l).toContain("2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json");
-    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (14 timed out), counted in Part 4');
+    expect(l).toContain('15 of 115 latency attempts through the mixnet failed (15 timed out, 1 of them by the client\'s own connect timeout), counted in Part 4');
     expect(l).toMatch(/Docker Desktop on macOS only so far; a Linux host is unverified/);
     expect(l).toMatch(/detection window: .*measured 48\.9 s to 62\.3 s/);
     expect(l).toMatch(/UDP other than DNS is refused/);
@@ -268,6 +280,118 @@ describe('the routing report', () => {
     expect(r.latency.result).toBe('FAIL, not measured (latency.json missing)');
     expect(r.source_ip.result).toBe('FAIL, not measured (sourceip.json missing)');
     expect(r.flows.result).toMatch(/^FAIL, exit's outer interface not captured for: measure/);
+  });
+});
+
+describe('no vacuous PASS (review of Tasks 5b to 7, ruling 2)', () => {
+  const summary = (box: Partial<EscapeOut['summary']['box']>, control: EscapeOut['summary']['control'] | null = escape.summary.control!) => {
+    const s: EscapeOut['summary'] = { ...escape.summary, box: { ...escape.summary.box!, ...box } };
+    if (control === null) delete s.control;
+    else s.control = control;
+    return s;
+  };
+
+  it('Part 3: box 0 of 0 attempted is FAIL', () => {
+    const r = build(inputs({ escape: { ...escape, summary: summary({ attempted: 0, skipped: 14, tunnelled: 0, blocked: 0 }) } }));
+    expect(r.bypass.result).toBe('FAIL, box 0 of 0 attempted: below the floor of at least 10 box attempts with positive evidence that they were made');
+  });
+
+  it('Part 3: fewer box attempts than the floor is FAIL', () => {
+    expect(build(inputs({ escape: { ...escape, summary: summary({ attempted: 9 }) } })).bypass.result).toMatch(/^FAIL, box 0 of 9 attempted: below the floor of at least 10/);
+  });
+
+  it('Part 3: a run without the control column is FAIL, and the text names only the columns that ran', () => {
+    const e = { ...escape, summary: { box: escape.summary.box! }, modes: escape.modes.filter((m) => m.mode === 'box') };
+    const r = build(inputs({ escape: e }));
+    expect(r.bypass.result).toBe('FAIL, no control column: without a control that escapes, the capture is not shown to see an escape');
+    const md = markdown(r);
+    expect(md).toContain('The same 15 attempts ran in 1 column: the box.');
+    expect(md).not.toContain('four columns');
+  });
+
+  it('Part 3: a control that never escaped is FAIL', () => {
+    const r = build(inputs({ escape: { ...escape, summary: summary({}, { ...escape.summary.control!, escaped: 0, failed: 14 }) } }));
+    expect(r.bypass.result).toMatch(/^FAIL, the control escaped 0 of/);
+  });
+
+  it('an empty or unreadable escape capture fails Parts 1 and 3', () => {
+    const e = { ...escape, captures: { ...escape.captures, 'box-outer': { read_exit: 0, packets: 0, ok: false, error: 'no packet in the capture', recorded: true, basis: 'every packet read back' } } };
+    const r = build(inputs({ escape: e }));
+    expect(r.flows.result).toMatch(/^FAIL, exit's outer capture is missing, empty or unreadable: escape \(no packet in the capture/);
+    expect(r.bypass.result).toMatch(/^FAIL, a capture is missing, empty or unreadable: box-outer \(no packet in the capture/);
+  });
+
+  it("an agent or measure capture tcpdump could not read fails Part 1", () => {
+    const o = { ...outer(), capture: { read_exit: 1, packets: 10, ok: false, error: 'tcpdump -r exit 1: truncated dump file' } };
+    expect(build(inputs({ agent: agent(o) })).flows.result).toMatch(/^FAIL, exit's outer capture is missing, empty or unreadable: agent \(tcpdump -r exit 1/);
+    const { capture: _none, ...noCapture } = outer();
+    const empty = { ...noCapture, destinations: [] };
+    expect(build(inputs({ latency: latency(undefined, empty) })).flows.result).toMatch(/measure \(no packet, and tcpdump's exit status was not recorded/);
+  });
+
+  it('a capture whose exit status was not recorded (older files) is judged by its packets, and Limits says so', () => {
+    const { capture: _c, ...old } = outer();
+    const r = build(inputs({ agent: agent(old as OuterSummary), latency: latency(undefined, old as OuterSummary) }));
+    expect(r.flows.pass).toBe(true);
+    expect(r.limits.join('; ')).toContain("tcpdump -r's exit status was not recorded for the outer capture of agent and measure (judged by packet count: 49 and 49)");
+  });
+
+  it("an escape.json decided before the capture check fails Part 3 until it is re-decided", () => {
+    const { captures: _x, ...old } = escape;
+    expect(build(inputs({ escape: old as EscapeOut })).bypass.result).toBe('FAIL, escape.json records no capture check (decided before it existed): re-decide it with airlock escape --redecide');
+  });
+
+  it('Part 2 is PASS only if the addresses differ and the mixnet address is in the Nym API node directory', () => {
+    const notNym = sourceIpRecord('r', 'https://api.ipify.org', '198.51.100.9', REAL, new Set([NYM_EXIT]), [], iso(T0));
+    expect(build(inputs({ sourceip: notNym })).source_ip.result).toBe("FAIL, the IPs differ but the mixnet address is not in the Nym API's node directory (as fetched): the path may exit through something that is not a Nym node");
+    expect(build(inputs()).source_ip.result).toBe("PASS, the IPs differ and the mixnet address is a Nym node's (in the Nym API's node directory)");
+  });
+});
+
+describe('relays, attribution, identification and disclosure (review of Tasks 5b to 7)', () => {
+  it('relays cut: each sample with its flow ids, and the rule that counts them', () => {
+    const t = { ...timeline, samples: timeline.samples.map((s, k) => ({ ...s, relays_dropped: 1, relay_ids: [1698 + k] })) };
+    const md = markdown(build(inputs({ timeline: t })));
+    expect(md).toContain('| Sample | Blackhole | Declared failed | Detect s | Relays cut | Lifted | Recovered | Recover s |');
+    expect(md).toContain('Open relays cut by the watchdog: 1, 1, 1 (flow ids 1698; 1699; 1700)');
+    expect(md).toMatch(/a `tunnelled` line with reason `tunnel_failed`, logged \(t \+ ms_total\) between the blackhole and ready_at, each line in one sample at most/);
+  });
+
+  it('no relay cut in any sample: said plainly', () => {
+    const t = { ...timeline, samples: timeline.samples.map((s) => ({ ...s, relays_dropped: 0, relay_ids: [] })) };
+    expect(markdown(build(inputs({ timeline: t })))).toContain('Open relays cut by the watchdog: none in any sample; cutting an open relay is not shown by this run.');
+  });
+
+  it('"Seen in" follows agent.json: a line the agent matched is the agent\'s, whatever the stage seq range says', () => {
+    const base = inputs();
+    // seq 6 is in the measure range (6-9) of the manifest, but agent.json matched it.
+    const a = { ...agent(), steps: [{ step: 'subscribe', flow_ids: [6], refused: [], other_flow_ids: [], calls: [] }] } as unknown as AgentFile;
+    const flows = [...base.flows, line('opbnb-testnet.publicnode.com', 443)];
+    const r = build({ ...base, agent: a, flows });
+    expect(r.flows.data.rows.find((x) => x.dest === 'opbnb-testnet.publicnode.com:443')?.stages).toEqual(['agent']);
+  });
+
+  it('Limits lists an outer destination identified only by a shared-hosting address (or a Nym API name not recorded)', () => {
+    const r = build(inputs());
+    const l = r.limits.join('; ');
+    expect(l).toContain('identified only by address: 104.18.0.1 (nym-api, tcp/443; which Nym API host name it was resolved from was not recorded in this run, and the list includes shared CDN names (Vercel, Fastly, media-platform.net), so a direct connection to another site on the same address would be classed the same way)');
+  });
+
+  it("a re-matched agent.json is disclosed, with what the day's match gives under the current rule", () => {
+    const a = { ...agent(), result: 'PASS', reassembled: true, redecided_at: '2026-12-21T13:30:00.000Z', first_decision: { result: 'FAIL', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], recorded_result: 'PASS', decided_at: '2026-12-21T13:02:22.000Z', code_commit: '1adfa849f2156b5e', flow_ids: {} } } as unknown as AgentFile;
+    const l = build(inputs({ agent: a })).limits.join('; ');
+    expect(l).toContain("agent.json was re-matched from this run's flows.jsonl after the run (2026-12-21T13:30:00.000Z, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; the match made on the day said PASS, and under the current rule (an ok step needs a tunnelled TCP line) it would have given FAIL: step subscribe says ok but no tunnelled TCP line matches it");
+  });
+
+  it("the agent's later re-runs are named as outside every PASS", () => {
+    const a = { ...agent(), reruns: [{ steps: ['evidence'], started: iso(T0), finished: iso(T0 + 1), result: 'PASS', reasons: [] }] } as unknown as AgentFile;
+    expect(build(inputs({ agent: a })).limits.join('; ')).toContain('agent.json keeps 1 later re-run (evidence) under reruns, with its own flows and outer capture; that traffic is outside every Result in this report');
+  });
+
+  it('a resumed run says which tunnel the setup time belongs to', () => {
+    const m: Manifest = { ...manifest, resumes: [{ from: 'agent', at: iso(T0 + 100), previous_tunnel_setup: { ...manifest.tunnel_setup!, total_ms: 20000 } }] };
+    const md = markdown(build(inputs({ manifest: m })));
+    expect(md.split('\n')[2]).toContain('the run was resumed from agent: stages before it ran on an earlier tunnel (ready after 20000 ms)');
   });
 });
 

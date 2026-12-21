@@ -11,6 +11,7 @@ import type { Abi, Hex, PublicClient, TransactionReceipt } from 'viem';
 
 import { tryAttempts } from './attempts.ts';
 import type { Attempt } from './attempts.ts';
+import { TESTNET_IDS } from './chains.ts';
 import type { EvmChain } from './chains.ts';
 import type { AgentCtx, Artifact, Call } from './steps.ts';
 
@@ -24,15 +25,23 @@ export function clientFor(chain: EvmChain): PublicClient {
   return createPublicClient({ chain: c, transport: http(chain.rpc, { retryCount: 0, timeout: RPC_TIMEOUT_MS }) }) as PublicClient;
 }
 
-/** eth_chainId must be the expected testnet before anything is signed. */
+/** Not retried: the RPC answered, and the answer is a chain Airlock never signs on. */
+class Refused extends Error {}
+
+/**
+ * The mainnet guard, before anything is signed: the chain id the RPC itself
+ * reports (eth_chainId) must be one of the testnets (97, 5611) and the one
+ * expected. A wrong id is refused at once; only a failed request is retried.
+ */
 export async function checkChain(ctx: AgentCtx, client: PublicClient, chain: EvmChain): Promise<Call> {
   const r = await tryAttempts(
     async () => {
       const id = await client.getChainId();
-      if (id !== chain.id) throw new Error(`the RPC reported chain id ${id}, expected ${chain.id}; refusing to sign`);
+      if (!TESTNET_IDS.has(id)) throw new Refused(`the RPC reported chain id ${id}, which is not one of the testnets 97, 5611; refusing to sign`);
+      if (id !== chain.id) throw new Refused(`the RPC reported chain id ${id}, expected ${chain.id}; refusing to sign`);
       return id;
     },
-    { max: RPC_ATTEMPTS, timeoutMs: RPC_TIMEOUT_MS, clock: ctx.clock, ...(ctx.signer ? { redact: ctx.signer.redact } : {}) },
+    { max: RPC_ATTEMPTS, timeoutMs: RPC_TIMEOUT_MS, clock: ctx.clock, retryIf: (e) => !(e instanceof Refused), ...(ctx.signer ? { redact: ctx.signer.redact } : {}) },
   );
   return { name: 'eth_chainId', chain: chain.id, ok: r.ok, attempts: r.attempts };
 }
@@ -98,14 +107,30 @@ export async function sendOnce(ctx: AgentCtx, client: PublicClient, chain: EvmCh
   };
 }
 
-/** The artifact's address on `chain`, deploying it first when it has none (needs the key). */
-export async function ensureDeployed(ctx: AgentCtx, client: PublicClient, chain: EvmChain, label: string, art: Artifact, ctorData: Hex = '0x'): Promise<{ address: Hex | null; deploy: Call | null }> {
+/**
+ * The artifact's address on `chain`. A recorded address is used only if the
+ * chain has contract code there (eth_getCode, recorded as its own call);
+ * without a recorded address the contract is deployed first (needs the key).
+ */
+export async function ensureDeployed(ctx: AgentCtx, client: PublicClient, chain: EvmChain, label: string, art: Artifact, ctorData: Hex = '0x'): Promise<{ address: Hex | null; deploy: Call | null; reason: string | null }> {
   const known = art.deployed[String(chain.id)];
-  if (known) return { address: known as Hex, deploy: null };
+  if (known) {
+    const r = await tryAttempts(
+      async () => {
+        const code = await client.getCode({ address: known as Hex });
+        if (!code || code === '0x') throw new Refused(`no contract code at the recorded address ${known} on chain ${chain.id}`);
+        return code;
+      },
+      { max: RPC_ATTEMPTS, timeoutMs: RPC_TIMEOUT_MS, clock: ctx.clock, retryIf: (e) => !(e instanceof Refused), ...(ctx.signer ? { redact: ctx.signer.redact } : {}) },
+    );
+    const check: Call = { name: `eth_getCode ${label}`, chain: chain.id, ok: r.ok, attempts: r.attempts };
+    const last = r.attempts[r.attempts.length - 1]?.error ?? '';
+    return r.ok ? { address: known as Hex, deploy: check, reason: null } : { address: null, deploy: check, reason: /no contract code/.test(last) ? `no contract code at the recorded address of ${label}` : `could not read the code at the recorded address of ${label}` };
+  }
   const data = `${art.bytecode}${ctorData.slice(2)}` as Hex;
   const s = await sendOnce(ctx, client, chain, `deploy ${label}`, { data });
   const address = s.receipt?.contractAddress ?? null;
-  return { address: address as Hex | null, deploy: s.call };
+  return { address: address as Hex | null, deploy: s.call, reason: address ? null : `${label} could not be deployed` };
 }
 
 export type { Abi };

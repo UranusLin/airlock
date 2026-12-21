@@ -27,7 +27,7 @@ export async function pay(ctx: AgentCtx): Promise<StepOutcome> {
   if (!calls[0]?.ok) return { status: 'failed', reason: 'could not confirm the chain id', calls, detail: {} };
   const token = await ensureDeployed(ctx, client, chain, 'AirlockTestToken', ctx.artifacts.token, encodeAbiParameters([{ type: 'uint256' }], [SUPPLY]));
   if (token.deploy) calls.push(token.deploy);
-  if (!token.address) return { status: 'failed', reason: 'the invoice token could not be deployed', calls, detail: {} };
+  if (!token.address) return { status: 'failed', reason: token.reason ?? 'the invoice token has no address', calls, detail: {} };
   const data = encodeFunctionData({ abi: ctx.artifacts.token.abi as Abi, functionName: 'transfer', args: [PAYEE, AMOUNT] });
   const s = await sendOnce(ctx, client, chain, 'transfer 1 ALT', { to: token.address as Hex, data });
   calls.push(s.call);
@@ -37,6 +37,6 @@ export async function pay(ctx: AgentCtx): Promise<StepOutcome> {
     tx: s.hash,
     chain: chain.id,
     calls,
-    detail: { token: token.address, token_deployed_now: token.deploy !== null, payee: PAYEE, amount: '1 ALT' },
+    detail: { token: token.address, token_deployed_now: token.deploy !== null && token.deploy.name.startsWith('deploy'), payee: PAYEE, amount: '1 ALT' },
   };
 }

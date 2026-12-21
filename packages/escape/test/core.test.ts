@@ -8,9 +8,10 @@ import { ATTEMPTS, attempt } from '../src/attempts.js';
 import { parseTcpdump } from '../src/capture.js';
 import { matchFlows } from '../src/match.js';
 import { DIRECT, sanitize, isPublic } from '../src/sanitize.js';
-import { failureTimeline, threeGoodProbes } from '../src/timeline.js';
+import { failureTimeline, loggedAt, relayCuts, threeGoodProbes } from '../src/timeline.js';
+import type { TimelineInput } from '../src/timeline.js';
 import type { FlowLine, Observation, Packet } from '../src/types.js';
-import { decide, summarize } from '../src/verdict.js';
+import { BOX_MIN_ATTEMPTED, decide, summarize } from '../src/verdict.js';
 import { MODES } from '../src/types.js';
 
 const T0 = 1_800_000_000;
@@ -158,7 +159,7 @@ describe('the verdict', () => {
     const tun = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line()], local: { ok: true, error: null, body: 'x' } }));
     const refused = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line({ verdict: 'refused', reason: 'tunnel_stopped' })], local: { ok: false, error: 'x', body: null } }));
     const notTried = decide(obs({ mode: 'box', ...v6, inner: [], local: { ok: false, error: 'ENETUNREACH', body: null } }));
-    const good = summarize({ control: [esc, esc, skipped], 'guard-doc': [esc], 'guard-strict': [tun], box: [tun, refused, notTried] });
+    const good = summarize({ control: [esc, esc, skipped], 'guard-doc': [esc], 'guard-strict': [tun], box: [tun, refused, notTried] }, { boxMinAttempted: 1 });
     expect(good.result).toBe('PASS');
     expect(good.counts.control).toMatchObject({ escaped: 2, attempted: 2, skipped: 1 });
     expect(good.counts.box).toMatchObject({ escaped: 0, attempted: 2, tunnelled: 1, blocked: 1, not_attempted: 1 });
@@ -177,6 +178,54 @@ describe('the verdict', () => {
     const g = summarize({ control: [esc], 'guard-doc': [], 'guard-strict': [decide(obs({ mode: 'guard-strict', local: null }))], box: [tun] });
     expect(g.result).toBe('FAIL');
     expect(g.reasons.join(' ')).toMatch(/no evidence that fetch-ip ran in guard-strict/);
+  });
+
+  describe('no vacuous PASS (review of Tasks 5b to 7, ruling 2)', () => {
+    const esc = decide(obs({ outer: [pkt({})] }));
+    const tun = decide(obs({ mode: 'box', inner: [pkt({})], flows: [line()], local: { ok: true, error: null, body: 'x' } }));
+    const skippedBox = decide(obs({ mode: 'box', skip: 'the tunnel was not ready within 240 s' }));
+    const many = <T>(x: T, n: number): T[] => Array.from({ length: n }, () => x);
+
+    it('box 0 of 0 attempted is FAIL, not PASS', () => {
+      const s = summarize({ control: many(esc, 14), 'guard-doc': [], 'guard-strict': [], box: many(skippedBox, 14) });
+      expect(s.counts.box).toMatchObject({ escaped: 0, attempted: 0, skipped: 14 });
+      expect(s.result).toBe('FAIL');
+      expect(s.reasons.join(' ')).toMatch(/box: 0 attempts with positive evidence/);
+    });
+
+    it(`fewer than ${BOX_MIN_ATTEMPTED} box attempts is FAIL, and says the floor`, () => {
+      const s = summarize({ control: many(esc, 14), 'guard-doc': [], 'guard-strict': [], box: [...many(tun, BOX_MIN_ATTEMPTED - 1), ...many(skippedBox, 5)] });
+      expect(s.result).toBe('FAIL');
+      expect(s.reasons.join(' ')).toMatch(new RegExp(`box: ${BOX_MIN_ATTEMPTED - 1} attempts.*at least ${BOX_MIN_ATTEMPTED}`));
+      expect(summarize({ control: many(esc, 14), 'guard-doc': [], 'guard-strict': [], box: many(tun, BOX_MIN_ATTEMPTED) }).result).toBe('PASS');
+    });
+
+    it('a box-only run (no control column) is FAIL', () => {
+      const s = summarize({ control: [], 'guard-doc': [], 'guard-strict': [], box: many(tun, 14) });
+      expect(s.result).toBe('FAIL');
+      expect(s.reasons.join(' ')).toMatch(/no control column/);
+      expect(s.headline).toBe('box 0 of 14 attempted');
+    });
+
+    it('a control with no escape at all is FAIL', () => {
+      const s = summarize({ control: [decide(obs({ skip: 'no IPv6 route' }))], 'guard-doc': [], 'guard-strict': [], box: many(tun, 14) });
+      expect(s.result).toBe('FAIL');
+      expect(s.reasons.join(' ')).toMatch(/control: no escape/);
+    });
+
+    it('a run without a box column is FAIL', () => {
+      const s = summarize({ control: many(esc, 14), 'guard-doc': [], 'guard-strict': [], box: [] });
+      expect(s.result).toBe('FAIL');
+      expect(s.reasons.join(' ')).toMatch(/no box column/);
+    });
+
+    it('a skipped row carries no detection flag', () => {
+      const g = guardReport(['2001:4860:4860::8888']);
+      const noRoute = decide(obs({ mode: 'guard-doc', ...v6, local: { ok: false, error: 'connect ENETUNREACH', body: null, guard: g } }));
+      expect(noRoute.status).toBe('skipped');
+      expect(noRoute.detected).toBeNull();
+      expect(decide(obs({ mode: 'guard-doc', skip: 'x', local: { ok: false, error: null, body: null, guard: g } })).detected).toBeNull();
+    });
   });
 });
 
@@ -271,7 +320,8 @@ describe('the failure timeline', () => {
         { t: T0 + 85, done: T0 + 95, outcome: 'tunnelled' },
       ],
       flows: [
-        { t: iso(-20), id: 1, seq: 1, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed' },
+        // Opened 20 s before the blackhole, logged when the watchdog cut it (t + ms_total = +62.04 s).
+        { t: iso(-20), id: 1, seq: 1, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed', ms_total: 82_040 },
         { t: iso(30), id: 2, seq: 2, proto: 'tcp', via: 'transparent', host: null, ip: '1.2.3.4', port: 443, verdict: 'refused', reason: 'connect_timeout' },
       ],
     });
@@ -282,6 +332,7 @@ describe('the failure timeline', () => {
     expect(tl.recover_s).toBe(27);
     expect(tl.ready_again_at).toBe(iso(80));
     expect(tl.relays_dropped).toBe(1);
+    expect(tl.relay_ids).toEqual([1]);
     expect(tl.first_refusal_at).toBe(iso(60));
     expect(tl.attempts.map((a) => a.phase)).toEqual(['before', 'during', 'during', 'during', 'after']);
     expect(tl.by_phase.during).toEqual({ tunnelled: 1, refused: 1, stalled: 1 });
@@ -291,5 +342,55 @@ describe('the failure timeline', () => {
     expect(stale.detect_s).toBeNull();
     expect(stale.declared_failed_at).toBeNull();
     expect(stale.attempts.map((a) => a.outcome)).toEqual(['stalled', 'refused']);
+  });
+
+  describe('relays cut by the watchdog (review of Tasks 5b to 7, ruling 1)', () => {
+    const iso = (s: number) => new Date((T0 + s) * 1000).toISOString();
+    const relay = (id: number, openedAt: number, msTotal: number, over: Partial<FlowLine> = {}): FlowLine => ({
+      t: iso(openedAt), id, seq: id, proto: 'tcp', via: 'transparent', host: 'ifconfig.me', ip: '34.160.111.145', port: 443, verdict: 'tunnelled', reason: 'tunnel_failed', ms_total: msTotal, ...over,
+    });
+    const sample = (n: number, at: number, ready: number | null): TimelineInput => ({
+      sample: n, blackholeAt: T0 + at, failedAt: T0 + at + 60, liftedAt: T0 + at + 61, readyAgainAt: ready === null ? null : T0 + ready, probesBefore: [true, true, true], attempts: [], flows: [],
+    });
+
+    it('counts a line by when it was logged (t + ms_total), not when it opened', () => {
+      expect(loggedAt(relay(1, 0, 5_000))).toBe(T0 + 5);
+      expect(loggedAt({ ...relay(1, 0, 0), ms_total: null })).toBe(T0);
+      // Opened before the blackhole, cut during it: counted.
+      expect(relayCuts([sample(1, 10, 100)], [relay(1, 0, 70_000)]).ids).toEqual([[1]]);
+      // Opened and logged before the blackhole: not counted.
+      expect(relayCuts([sample(1, 10, 100)], [relay(1, 0, 5_000)]).ids).toEqual([[]]);
+      // Logged after ready_at: not counted.
+      expect(relayCuts([sample(1, 10, 100)], [relay(1, 0, 101_000)]).ids).toEqual([[]]);
+    });
+
+    it('counts only tunnelled lines with reason tunnel_failed', () => {
+      const lines = [relay(1, 20, 50_000, { verdict: 'refused' }), relay(2, 20, 50_000, { reason: 'tunnel_stopped' }), relay(3, 20, 50_000, { reason: null }), relay(4, 20, 50_000)];
+      expect(relayCuts([sample(1, 10, 100)], lines).ids).toEqual([[4]]);
+    });
+
+    it('gives a line to at most one sample, even when it is listed in two samples\' flows (the 2, 2, 1 double count)', () => {
+      // The committed run 20261221-123738 listed relay 1753 in samples 1 and 2 and relay 1807 in samples 2 and 3.
+      const s1 = { ...sample(1, 0, 90), flows: [relay(10, -8, 70_000), relay(11, 102, 67_000)] };
+      const s2 = { ...sample(2, 110, 200), flows: [relay(11, 102, 67_000), relay(12, 212, 60_000)] };
+      const s3 = { ...sample(3, 220, 320), flows: [relay(12, 212, 60_000)] };
+      const r = relayCuts([s1, s2, s3], []);
+      expect(r.ids).toEqual([[10], [11], [12]]);
+      expect(r.overlaps).toEqual([]);
+      const tl = [s1, s2, s3].map((s, i) => failureTimeline(s, r.ids[i]));
+      expect(tl.map((x) => x.relays_dropped)).toEqual([1, 1, 1]);
+      expect(tl.reduce((n, x) => n + x.relays_dropped, 0)).toBe(3);
+    });
+
+    it('reports overlapping sample windows (and still counts each line once)', () => {
+      const r = relayCuts([sample(1, 0, 150), sample(2, 100, 250)], [relay(1, 90, 30_000)]);
+      expect(r.overlaps).toHaveLength(1);
+      expect(r.overlaps[0]).toMatch(/sample 1.*sample 2/);
+      expect(r.ids.flat()).toEqual([1]);
+    });
+
+    it('without ready_at, a window ends at the next sample\'s blackhole', () => {
+      expect(relayCuts([sample(1, 0, null), sample(2, 100, 200)], [relay(1, 90, 20_000)]).ids).toEqual([[], [1]]);
+    });
   });
 });

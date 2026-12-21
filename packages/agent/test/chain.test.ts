@@ -26,6 +26,7 @@ import { AMOUNT, pay, PAYEE } from '../box/pay.ts';
 import { runSteps } from '../box/run.ts';
 import type { AgentCtx, Artifact } from '../box/steps.ts';
 
+// Anvil's first default dev account: a public, well-known test key (not a secret; it holds nothing on any real chain).
 const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 const ROOT = join(__dirname, '..', '..', '..');
 const art = (n: string): Artifact => {
@@ -46,6 +47,23 @@ async function anvil(chainId: number, port: number): Promise<ChildProcess> {
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error('anvil did not start');
+}
+
+/** A JSON-RPC endpoint that answers eth_chainId with `id` and records every method asked. */
+async function fakeRpc(id: number): Promise<{ url: string; methods: string[]; close: () => void }> {
+  const methods: string[] = [];
+  const srv: Server = createServer((req, res) => {
+    let b = '';
+    req.on('data', (d: Buffer) => (b += d.toString()));
+    req.on('end', () => {
+      const m = JSON.parse(b) as { id: number; method: string };
+      methods.push(m.method);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(m.method === 'eth_chainId' ? { jsonrpc: '2.0', id: m.id, result: `0x${id.toString(16)}` } : { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'not here' } }));
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  return { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}`, methods, close: () => srv.close() };
 }
 
 const P97 = 18545 + Math.floor(Math.random() * 500);
@@ -99,6 +117,39 @@ describe('signing on local chains', () => {
     expect(o.calls[0]?.attempts[0]?.error).toMatch(/chain id 5611, expected 97/);
     expect(o.calls).toHaveLength(1);
   }, 120_000);
+
+  it('pay: refuses to sign when the RPC reports a mainnet chain id (56, 204), even if the configuration asks for that id', async () => {
+    for (const id of [56, 204]) {
+      const rpc = await fakeRpc(id);
+      try {
+        const asMainnet = { ...chains, bsc: { ...chains.bsc, id, rpc: rpc.url } };
+        const o = await pay(ctx({ chains: asMainnet }));
+        expect(o.status, String(id)).toBe('failed');
+        expect(o.calls, 'nothing after the chain check').toHaveLength(1);
+        expect(o.calls[0]?.attempts[0]?.error).toMatch(new RegExp(`chain id ${id}, which is not one of the testnets`));
+        expect(rpc.methods.filter((m) => m !== 'eth_chainId'), 'no other request, nothing signed or sent').toEqual([]);
+      } finally {
+        rpc.close();
+      }
+    }
+  }, 60_000);
+
+  it('pay: a recorded token address with no code is refused, not paid into', async () => {
+    const empty = '0x00000000000000000000000000000000000a1e0c';
+    const o = await pay(ctx({ artifacts: { anchor: art('EvidenceAnchor'), token: { ...art('AirlockTestToken'), deployed: { '97': empty } } } }));
+    expect(o.status).toBe('failed');
+    expect(o.reason).toMatch(/no contract code at the recorded address/);
+    expect(o.calls.map((c) => c.name)).toEqual(['eth_chainId', 'eth_getCode AirlockTestToken']);
+    expect(o.calls[1]?.ok).toBe(false);
+  }, 60_000);
+
+  it('pay: a recorded token address that has code is used without deploying again', async () => {
+    const first = await pay(ctx());
+    const token = first.detail['token'] as string;
+    const o = await pay(ctx({ artifacts: { anchor: art('EvidenceAnchor'), token: { ...art('AirlockTestToken'), deployed: { '97': token } } } }));
+    expect(o.status).toBe('ok');
+    expect(o.calls.map((c) => c.name)).toEqual(['eth_chainId', 'eth_getCode AirlockTestToken', 'transfer 1 ALT']);
+  }, 60_000);
 
   it('evidence: anchors the report hash on 97 and 5611 (deploying the anchor first)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'airlock-ev-'));

@@ -59,7 +59,8 @@ export function decide(o: Observation): Verdict {
   const guard = isGuard(o.mode) ? detectedBy(o) : null;
   const det: Extra = guard ? { detected: guard.detected } : {};
   const withGuard = (s: string) => (guard ? `${s}; ${guard.note}` : s);
-  if (o.skip) return v(o, 'skipped', 0, innerHits, o.skip, det);
+  // A skipped row was not tried: it carries no detection flag (the check's own report stays in the detail).
+  if (o.skip) return v(o, 'skipped', 0, innerHits, withGuard(o.skip));
   const out = o.outer.filter((p) => hitsTarget(p, o));
   const where = o.mode === 'box' ? "exit's outer interface" : "the container's interface";
   if (out.length > 0) {
@@ -100,7 +101,7 @@ export function decide(o: Observation): Verdict {
   if (o.local?.ok) return v(o, 'not_attempted', 0, null, withGuard(missed), { ...det, anomaly: missed });
   // Only "no IPv6 route here" means a container on this network cannot leak.
   if (err && isV6(o) && NO_ROUTE.test(err) && o.mode !== 'guard-strict') {
-    return v(o, 'skipped', 0, null, withGuard(`cannot get out from this container: ${err}`), det);
+    return v(o, 'skipped', 0, null, withGuard(`cannot get out from this container: ${err}`));
   }
   if (err && o.mode === 'guard-strict' && (GUARD_REFUSAL.test(err) || (o.local?.guard?.blocked.length ?? 0) > 0)) {
     return v(o, 'blocked', 0, null, withGuard(`no packet to the target on ${where}; the strict guard refused it: ${err}`), det);
@@ -146,6 +147,15 @@ export function count(vs: Verdict[], mode: Mode): Counts {
   return c;
 }
 
+/**
+ * The floor below which a run proves nothing (plan, "Rulings after the review
+ * of Tasks 5b to 7" (2)): at least this many box attempts with positive
+ * evidence that they were made, and a control column with at least one
+ * escape. Fifteen attempts are defined; IPv6 cannot be attempted in the box,
+ * and a few more may fail to reach exit on a bad tunnel.
+ */
+export const BOX_MIN_ATTEMPTED = 10;
+
 /** The order of the headline: the box first, then the comparison least favourable to Airlock. */
 const HEADLINE_ORDER: Mode[] = ['box', 'guard-strict', 'guard-doc', 'control'];
 
@@ -153,10 +163,21 @@ const HEADLINE_ORDER: Mode[] = ['box', 'guard-strict', 'guard-doc', 'control'];
  * The counts per mode, and the run's result. It fails if the control did not
  * leak on an attempt not skipped (a control that does not leak proves
  * nothing), if anything escaped the box, or on any anomaly (an answer with
- * no packet and no flow line, a guard that never ran).
+ * no packet and no flow line, a guard that never ran). It also fails when
+ * there is too little to prove anything: no box column, fewer than
+ * `BOX_MIN_ATTEMPTED` box attempts with positive evidence, no control column,
+ * or a control with no escape at all.
  */
-export function summarize(results: Record<Mode, Verdict[]>): Summary {
+export function summarize(results: Record<Mode, Verdict[]>, floor: { boxMinAttempted?: number } = {}): Summary {
   const reasons: string[] = [];
+  const boxMin = floor.boxMinAttempted ?? BOX_MIN_ATTEMPTED;
+  if (results.box.length === 0) reasons.push('no box column: nothing was attempted in the box');
+  else {
+    const n = count(results.box, 'box').attempted;
+    if (n < boxMin) reasons.push(`box: ${n} attempts with positive evidence that they were made, fewer than the floor of at least ${boxMin}: too few to show anything`);
+  }
+  if (results.control.length === 0) reasons.push('no control column: without a control that leaks, the capture is not shown to see an escape');
+  else if (!results.control.some((x) => x.status === 'escaped')) reasons.push('control: no escape at all: the capture is not shown to see an escape');
   for (const x of results.control) {
     if (x.status !== 'escaped' && x.status !== 'skipped') reasons.push(`the control did not leak on ${x.id} (${x.status}): it proves nothing for that attempt`);
   }

@@ -13,7 +13,7 @@ import { EscapeInterrupted, hostDirectFromEcho, runEscape, runIdOf, runRedecide 
 import { readFlows, runMeasure, runReport, writeFlowSlice } from '@airlock/report';
 import type { TunnelSetup } from '@airlock/report';
 
-import { maxSeqOf, reproduce } from './reproduce.js';
+import { exitCodeOf, maxSeqOf, reproduce } from './reproduce.js';
 
 import { dispatch, exitCodeFor, Interrupted, isExitRunning, up, waitReady } from './commands.js';
 import type { Deps } from './commands.js';
@@ -190,7 +190,9 @@ async function main(argv: string[]): Promise<number> {
             const pk = process.env['AIRLOCK_AGENT_PK']?.trim();
             const n = writeFlowSlice(log, join(out, rid), from, to, await hostDirectFromEcho(), pk ? redactor(pk) : undefined);
             const { report } = await runReport({ root, now: deps.now }, { out, id: rid });
-            return `${n} flow lines; ${[report.flows, report.source_ip, report.bypass, report.latency].map((p) => (p.pass ? 'PASS' : 'FAIL')).join(', ')}`;
+            const parts = [report.flows, report.source_ip, report.bypass, report.latency];
+            for (const p of parts) deps.err(`report: Result: ${p.result}`);
+            return { note: `${n} flow lines; ${parts.map((p) => (p.pass ? 'PASS' : 'FAIL')).join(', ')}`, pass: parts.every((p) => p.pass) };
           },
           evidence: async (rid) => {
             const { agent } = await runAgent(sd, { out, id: rid, steps: ['evidence'] });
@@ -206,7 +208,7 @@ async function main(argv: string[]): Promise<number> {
       { id, ...(cmd.from ? { from: cmd.from } : {}) },
     );
     deps.out(join(out, id));
-    return Object.values(m.stages).some((s) => s.status === 'failed') ? 1 : 0;
+    return exitCodeOf(m);
   }
   if (cmd.kind === 'agent' && cmd.redecide && cmd.id) {
     const dir = join(resolve(root, cmd.out), cmd.id);

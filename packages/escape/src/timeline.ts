@@ -30,7 +30,11 @@ export interface TimelineInput {
   probesBefore: boolean[];
   /** Each request of the loop: when it started and when it ended. */
   attempts: Array<{ t: number; done: number; outcome: Outcome }>;
-  /** Flow lines written during the sample. */
+  /**
+   * Flow lines kept with the sample (candidates; runs before the review of
+   * Tasks 5b to 7 kept every line opened in a wide window that overlapped
+   * the next sample's). What counts is decided by `relayCuts`.
+   */
   flows: FlowLine[];
 }
 
@@ -40,7 +44,9 @@ export interface FailureSample {
   /** exit's own `failed_at` (null if it was not after the blackhole). */
   declared_failed_at: string | null;
   detect_s: number | null;
+  /** Open relays the watchdog cut: lines in `relay_ids` (see `relayCuts`). */
   relays_dropped: number;
+  relay_ids: number[];
   first_refusal_at: string | null;
   blackhole_lifted_at: string | null;
   ready_again_at: string | null;
@@ -55,7 +61,64 @@ export interface FailureSample {
 const iso = (s: number) => new Date(Math.round(s * 1000)).toISOString();
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-export function failureTimeline(i: TimelineInput): FailureSample {
+/**
+ * When exit wrote a flow line: `t` is when the flow opened, and a relay is
+ * logged when it ends, `ms_total` later (docs/exit.md; the line's `seq`
+ * follows this order).
+ */
+export function loggedAt(f: FlowLine): number {
+  return Date.parse(f.t) / 1000 + (f.ms_total ?? 0) / 1000;
+}
+
+/** A relay the watchdog cut: carried (`tunnelled`), ended with `tunnel_failed`. */
+const isCutRelay = (f: FlowLine) => f.verdict === 'tunnelled' && f.reason === 'tunnel_failed';
+
+/**
+ * The relays the watchdog cut, per sample (plan, "Rulings after the review of
+ * Tasks 5b to 7" (1)): a line counts for a sample only if it is `tunnelled`
+ * with reason `tunnel_failed` and was logged between that sample's blackhole
+ * and its `ready_at` (without `ready_at`: the next sample's blackhole). A line
+ * belongs to at most one sample (the first whose window holds it). Windows
+ * that overlap are reported. Candidates: `lines` (all box lines of the run)
+ * plus every sample's own `flows`.
+ */
+export function relayCuts(samples: TimelineInput[], lines: FlowLine[]): { ids: number[][]; overlaps: string[] } {
+  const byId = new Map<number, FlowLine>();
+  for (const f of [...lines, ...samples.flatMap((s) => s.flows)]) if (isCutRelay(f)) byId.set(f.id, f);
+  const sorted = [...byId.values()].sort((a, b) => a.seq - b.seq || a.id - b.id);
+  const order = samples.map((s, k) => k).sort((a, b) => (samples[a] as TimelineInput).blackholeAt - (samples[b] as TimelineInput).blackholeAt);
+  const end = (k: number): number => {
+    const s = samples[k] as TimelineInput;
+    if (s.readyAgainAt !== null) return s.readyAgainAt;
+    const pos = order.indexOf(k);
+    const next = order[pos + 1];
+    return next === undefined ? Number.POSITIVE_INFINITY : (samples[next] as TimelineInput).blackholeAt;
+  };
+  const overlaps: string[] = [];
+  for (let p = 0; p + 1 < order.length; p++) {
+    const a = samples[order[p] as number] as TimelineInput;
+    const b = samples[order[p + 1] as number] as TimelineInput;
+    if (end(order[p] as number) > b.blackholeAt) overlaps.push(`sample ${a.sample} (blackhole to ready_at) overlaps sample ${b.sample}'s blackhole`);
+  }
+  const taken = new Set<number>();
+  const ids = samples.map(() => [] as number[]);
+  for (const k of order) {
+    const s = samples[k] as TimelineInput;
+    for (const f of sorted) {
+      if (taken.has(f.id)) continue;
+      const at = loggedAt(f);
+      if (at >= s.blackholeAt && at <= end(k)) {
+        (ids[k] as number[]).push(f.id);
+        taken.add(f.id);
+      }
+    }
+  }
+  return { ids, overlaps };
+}
+
+/** One sample. `relayIds`: this sample's share of `relayCuts`; without it, the sample alone decides. */
+export function failureTimeline(i: TimelineInput, relayIds?: number[]): FailureSample {
+  const relays = relayIds ?? (relayCuts([i], []).ids[0] as number[]);
   const failed = i.failedAt !== null && i.failedAt >= i.blackholeAt ? i.failedAt : null;
   const lifted = i.liftedAt;
   const phaseOf = (t: number): Phase => (t < i.blackholeAt ? 'before' : lifted === null || t < lifted ? 'during' : 'after');
@@ -76,7 +139,8 @@ export function failureTimeline(i: TimelineInput): FailureSample {
     blackhole_at: iso(i.blackholeAt),
     declared_failed_at: failed === null ? null : iso(failed),
     detect_s: failed === null ? null : r1(failed - i.blackholeAt),
-    relays_dropped: i.flows.filter((f) => f.verdict === 'tunnelled' && f.reason === 'tunnel_failed').length,
+    relays_dropped: relays.length,
+    relay_ids: relays,
     first_refusal_at: firstRefusal === null ? null : iso(firstRefusal),
     blackhole_lifted_at: lifted === null ? null : iso(lifted),
     ready_again_at: i.readyAgainAt === null ? null : iso(i.readyAgainAt),
