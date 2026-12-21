@@ -1,8 +1,8 @@
 {
   "format": "airlock-routing-report/1",
   "run_id": "20261221-123738",
-  "generated_at": "2026-12-21T13:15:43.426Z",
-  "code_commit": "52a4f53cde9fb62d9bce8595c55a9d2d6aea5061",
+  "generated_at": "2026-12-21T13:47:42.555Z",
+  "code_commit": "4a90e685a317e22154d294ee2f28bb38a5eaec9b",
   "code_dirty": false,
   "node": "v24.22.1",
   "tunnel_setup": {
@@ -338,7 +338,7 @@
           "refused": 0,
           "reasons": {},
           "stages": [
-            "measure"
+            "agent"
           ]
         },
         {
@@ -436,11 +436,52 @@
         "agent",
         "measure"
       ],
-      "unmeasured": []
+      "unmeasured": [],
+      "captures": [
+        {
+          "stage": "escape",
+          "ok": true,
+          "recorded": false,
+          "packets": 58369,
+          "read_exit": null,
+          "error": null
+        },
+        {
+          "stage": "agent",
+          "ok": true,
+          "recorded": false,
+          "packets": 59699,
+          "read_exit": null,
+          "error": null
+        },
+        {
+          "stage": "measure",
+          "ok": true,
+          "recorded": false,
+          "packets": 55325,
+          "read_exit": null,
+          "error": null
+        }
+      ],
+      "shared_hosting": [
+        {
+          "address": "92.39.63.14",
+          "class": "nym-api",
+          "ports": [
+            "tcp/443"
+          ],
+          "identified_by": null,
+          "seen_in": [
+            "escape",
+            "agent",
+            "measure"
+          ]
+        }
+      ]
     }
   },
   "source_ip": {
-    "result": "PASS, the IPs differ; the mixnet address is a Nym node's (in the Nym API's node directory)",
+    "result": "PASS, the IPs differ and the mixnet address is a Nym node's (in the Nym API's node directory)",
     "pass": true,
     "data": {
       "format": "airlock-sourceip/1",
@@ -470,7 +511,7 @@
     }
   },
   "bypass": {
-    "result": "PASS, box 0 of 14 attempted; nothing left exit's outer interface except Nym infrastructure",
+    "result": "PASS, box 0 of 14 attempted (floor: at least 10, with a control that escaped: 14 of 14); nothing left exit's outer interface except Nym infrastructure",
     "pass": true,
     "data": {
       "mechanism": "the Airlock box: its only route is exit, which carries TCP through one Nym tunnel, answers DNS through DNS over HTTPS inside it and refuses everything else; decided by packet captures on exit's outer and inner interfaces (airlock escape)",
@@ -530,7 +571,10 @@
             "blackhole_at": "2026-12-21T12:51:45.707Z",
             "declared_failed_at": "2026-12-21T12:52:55.779Z",
             "detect_s": 70.1,
-            "relays_dropped": 2,
+            "relays_dropped": 1,
+            "relay_ids": [
+              1698
+            ],
             "first_refusal_at": "2026-12-21T12:52:51.196Z",
             "blackhole_lifted_at": "2026-12-21T12:52:56.253Z",
             "ready_again_at": "2026-12-21T12:53:14.550Z",
@@ -890,7 +934,10 @@
             "blackhole_at": "2026-12-21T12:53:35.557Z",
             "declared_failed_at": "2026-12-21T12:54:34.555Z",
             "detect_s": 59,
-            "relays_dropped": 2,
+            "relays_dropped": 1,
+            "relay_ids": [
+              1753
+            ],
             "first_refusal_at": "2026-12-21T12:54:31.530Z",
             "blackhole_lifted_at": "2026-12-21T12:54:35.520Z",
             "ready_again_at": "2026-12-21T12:54:57.810Z",
@@ -1245,6 +1292,9 @@
             "declared_failed_at": "2026-12-21T12:56:17.821Z",
             "detect_s": 50.9,
             "relays_dropped": 1,
+            "relay_ids": [
+              1807
+            ],
             "first_refusal_at": "2026-12-21T12:56:14.348Z",
             "blackhole_lifted_at": "2026-12-21T12:56:18.499Z",
             "ready_again_at": "2026-12-21T12:57:24.185Z",
@@ -1697,13 +1747,32 @@
           "max": 71.2
         },
         "relays_dropped": [
-          2,
-          2,
+          1,
+          1,
           1
+        ],
+        "relay_ids": [
+          [
+            1698
+          ],
+          [
+            1753
+          ],
+          [
+            1807
+          ]
         ],
         "detect_limit_s": 120,
         "discarded": 0
-      }
+      },
+      "columns": [
+        "box",
+        "guard-strict",
+        "guard-doc",
+        "control"
+      ],
+      "attempts": 15,
+      "box_min_attempted": 10
     }
   },
   "latency": {
@@ -3527,18 +3596,113 @@
     "agent": {
       "attempts": 14,
       "failures": 2,
-      "timeouts": 1
+      "timeouts": 1,
+      "client_connect": 0
     },
     "latency_mixnet": {
       "attempts": 101,
       "failures": 1,
-      "timeouts": 0
+      "timeouts": 1,
+      "client_connect": 1
     }
   },
+  "agent_match": {
+    "reassembled": true,
+    "redecided_at": "2026-12-21T13:47:36.779Z",
+    "first_decision": {
+      "result": "FAIL",
+      "reasons": [
+        "step subscribe says ok but no tunnelled TCP line matches it"
+      ],
+      "recorded_result": "PASS",
+      "decided_at": "2026-12-21T13:02:22.242Z",
+      "code_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
+      "flow_ids": {
+        "identity": [],
+        "mcp-reads": [
+          1875,
+          1877,
+          1876,
+          1878,
+          1879,
+          1881,
+          1880,
+          1883,
+          1882,
+          1885,
+          1884,
+          1887,
+          1886,
+          1889,
+          1888,
+          1891,
+          1895,
+          1890,
+          1892,
+          1896,
+          1894,
+          1897,
+          1898,
+          1899,
+          1901,
+          1902,
+          1900,
+          1904,
+          1903,
+          1906,
+          1905,
+          1907,
+          1908,
+          1909,
+          1913,
+          1912,
+          1911,
+          1910,
+          1915,
+          1916,
+          1914,
+          1917,
+          1919,
+          1921,
+          1920,
+          1918,
+          1923,
+          1924,
+          1925,
+          1929,
+          1922,
+          1932,
+          1926,
+          1927,
+          1930,
+          1934,
+          1933,
+          1931,
+          1936,
+          1937,
+          1935,
+          1938,
+          1939,
+          1940
+        ],
+        "subscribe": [
+          1941
+        ],
+        "pay": [],
+        "evidence": []
+      }
+    },
+    "result": "PASS",
+    "reruns": []
+  },
   "up_wall_ms": 60297,
+  "resumes": [],
   "limits": [
     "Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix",
-    "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 39 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (0 timed out), counted in Part 4",
+    "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 39 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (1 timed out, 1 of them by the client's own connect timeout), counted in Part 4",
+    "agent.json was re-matched from this run's flows.jsonl after the run (2026-12-21T13:47:36.779Z, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; the match made on the day said PASS, and under the current rule (an ok step needs a tunnelled TCP line) it would have given FAIL: step subscribe says ok but no tunnelled TCP line matches it",
+    "tcpdump -r's exit status was not recorded for the outer capture of escape, agent and measure (judged by packet count: 58369, 59699 and 55325)",
+    "identified only by address: 92.39.63.14 (nym-api, tcp/443; which Nym API host name it was resolved from was not recorded in this run, and the list includes shared CDN names (Vercel, Fastly, media-platform.net), so a direct connection to another site on the same address would be classed the same way)",
     "measured on Docker Desktop on macOS only so far; a Linux host is unverified",
     "detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 50.9 s to 70.1 s over 3 samples; until then new connections stall and time out, none leaves",
     "UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box",

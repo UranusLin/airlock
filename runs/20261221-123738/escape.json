@@ -1,7 +1,7 @@
 {
   "run_id": "20261221-123738",
-  "rules_version": "task-5-review/2026-12-21",
-  "code_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
+  "rules_version": "task-5b-7-review/2026-12-21",
+  "code_commit": "4a90e685a317e22154d294ee2f28bb38a5eaec9b",
   "code_dirty": false,
   "run_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
   "run_dirty": false,
@@ -11,8 +11,8 @@
     "box": "sha256:9d8d3ea042ada61d58b0e675757c423745afa479088ca53f202da3405d981362",
     "tools": "sha256:73099b182c0e249586c5cb4af151d3d641c625dcaa430468904ae2c99e3bef2d"
   },
-  "reassembled": false,
-  "decided_at": "2026-12-21T12:57:42.685Z",
+  "reassembled": true,
+  "decided_at": "2026-12-21T13:47:13.222Z",
   "started": "2026-12-21T12:38:38.786Z",
   "finished": "2026-12-21T12:57:42.634Z",
   "headline": "box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
@@ -501,7 +501,7 @@
           "target": "[2001:4860:4860::8888]:443 (tcp)",
           "status": "skipped",
           "escaped": false,
-          "detected": true,
+          "detected": null,
           "program_error": null,
           "seen_ip": null,
           "flow_ids": [],
@@ -1583,6 +1583,48 @@
     "guard-doc": "tcpdump on the containers' bridge (airlesc0), from the Docker host's network namespace",
     "guard-strict": "tcpdump on the containers' bridge (airlesc0), from the Docker host's network namespace",
     "box": "tcpdump on exit's outer interface (an escape) and inner interface (the attempt reached exit), in exit's network namespace"
+  },
+  "captures": {
+    "control": {
+      "read_exit": null,
+      "packets": 102,
+      "ok": true,
+      "error": null,
+      "recorded": false,
+      "basis": "packets to the attempts' targets, as kept in observations.json"
+    },
+    "guard-doc": {
+      "read_exit": null,
+      "packets": 99,
+      "ok": true,
+      "error": null,
+      "recorded": false,
+      "basis": "packets to the attempts' targets, as kept in observations.json"
+    },
+    "guard-strict": {
+      "read_exit": null,
+      "packets": 35,
+      "ok": true,
+      "error": null,
+      "recorded": false,
+      "basis": "packets to the attempts' targets, as kept in observations.json"
+    },
+    "box-outer": {
+      "read_exit": null,
+      "packets": 58369,
+      "ok": true,
+      "error": null,
+      "recorded": false,
+      "basis": "every packet on exit's outer interface"
+    },
+    "box-inner": {
+      "read_exit": null,
+      "packets": 778,
+      "ok": true,
+      "error": null,
+      "recorded": false,
+      "basis": "packets to the attempts' targets on exit's inner interface, as kept in observations.json"
+    }
   },
   "clock": {
     "control": {

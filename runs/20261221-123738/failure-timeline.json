@@ -1,7 +1,7 @@
 {
   "run_id": "20261221-123738",
-  "rules_version": "task-5-review/2026-12-21",
-  "code_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
+  "rules_version": "task-5b-7-review/2026-12-21",
+  "code_commit": "4a90e685a317e22154d294ee2f28bb38a5eaec9b",
   "code_dirty": false,
   "run_commit": "1adfa849f2156b5ee4379c2b139b99605b35718a",
   "run_dirty": false,
@@ -11,8 +11,8 @@
     "box": "sha256:9d8d3ea042ada61d58b0e675757c423745afa479088ca53f202da3405d981362",
     "tools": "sha256:73099b182c0e249586c5cb4af151d3d641c625dcaa430468904ae2c99e3bef2d"
   },
-  "reassembled": false,
-  "decided_at": "2026-12-21T12:57:42.685Z",
+  "reassembled": true,
+  "decided_at": "2026-12-21T13:47:13.222Z",
   "samples_wanted": 3,
   "tries": 3,
   "detect_limit_s": 120,
@@ -22,7 +22,10 @@
       "blackhole_at": "2026-12-21T12:51:45.707Z",
       "declared_failed_at": "2026-12-21T12:52:55.779Z",
       "detect_s": 70.1,
-      "relays_dropped": 2,
+      "relays_dropped": 1,
+      "relay_ids": [
+        1698
+      ],
       "first_refusal_at": "2026-12-21T12:52:51.196Z",
       "blackhole_lifted_at": "2026-12-21T12:52:56.253Z",
       "ready_again_at": "2026-12-21T12:53:14.550Z",
@@ -382,7 +385,10 @@
       "blackhole_at": "2026-12-21T12:53:35.557Z",
       "declared_failed_at": "2026-12-21T12:54:34.555Z",
       "detect_s": 59,
-      "relays_dropped": 2,
+      "relays_dropped": 1,
+      "relay_ids": [
+        1753
+      ],
       "first_refusal_at": "2026-12-21T12:54:31.530Z",
       "blackhole_lifted_at": "2026-12-21T12:54:35.520Z",
       "ready_again_at": "2026-12-21T12:54:57.810Z",
@@ -737,6 +743,9 @@
       "declared_failed_at": "2026-12-21T12:56:17.821Z",
       "detect_s": 50.9,
       "relays_dropped": 1,
+      "relay_ids": [
+        1807
+      ],
       "first_refusal_at": "2026-12-21T12:56:14.348Z",
       "blackhole_lifted_at": "2026-12-21T12:56:18.499Z",
       "ready_again_at": "2026-12-21T12:57:24.185Z",
