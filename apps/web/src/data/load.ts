@@ -309,7 +309,7 @@ function statsFrom(values: number[]): Stats | null {
   return { n: v.length, min: v[0]!, median, max: v[v.length - 1]! };
 }
 
-function buildTimeline(ft: J | null, rr: J | null, limits: string[]): TimelineView | null {
+function buildTimeline(ft: J | null, rr: J | null, limits: string[], flowLine: (id: number) => FlowLine | null): TimelineView | null {
   const tl = obj(obj(obj(rr?.bypass)?.data)?.timeline);
   const src = ft ?? tl;
   if (!src) return null;
@@ -337,6 +337,11 @@ function buildTimeline(ft: J | null, rr: J | null, limits: string[]): TimelineVi
       recoverS: num(s.recover_s),
       relaysDropped: num(s.relays_dropped),
       relayIds: arr(s.relay_ids).map(num).filter((x): x is number => x !== null),
+      relays: arr(s.relay_ids)
+        .map(num)
+        .filter((x): x is number => x !== null)
+        .map(flowLine)
+        .filter((x): x is FlowLine => !!x),
       byPhase,
     });
   }
@@ -455,7 +460,7 @@ function txsOf(v: unknown, chain: number | null): { hash: string; chain: number 
   return [];
 }
 
-function buildAgent(ag: J | null, known: Set<string>): AgentView | null {
+function buildAgent(ag: J | null, known: Set<string>, limits: string[]): AgentView | null {
   if (!ag) return null;
   const steps: AgentStep[] = [];
   for (const sv of arr(ag.steps)) {
@@ -501,9 +506,22 @@ function buildAgent(ag: J | null, known: Set<string>): AgentView | null {
   const summary: Record<string, number> = {};
   for (const [k, v] of Object.entries(obj(ag.summary) ?? {})) if (typeof v === 'number') summary[k] = v;
   const fl = obj(ag.flows);
+  const fd = obj(ag.first_decision);
   return {
     key: bool(ag.key),
     result: str(ag.result),
+    reassembled: bool(ag.reassembled),
+    redecidedAt: str(ag.redecided_at),
+    firstDecision: fd
+      ? {
+          result: str(fd.result),
+          recordedResult: str(fd.recorded_result),
+          reasons: strs(fd.reasons).map((r) => redact(r, known)),
+          decidedAt: str(fd.decided_at),
+          codeCommit: str(fd.code_commit),
+        }
+      : null,
+    disclosure: limits.find((l) => /^agent\.json was re-matched/i.test(l)) ?? null,
     summary,
     steps,
     flowsTotal: num(fl?.total),
@@ -560,6 +578,16 @@ function addressesIn(data: unknown, out: Set<string>): void {
   }
 }
 
+function captureNote(esc: J | null): string | null {
+  const caps = obj(esc?.captures);
+  if (!caps) return null;
+  const unrecorded = Object.entries(caps).filter(([, c]) => obj(c)?.recorded === false);
+  if (!unrecorded.length) return null;
+  return `tcpdump's exit status was not recorded for ${unrecorded.length} of ${Object.keys(caps).length} captures of the escape suite (${unrecorded
+    .map(([k]) => k)
+    .join(', ')}); they were judged by the packets they kept.`;
+}
+
 export function loadRunDir(runId: string, dir: string): RunData {
   const files: Partial<Record<RunFile, J | null>> = {};
   for (const f of RUN_FILES) files[f] = readJson(dir, f);
@@ -575,11 +603,16 @@ export function loadRunDir(runId: string, dir: string): RunData {
     machine: str(rr?.machine),
     node: str(rr?.node),
     escape: buildEscape(files['escape.json'] ?? null, files['observations.json'] ?? null, known),
-    timeline: buildTimeline(files['failure-timeline.json'] ?? null, rr, limits),
+    timeline: buildTimeline(files['failure-timeline.json'] ?? null, rr, limits, (id) => {
+      for (const r of arr(files['observations.json']?.runs)) {
+        for (const f of arr(obj(r)?.flows)) if (num(obj(f)?.id) === id) return flowLineOf(f, known);
+      }
+      return null;
+    }),
     flows: buildFlows(rr, known),
     outer: buildOuter(files['outer-destinations.json'] ?? null, known),
     latency: buildLatency(files['latency.json'] ?? null, known),
-    agent: buildAgent(files['agent.json'] ?? null, known),
+    agent: buildAgent(files['agent.json'] ?? null, known, limits),
     sourceIp: buildSourceIp(files['sourceip.json'] ?? null, rr, known),
     parts: buildParts(rr, known),
     limits,
@@ -596,6 +629,8 @@ export function loadRunDir(runId: string, dir: string): RunData {
         }
       : null,
     knownAddresses: [],
+    corrections: existsSync(join(dir, 'CORRECTIONS.md')),
+    captureNote: captureNote(files['escape.json'] ?? null),
   };
   const inData = new Set<string>();
   addressesIn(data, inData);

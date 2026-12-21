@@ -28,6 +28,16 @@ function Section({ id, n, title, children }: { id: string; n: string; title: str
   );
 }
 
+function PartResult({ data, n, known }: { data: RunData; n: number; known: ReadonlySet<string> }) {
+  const p = data.parts.find((x) => x.part.startsWith(`${n}.`));
+  if (!p?.result) return null;
+  return (
+    <p className="result-line">
+      <span className="result-key">Part {n} result:</span> <Text text={p.result} known={known} />
+    </p>
+  );
+}
+
 export function App({ data }: { data: RunData }) {
   const known = useMemo(() => new Set(data.knownAddresses), [data.knownAddresses]);
   const assets = data.assets ?? {};
@@ -36,7 +46,7 @@ export function App({ data }: { data: RunData }) {
   const rawFiles = Object.entries(assets).filter(([k]) => k.startsWith('runs/'));
   return (
     <>
-      <a className="skip" href="#escape">
+      <a className="skip" href="#counts-cap">
         Skip to the evidence
       </a>
       <header className="masthead">
@@ -54,6 +64,63 @@ export function App({ data }: { data: RunData }) {
           Every time your agent reads the chain, its RPC provider learns a little more about you. Airlock leaves it nothing to
           leak.
         </p>
+        <p className="counts-cap" id="counts-cap">
+          Escape attempts that left outside the mixnet, by packet capture, out of those attempted:
+        </p>
+        <Headline escape={esc} />
+        <dl className="record">
+          <div>
+            <dt>Run</dt>
+            <dd>
+              <code>{data.runId}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Escape suite</dt>
+            <dd>{esc ? `${utc(esc.startedAt, true)} to ${utc(esc.finishedAt)}` : 'not in this run'}</dd>
+          </div>
+          <div>
+            <dt>Code: escape / report</dt>
+            <dd>
+              <code>{shortCommit(esc?.codeCommit)}</code> / <code>{shortCommit(data.reportCommit)}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Machine</dt>
+            <dd>{data.machine ?? 'not recorded'}</dd>
+          </div>
+          {data.parts.length ? (
+            <div>
+              <dt>Report parts 1 to 4</dt>
+              <dd>
+                {data.parts.map((p, i) => (
+                  <span key={p.part} className={`verdict ${p.pass ? 'verdict-pass' : 'verdict-fail'}`} title={p.part}>
+                    {i ? ' ' : ''}
+                    {p.pass ? 'PASS' : p.pass === false ? 'FAIL' : 'none'}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+        {data.captureNote ? (
+          <p className="record-note" data-testid="capture-note">
+            {data.captureNote}
+          </p>
+        ) : null}
+        {data.corrections ? (
+          <p className="record-note" data-testid="corrections">
+            This run has published corrections:{' '}
+            {assets[`runs/${data.runId}/CORRECTIONS.md`] ? (
+              <a href={assets[`runs/${data.runId}/CORRECTIONS.md`]}>
+                <code>runs/{data.runId}/CORRECTIONS.md</code>
+              </a>
+            ) : (
+              <code>runs/{data.runId}/CORRECTIONS.md</code>
+            )}{' '}
+            says what was published before, why it was wrong and what the files say now.
+          </p>
+        ) : null}
         <div className="intro">
           <p>
             The agent and every tool it starts (the unmodified BNB Chain MCP server, a child <code>curl</code>, a Python or Go
@@ -65,60 +132,22 @@ export function App({ data }: { data: RunData }) {
             the end, it is a viewer: the privacy belongs to the box, not to your browser.
           </p>
         </div>
-        <dl className="record">
-          <div>
-            <dt>Run</dt>
-            <dd>
-              <code>{data.runId}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Escape suite</dt>
-            <dd>
-              {esc ? `${utc(esc.startedAt, true)} to ${utc(esc.finishedAt)}` : 'not in this run'}
-            </dd>
-          </div>
-          <div>
-            <dt>Code (escape suite)</dt>
-            <dd>
-              <code>{shortCommit(esc?.codeCommit)}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Code (report)</dt>
-            <dd>
-              <code>{shortCommit(data.reportCommit)}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>Machine</dt>
-            <dd>{data.machine ?? 'not recorded'}</dd>
-          </div>
-          {data.parts.map((p) => (
-            <div key={p.part}>
-              <dt>Report part {p.part}</dt>
-              <dd>
-                <span className={`verdict ${p.pass ? 'verdict-pass' : 'verdict-fail'}`}>{p.pass ? 'PASS' : p.pass === false ? 'FAIL' : 'no result'}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
       </header>
 
       <main>
         <Section id="escape" n="1" title={esc ? `${esc.rows.length} ways out, ${esc.modes.length} containers` : 'Ways out'}>
           <p className="lede">
-            The same attempts to reach the internet ran in four containers. A packet capture decided each one: an attempt escaped
-            if a packet left towards its target outside the mixnet. Counts are out of the attempts with evidence that they were
-            made.
+            The same attempts to reach the internet ran in {esc ? esc.modes.length : 'four'} containers, counted at the top of the
+            page. A packet capture decided each one: an attempt escaped if a packet left towards its target outside the mixnet.
+            Counts are out of the attempts with evidence that they were made.
           </p>
-          <Headline escape={esc} />
           {s?.['guard-strict'] && s['guard-doc'] ? (
             <p className="aside">
               The strict guard is the comparison least favourable to Airlock. Nym's documented check stops less: it detects and does
               not stop.
             </p>
           ) : null}
+          <PartResult data={data} n={3} known={known} />
           <h3 className="sub">Replay, one row per attempt</h3>
           <Replay escape={esc} runId={data.runId} known={known} />
         </Section>
@@ -139,10 +168,12 @@ export function App({ data }: { data: RunData }) {
           <Flows flows={data.flows} known={known} />
           <h3 className="sub">Who the echo service saw</h3>
           <SourceIp sip={data.sourceIp} />
+          <PartResult data={data} n={2} known={known} />
         </Section>
 
         <Section id="latency" n="4" title="What the mixnet costs in time">
           <Latency latency={data.latency} />
+          <PartResult data={data} n={4} known={known} />
         </Section>
 
         <Section id="agent" n="5" title="The agent on BNB testnets">

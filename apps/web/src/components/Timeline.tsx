@@ -35,10 +35,22 @@ function Strip({ s, max, bound, index }: { s: TimelineSample; max: number; bound
       <div className="strip-head">
         <span className="strip-name">Sample {s.sample}</span>
         <span className="strip-facts">
-          blackhole at {utc(s.blackholeAt)}; declared failed after <strong>{n(detect, ' s')}</strong>; relays dropped{' '}
-          <strong>{n(s.relaysDropped)}</strong>
-          {s.relayIds.length ? ` (flow ${s.relayIds.join(', ')})` : ''}; a request completed again <strong>{n(s.recoverS, ' s')}</strong> after the
-          blackhole was lifted
+          blackhole at {utc(s.blackholeAt)}; declared failed after <strong>{n(detect, ' s')}</strong>; a request completed
+          again <strong>{n(s.recoverS, ' s')}</strong> after the blackhole was lifted
+        </span>
+        <span className="strip-cut">
+          open connections cut when it was declared failed: <strong>{n(s.relaysDropped)}</strong>
+          {s.relays.length
+            ? s.relays.map((r) => (
+                <span key={r.id ?? 0} className="strip-relay">
+                  {' '}
+                  (flow {r.id}, {r.host ?? 'destination not logged'}
+                  {r.port ? `:${r.port}` : ''}, opened {utc(r.t)}, {n(r.bytes_up)} B up, {n(r.bytes_down)} B down)
+                </span>
+              ))
+            : s.relayIds.length
+              ? ` (flow ${s.relayIds.join(', ')})`
+              : ''}
         </span>
       </div>
       <div className="strip-labels strip-labels-top" aria-hidden="true">
@@ -115,6 +127,18 @@ export function Timeline({ timeline }: { timeline: TimelineView | null }) {
         ))}
         <span className="axis-unit">seconds after the blackhole began</span>
       </div>
+      {(() => {
+        const cut = timeline.samples.flatMap((x) => x.relays);
+        if (!cut.length) return null;
+        const empty = cut.every((r) => r.bytes_up === 0 && r.bytes_down === 0);
+        return (
+          <p className="strip-note">
+            An open connection cut is a connection the box held open through the tunnel when exit declared the tunnel failed;
+            exit closed it. The byte counts are from its flow-log line.
+            {empty ? ' None of these had carried any data: 0 bytes each way.' : ''}
+          </p>
+        );
+      })()}
       <div className="table-scroll">
         <table className="stats">
           <caption>Across {timeline.samples.length} samples, all shown</caption>

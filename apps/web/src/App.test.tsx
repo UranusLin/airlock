@@ -93,6 +93,105 @@ describe('replay', () => {
   });
 });
 
+describe('round 2: re-decided run', () => {
+  it('calls a cut relay an open connection cut and shows its byte counts and flow id', () => {
+    const data = loadLatest(RUNS);
+    render(<App data={data} />);
+    const t = screen.getByTestId('timeline');
+    const sample = data.timeline!.samples.find((s) => s.relays.length > 0);
+    expect(sample).toBeTruthy();
+    const line = sample!.relays[0]!;
+    expect(t.textContent).toMatch(/open connections? cut/);
+    expect(t.textContent).not.toMatch(/relays dropped/i);
+    expect(t.textContent).toContain(`flow ${line.id}`);
+    expect(t.textContent).toContain(`${line.bytes_up} B up, ${line.bytes_down} B down`);
+  });
+
+  it('shows the agent decision on the day and the re-matched one, labelled, with the report disclosure', () => {
+    const dir = fixture((d) => {
+      editJson(d, 'agent.json', (j) => {
+        j.result = 'PASS';
+        j.redecided_at = '2026-12-21T13:47:36.779Z';
+        j.first_decision = { result: 'FAIL', recorded_result: 'PASS', reasons: ['step subscribe says ok but no tunnelled TCP line matches it'], decided_at: '2026-12-21T13:02:22.242Z', code_commit: '1adfa849f2156b5ee4379c2b139b99605b35718a' };
+      });
+      editJson(d, 'routing-report.json', (j) => {
+        j.limits = [...(j.limits ?? []).filter((l: string) => !/^agent\.json was re-matched/.test(l)), 'agent.json was re-matched from this run\'s flows.jsonl after the run (fixture sentence)'];
+      });
+    });
+    try {
+      render(<App data={loadRunDir('fixture', dir)} />);
+      const d = screen.getByTestId('agent-decision');
+      expect(d.textContent).toMatch(/re-matched/i);
+      expect(d.textContent).toMatch(/on the day/i);
+      expect(d.textContent).toContain('PASS');
+      expect(d.textContent).toContain('FAIL');
+      expect(d.textContent).toContain('step subscribe says ok but no tunnelled TCP line matches it');
+      expect(d.textContent).toContain('(fixture sentence)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('mentions and links CORRECTIONS.md only when the run has one', () => {
+    const withIt = fixture((d) => writeFileSync(join(d, 'CORRECTIONS.md'), '# Corrections\n'));
+    try {
+      const data = loadRunDir('fixture', withIt);
+      render(<App data={{ ...data, assets: { 'runs/fixture/CORRECTIONS.md': 'runs/fixture/CORRECTIONS.md' } }} />);
+      const c = screen.getByTestId('corrections');
+      expect(c.textContent).toContain('CORRECTIONS.md');
+      expect(c.querySelector('a[href="runs/fixture/CORRECTIONS.md"]')).not.toBeNull();
+    } finally {
+      rmSync(withIt, { recursive: true, force: true });
+    }
+    cleanup();
+    const without = fixture((d) => rmSync(join(d, 'CORRECTIONS.md'), { force: true }));
+    try {
+      render(<App data={loadRunDir('fixture', without)} />);
+      expect(screen.queryByTestId('corrections')).toBeNull();
+    } finally {
+      rmSync(without, { recursive: true, force: true });
+    }
+  });
+
+  it('says when capture exit statuses were not recorded', () => {
+    const dir = fixture((d) =>
+      editJson(d, 'escape.json', (j) => {
+        j.captures = { control: { read_exit: null, packets: 3, ok: true, error: null, recorded: false, basis: 'x' } };
+      }),
+    );
+    try {
+      render(<App data={loadRunDir('fixture', dir)} />);
+      expect(screen.getByTestId('capture-note').textContent).toMatch(/exit status was not recorded/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('shows no detection line on a guard-doc row whose detected is null', () => {
+    const dir = fixture((d) =>
+      editJson(d, 'escape.json', (j) => {
+        const gd = j.modes.find((m: any) => m.mode === 'guard-doc');
+        gd.attempts[0].status = 'skipped';
+        gd.attempts[0].detected = null;
+      }),
+    );
+    try {
+      const data = loadRunDir('fixture', dir);
+      render(<App data={data} />);
+      const id = data.escape!.rows[0]!.id;
+      expect(screen.getByTestId(`cell-${id}-guard-doc`).textContent).not.toMatch(/check (reported it|did not report it)/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('shows the Result line of each report part beside its section', () => {
+    const data = loadLatest(RUNS);
+    render(<App data={data} />);
+    for (const p of data.parts) if (p.result) expect(document.body.textContent).toContain(p.result);
+  });
+});
+
 describe('evidence', () => {
   it('shows the same packet counts as escape.json for every attempt and column', () => {
     const data = loadLatest(RUNS);

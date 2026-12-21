@@ -117,6 +117,8 @@ export interface TimelineSample {
   relaysDropped: number | null;
   /** flow ids of the relays cut, where the run records them */
   relayIds: number[];
+  /** the flow-log lines of those relays, from observations.json */
+  relays: FlowLine[];
   byPhase: Record<string, Record<string, number>> | null;
 }
 
@@ -228,9 +230,24 @@ export interface AgentStep {
   detail: Record<string, string>;
 }
 
+export interface AgentDecision {
+  /** what the match made on the day gives under the current rule */
+  result: string | null;
+  /** what was recorded on the day */
+  recordedResult: string | null;
+  reasons: string[];
+  decidedAt: string | null;
+  codeCommit: string | null;
+}
+
 export interface AgentView {
   key: boolean | null;
   result: string | null;
+  reassembled: boolean | null;
+  redecidedAt: string | null;
+  firstDecision: AgentDecision | null;
+  /** the report's Limits sentence about the re-match, if it has one */
+  disclosure: string | null;
   summary: Record<string, number>;
   steps: AgentStep[];
   flowsTotal: number | null;
@@ -277,6 +294,10 @@ export interface RunData {
   reproduce: { started: string | null; finished: string | null; key: boolean | null; stages: { name: string; status: string; note: string | null }[] } | null;
   /** every structured address in the run files; free text is redacted against it */
   knownAddresses: string[];
+  /** the run directory has a CORRECTIONS.md */
+  corrections: boolean;
+  /** set when the run's capture statuses say tcpdump's exit status was not recorded */
+  captureNote: string | null;
   /** repository path -> path in the build, for files the page links to */
   assets?: Record<string, string>;
 }

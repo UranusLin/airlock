@@ -61,6 +61,29 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('first screen at 1440x900: the four counts are visible on load', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  for (const mode of ['control', 'guard-doc', 'guard-strict', 'box']) {
+    const b = await page.getByTestId(`count-${mode}`).boundingBox();
+    expect(b, mode).not.toBeNull();
+    expect(b!.y, mode).toBeGreaterThanOrEqual(0);
+    expect(b!.y + b!.height, `${mode} bottom`).toBeLessThanOrEqual(900);
+    expect(b!.x + b!.width, `${mode} right`).toBeLessThanOrEqual(1440);
+  }
+});
+
+test('first screens at 390 px: the counts start within one and a half screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const b = await page.getByTestId('count-control').boundingBox();
+  expect(b!.y).toBeLessThanOrEqual(844 * 1.5);
+  const box = await page.getByTestId('count-box').boundingBox();
+  expect(box!.y).toBeLessThanOrEqual(844 * 1.5 + 400);
+});
+
 test('headline counts match escape.json', async ({ page }) => {
   const { dir } = resolveRunDir(RUNS);
   const escape = JSON.parse(readFileSync(join(dir, 'escape.json'), 'utf8'));

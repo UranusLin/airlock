@@ -1,5 +1,5 @@
 import type { AgentView, FlowsView, SourceIpView } from '../data/types.ts';
-import { Ip, Missing, Text, n } from '../format.tsx';
+import { Ip, Missing, Text, n, shortCommit, utc } from '../format.tsx';
 import { StepMark } from './StatusMark.tsx';
 
 const EXPLORER: Record<number, string> = {
@@ -42,7 +42,9 @@ export function Flows({ flows, known }: { flows: FlowsView | null; known: Readon
                   {r.refused ? `${n(r.tunnelled)} carried, ${n(r.refused)} refused` : n(r.tunnelled)}
                 </td>
                 <td data-label="Seen in">{r.stages.join(', ')}</td>
-                <td data-label="Reason">{reasons || <span className="dim">none</span>}</td>
+                <td data-label="Reason" className={reasons ? undefined : 'reason-none'}>
+                  {reasons || <span className="dim">none</span>}
+                </td>
               </tr>
             );
           })}
@@ -121,6 +123,58 @@ export function Agent({ agent, known }: { agent: AgentView | null; known: Readon
           ? `The agent's run produced ${n(agent.flowsTotal)} flow-log lines: ${n(agent.flowsTunnelled)} carried through the mixnet, ${n(agent.flowsRefused)} refused.`
           : ''}
       </p>
+      {agent.firstDecision || agent.reassembled ? (
+        <div className="decision" data-testid="agent-decision">
+          <table className="stack-table decision-table">
+            <caption>How this agent run was decided</caption>
+            <thead>
+              <tr>
+                <th scope="col">Decision</th>
+                <th scope="col">Result</th>
+                <th scope="col">When, code</th>
+              </tr>
+            </thead>
+            <tbody>
+              {agent.firstDecision ? (
+                <tr>
+                  <th scope="row" data-label="Decision">
+                    Matched on the day
+                  </th>
+                  <td data-label="Result">
+                    recorded <span className="verdict">{agent.firstDecision.recordedResult ?? 'not recorded'}</span>; under the
+                    current rule <span className="verdict">{agent.firstDecision.result ?? 'not recorded'}</span>
+                    {agent.firstDecision.reasons.length ? (
+                      <span className="dim">
+                        {' '}
+                        (<Text text={agent.firstDecision.reasons.join('; ')} known={known} />)
+                      </span>
+                    ) : null}
+                  </td>
+                  <td data-label="When, code" className="nowrap">
+                    {utc(agent.firstDecision.decidedAt, true)}, <code>{shortCommit(agent.firstDecision.codeCommit)}</code>
+                  </td>
+                </tr>
+              ) : null}
+              <tr>
+                <th scope="row" data-label="Decision">
+                  {agent.reassembled ? 'Re-matched from flows.jsonl after the run (shown below)' : 'As recorded (shown below)'}
+                </th>
+                <td data-label="Result">
+                  <span className="verdict">{agent.result ?? 'not recorded'}</span>
+                </td>
+                <td data-label="When, code" className="nowrap">
+                  {agent.redecidedAt ? utc(agent.redecidedAt, true) : ''}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          {agent.disclosure ? (
+            <p className="result-line">
+              <span className="result-key">From the report:</span> <Text text={agent.disclosure} known={known} />
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <ol className="steps">
         {agent.steps.map((s) => (
           <li key={s.step} className={`step step-${s.status}`} data-testid={`agent-${s.step}`}>

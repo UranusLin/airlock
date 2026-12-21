@@ -13,8 +13,9 @@ exit, the box, the `airlock` command, the escape suite (`airlock escape`,
 routing report (`airlock report`, `pnpm reproduce`) work. No testnet key has
 been supplied yet, so the agent's signing steps (identity, pay, evidence) and
 the signed-transaction latency flow have only run against local chains; in
-the committed runs they are `skipped: no key`. The web page comes next (see
-`docs/superpowers/plans/2026-12-21-airlock.md`).
+the committed runs they are `skipped: no key`. The web page (`apps/web`, see
+"Web page" below) is built from `runs/latest` and tested; it is not deployed
+yet.
 Built with AI coding assistants.
 
 ## Prerequisites

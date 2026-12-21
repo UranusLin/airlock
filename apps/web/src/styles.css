@@ -1296,10 +1296,6 @@ td {
   line-height: 1.5;
 }
 
-.limits li::first-letter {
-  text-transform: uppercase;
-}
-
 .limits li::marker {
   font-family: var(--mono);
 }
@@ -1476,6 +1472,10 @@ td {
     display: none;
   }
 
+  .flow-table td.reason-none {
+    display: none;
+  }
+
   .stats th,
   .stats td {
     padding-right: 10px;
@@ -1509,5 +1509,56 @@ td {
   .live-controls,
   .skip {
     display: none;
+  }
+}
+
+/* ---------- round 2 ---------- */
+
+.counts-cap {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+}
+
+.record-note {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  max-width: 110ch;
+  margin: 8px 0 0;
+}
+
+.strip-cut {
+  flex-basis: 100%;
+  color: var(--ink-2);
+}
+
+.strip-cut strong {
+  color: var(--ink);
+}
+
+.strip-note {
+  max-width: var(--measure);
+  font-size: 16px;
+  margin: 16px 0 0;
+}
+
+.decision {
+  margin: 0 0 22px;
+  max-width: 1100px;
+}
+
+.decision-table {
+  font-size: 13px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .nowrap {
+    white-space: normal;
   }
 }
