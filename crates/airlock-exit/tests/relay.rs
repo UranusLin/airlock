@@ -13,6 +13,7 @@ use tokio::net::TcpStream;
 const ECHO: &str = "93.184.216.34:443";
 const HOLD: &str = "1.0.0.1:7000";
 const GREET: &str = "1.0.0.2:7000";
+const SLOW: &str = "1.0.0.3:7000";
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
@@ -143,4 +144,27 @@ async fn traffic_keeps_a_relay_from_idling_out() {
     let lines = wait_lines(&st.log_path, 1, ms(1000)).await;
     assert_eq!(lines[0]["reason"], "idle_timeout");
     assert_eq!(lines[0]["bytes_up"], 8);
+}
+
+#[tokio::test]
+async fn relay_ends_promptly_when_upstream_shutdown_never_completes() {
+    // The Nym stream's shutdown sends FIN but stays pending until the socket
+    // is fully closed (TIME_WAIT). Both ends closing must still end the relay
+    // at once, not at the linger.
+    let st = start(Opts::default()).await;
+    st.factory
+        .set_behavior(SLOW.parse().unwrap(), Behavior::EchoSlowShutdown);
+    let mut s = connected(st.connect, SLOW).await;
+    s.write_all(b"abc").await.unwrap();
+    s.shutdown().await.unwrap();
+    let mut back = Vec::new();
+    tokio::time::timeout(ms(1000), s.read_to_end(&mut back))
+        .await
+        .expect("upstream end of stream must reach the client")
+        .unwrap();
+    assert_eq!(back, b"abc");
+    let lines = wait_lines(&st.log_path, 1, ms(1500)).await;
+    assert_eq!(lines.len(), 1, "relay must end when both sides closed");
+    assert!(lines[0]["reason"].is_null(), "{}", lines[0]);
+    assert!(lines[0]["ms_total"].as_u64().unwrap() < 1500);
 }

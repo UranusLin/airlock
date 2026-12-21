@@ -27,6 +27,10 @@ pub enum Behavior {
     /// Connects; the far end sends these bytes, ends its sending side, then
     /// reads and discards without ever closing.
     SendAndHalfClose(&'static [u8]),
+    /// Like `Echo`, but the near end's shutdown behaves like the Nym tunnel's
+    /// stream (tokio-smoltcp): it sends the end of stream at once, then stays
+    /// pending until the socket is fully closed, which here is never.
+    EchoSlowShutdown,
 }
 
 #[derive(Default)]
@@ -81,6 +85,17 @@ impl Tunnel for FakeTunnel {
                     tokio::spawn(hold_open(far, Some(bytes)));
                     Ok(Box::new(near) as BoxStream)
                 }
+                Behavior::EchoSlowShutdown => {
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(async move {
+                        let (mut r, mut w) = tokio::io::split(far);
+                        let _ = tokio::io::copy(&mut r, &mut w).await;
+                    });
+                    Ok(Box::new(SlowShutdown {
+                        inner: near,
+                        sent: false,
+                    }) as BoxStream)
+                }
                 Behavior::Hang => std::future::pending().await,
                 Behavior::Refuse => Err(DialError::Unreachable(
                     io::ErrorKind::ConnectionRefused.into(),
@@ -110,6 +125,48 @@ impl Tunnel for FakeTunnel {
                 Err(_) => "dropped".into(),
             }
         })
+    }
+}
+
+/// A stream whose shutdown sends the end of stream, then never completes.
+struct SlowShutdown {
+    inner: tokio::io::DuplexStream,
+    sent: bool,
+}
+
+impl tokio::io::AsyncRead for SlowShutdown {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl tokio::io::AsyncWrite for SlowShutdown {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<io::Result<usize>> {
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<io::Result<()>> {
+        if !self.sent {
+            let _ = std::pin::Pin::new(&mut self.inner).poll_shutdown(cx);
+            self.sent = true;
+        }
+        std::task::Poll::Pending
     }
 }
 

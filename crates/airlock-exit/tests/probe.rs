@@ -186,3 +186,20 @@ async fn a_rebuild_that_hangs_is_abandoned_and_retried() {
     st.factory.open_gate();
     assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
 }
+
+#[tokio::test]
+async fn probes_run_on_a_fixed_schedule_not_after_each_timeout() {
+    // Interval 300 ms, timeout 250 ms. A dead tunnel from the start: probes at
+    // 300 and 600 ms fail at 550 and 850 ms. Sleeping a full interval after
+    // each timeout would put the second failure at 1100 ms.
+    let mut opts = probing(300);
+    opts.exit_opts.probe_timeout = ms(250);
+    opts.exit_opts.backoff = vec![ms(5000)];
+    let st = start(opts).await;
+    let t0 = Instant::now();
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Hang);
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    let took = t0.elapsed();
+    assert!(took < ms(1000), "detection took {took:?}");
+}

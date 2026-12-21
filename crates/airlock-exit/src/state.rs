@@ -309,7 +309,8 @@ impl Exit {
         ok
     }
 
-    /// Probes the ready tunnel of `generation` every `every`; after
+    /// Probes the ready tunnel of `generation` on a fixed schedule, every
+    /// `every` (a slow probe does not push the next one back); after
     /// `probe_failures` consecutive failures, fails it.
     async fn probe_loop(
         self: Arc<Self>,
@@ -318,8 +319,10 @@ impl Exit {
         every: Duration,
     ) {
         let mut failures = 0;
+        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            tokio::time::sleep(every).await;
+            ticks.tick().await;
             if !self.is_ready_at(generation) {
                 return;
             }
@@ -383,7 +386,11 @@ impl Exit {
                     continue;
                 }
             };
-            let ok = self.probe(tunnel.as_ref()).await;
+            let still_current = {
+                let inner = self.lock();
+                inner.generation == generation && inner.phase == Phase::Failed
+            };
+            let ok = still_current && self.probe(tunnel.as_ref()).await;
             let (installed, current) = {
                 let mut inner = self.lock();
                 let current = inner.generation == generation && inner.phase == Phase::Failed;

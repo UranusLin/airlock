@@ -402,6 +402,12 @@ fn static_reason(r: &str) -> &'static str {
     }
 }
 
+/// How long a pipe waits for its half-close to complete. The Nym tunnel's
+/// stream (tokio-smoltcp) sends FIN on the first poll of `shutdown` but stays
+/// pending until the socket is fully closed (after TIME_WAIT), so the wait is
+/// bounded: the FIN is out, and the direction counts as done.
+const HALF_CLOSE_WAIT: Duration = Duration::from_millis(250);
+
 /// Copies `r` to `w` until end of stream, then ends `w`'s sending side (a
 /// half-close), so the far side sees the end too. Counts bytes into `count`
 /// and stamps `last` (ms since `t0`) on every chunk.
@@ -420,7 +426,7 @@ where
     loop {
         let n = r.read(&mut buf).await?;
         if n == 0 {
-            let _ = w.shutdown().await;
+            let _ = tokio::time::timeout(HALF_CLOSE_WAIT, w.shutdown()).await;
             return Ok(());
         }
         w.write_all(&buf[..n]).await?;
