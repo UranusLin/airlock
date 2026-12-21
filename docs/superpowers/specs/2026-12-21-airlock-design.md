@@ -244,7 +244,7 @@ run's upload is enough).
 | Testnet faucet limits (0.3 tBNB per day) | Start collecting on day 1. |
 | Judges without Docker | Committed run files and the web page show the same evidence. (A `--proxy-env` mode was planned for this and dropped.) |
 
-## Left to the builder
+## Left open for the build
 
 Crate layout, firewall rule details, the exact DoH resolver list, report file
 names, page design, test structure.
