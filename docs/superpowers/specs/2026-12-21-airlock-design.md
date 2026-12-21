@@ -197,8 +197,12 @@ in the committed file); the right column shows the refusal from the flow log.
 The static page (the required "app website") carries:
 
 - the one-sentence problem first: "Every time your agent reads the chain, its
-  RPC provider learns a little more about you. Airlock leaves it nothing to
-  leak.";
+  RPC provider sees the network address the request came from. Through
+  Airlock it sees a Nym exit's address, not yours; it still sees what is
+  asked." (Changed after the review of Tasks 8 and 9: the first wording,
+  "Airlock leaves it nothing to leak", claimed more than `docs/limits.md`
+  allows: the RPC provider still sees what is asked, and the Nym exit sees
+  the destinations.);
 - a replay of the side-by-side escape run, driven by the committed run files;
 - the flow table: every destination, how it travelled, why any clearnet row
   exists;
@@ -218,9 +222,12 @@ into evidence, not decoration.
 Decided with the owner on 2026-12-21: depth over breadth. Two extensions, both
 of which add to scored items, built only after parts 1 to 6 work end to end.
 
-1. Circuit isolation (flow coverage): a separate tunnel, so a separate exit, per
-   wallet identity, so one RPC provider cannot link two wallets by exit address.
-   Measured in the report.
+1. Circuit isolation (flow coverage): a separate tunnel to a separate exit per
+   wallet identity, so the flows of the two wallets do not share an exit
+   address. Whether the addresses differ is measured in the report, not
+   promised; the identity is a label the agent chooses (it separates a
+   cooperating agent's flows, it is not access control), and the RPC
+   provider still sees what each asks.
 2. Host recipes (BNB stack): one-line configuration to run the unmodified BNB
    Chain MCP server under Airlock from Claude Code, Cursor and similar hosts.
 

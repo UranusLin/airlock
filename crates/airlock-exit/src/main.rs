@@ -162,7 +162,8 @@ async fn run() -> Result<(), String> {
         cfg.dns_cache,
     );
     let (id_tls, id_log) = (tls.clone(), log.clone());
-    let identities = Identities::new(
+    let release_book = book.clone();
+    let identities = Identities::with_release(
         identity::MAX_IDENTITIES,
         Box::new(move |label: &str| {
             let factory = Arc::new(DistinctFactory::new(
@@ -193,6 +194,9 @@ async fn run() -> Result<(), String> {
             );
             IdentityTunnel { exit, resolver }
         }),
+        // A slot released after a failed first build forgets the exit it
+        // had picked, so another build may take it.
+        Some(Box::new(move |label: &str| release_book.hold(label, None))),
     );
     identity::attach(&exit, &identities);
 

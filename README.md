@@ -73,7 +73,7 @@ pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see 
 | --- | --- |
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
-| `airlock run --identity <label> -- <cmd…>` | the same in the box, on identity `label`'s own tunnel (`[a-z0-9_-]{1,32}`; also `AIRLOCK_IDENTITY`): asks exit for that tunnel and waits until it is ready, then gives the box proxy settings naming the identity (`HTTPS_PROXY`/`HTTP_PROXY` to exit's CONNECT listener, `ALL_PROXY` to SOCKS5, `NODE_USE_ENV_PROXY=1`) and **no default route**, so a program that ignores them cannot connect instead of riding the default tunnel. At most 4 identities besides the default per `exit` (`docs/exit.md`, Identities) |
+| `airlock run --identity <label> -- <cmd…>` | the same in the box, on identity `label`'s own tunnel (`[a-z0-9_-]{1,32}`; also `AIRLOCK_IDENTITY`): asks exit for that tunnel and waits until it is ready, then puts the box address in identity-required mode at exit (requests from the box that name no identity, and connections that ignore the proxy settings, are refused `identity_required` and logged; taken back when the box exits) and gives the box proxy settings naming the identity (`HTTPS_PROXY`/`HTTP_PROXY` to exit's CONNECT listener, `ALL_PROXY` to SOCKS5, `NODE_USE_ENV_PROXY=1`) and **no default route** (the box refuses to start if one is left). The label is not access control: a program in the box can name another identity's label. Identities separate the flows of a cooperating agent onto different tunnels; they do not isolate mutually distrusting programs in one box. At most 4 identities besides the default per `exit`; a slot whose tunnel never became ready is released when its build fails, live slots last until `airlock down` (`docs/exit.md`, Identities) |
 | `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
 | `airlock run --guard doc\|strict -- <cmd…>` | the same image on an ordinary network, not tunnelled by Airlock, with every Node process started with a guard preloaded: `doc` is Nym's documented Node bypass check (`packages/escape/agent/guard-doc.ts`: it detects new direct TCP connections from the main thread and stops none); `strict` is our enforcing port (`guard-strict.ts`: `fetch()` through the mixnet, any other direct TCP connection refused, worker threads included; child processes that are not Node and UDP not covered). The banner says which. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
 | `airlock escape [--modes control,guard-doc,guard-strict,box] [--samples 3]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md`, `observations.json`, `outer-destinations.json` and `failure-timeline.json` (see `docs/escape.md`). Ctrl-C lifts its DROP rule, restarts the tunnel and removes its containers before it exits |
@@ -83,7 +83,7 @@ pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see 
 | `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json`; then the identities check below |
 | `airlock measure --identities [--run <id>]` | only the identities check: two identities each get their own tunnel and ask an echo service and a BSC testnet RPC host 3 times each (every attempt a fresh connection, every attempt kept), and the default tunnel asks the echo service; writes `runs/<id>/identities.json`, `identities.md` and its slice of the flow log. `airlock report` adds an Identities section for a run that has `identities.json` |
 | `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass. A part cannot pass without positive evidence: Part 3 fails with fewer than 10 box attempts that were made, without a control column or with a control that never escaped; Parts 1 and 3 fail on a capture that is missing, empty or unreadable (`tcpdump -r` exit status and packet count); Part 2 fails unless the addresses differ and the mixnet address is in the Nym API's node directory |
-| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). Took about 30 minutes in run `20261221-123738`: up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes (`reproduce.json`). `measure` has since gained the identities check, which took 3.7 minutes on its own in `runs/identities-20261221-142621`; no full reproduce with it has run yet |
+| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). In run `20261221-123738` it ran from 12:37:38 to 13:15:45 UTC, 38 minutes (`reproduce.json` `started` to `finished`): up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes, then `report` started 8 minutes after `measure` ended, a gap the files do not explain. `measure` has since gained the identities check, which took 3.7 minutes on its own in `runs/identities-20261221-142621`; no full reproduce with it has run yet |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -240,9 +240,9 @@ report --run 20261221-123738` rebuilds it from them.
 - Part 3, bypass: box 0 of 14 attempted (the floor is 10, with a control
   that escaped), guard-strict 6 of 15, guard-doc 14 of 14, control 14 of 14;
   the blackholed tunnel was declared failed after 50.9, 59.0 and 70.1 s, and
-  in each sample the watchdog cut one open relay (flow lines 1698, 1753,
-  1807: the connection the sample held open, logged at the instant exit
-  declared the tunnel failed). PASS.
+  in each sample the watchdog cut one open relay (flow ids 1698, 1753 and
+  1807, `seq` 1479, 1529 and 1577: the connection the sample held open,
+  logged at the instant exit declared the tunnel failed). PASS.
 - Part 4, latency, median (p95) ms through the mixnet vs direct, 20
   successes each: `eth_blockNumber` on 97 1154 (2779) vs 53 (151);
   `eth_getBalance` on 5611 1258 (4020) vs 52 (132); an MCP tool call 1386
@@ -273,7 +273,7 @@ after the run (`airlock agent --redecide <id>`; `reassembled: true`). A
 relay is logged when it ends, and the subscription's WebSocket connection to
 `opbnb-testnet.publicnode.com:443` ended after the agent stage had read the
 flow log; the re-match added that one line to `subscribe` in each run (flow
-1942 in `20261221-123738`, 1659 in `20261221-121731`) and changed nothing
+id 1942 in `20261221-123738`, id 1659 in `20261221-121731`) and changed nothing
 else. In `20261221-123738` the day's match had only the subscription's DNS
 line, so under the rule added since (a step that says ok needs a tunnelled
 TCP line) that first decision would have been FAIL rather than PASS; `first_decision`
@@ -293,18 +293,22 @@ nothing else, `docs/exit.md`).
 | tunnel | setup (build + first probe) | builds | echo answered | `eth_chainId` on 97 answered | address the echo saw |
 | --- | --- | --- | --- | --- | --- |
 | default | (built by `airlock up`) | 2, 1 failed | 3 of 3 | not asked | 152.53.50.74 |
-| `measure-a` | 21.8 s | 1 | 2 of 3 (one CONNECT answered 502: the dial through the tunnel failed) | 3 of 3 | 87.106.222.6 |
+| `measure-a` | 21.8 s | 1 | 2 of 3 (one CONNECT answered 502; the flow log, seq 1729, says `resolve_failed`: the name lookup through measure-a's tunnel failed, nothing was dialed) | 3 of 3 | 87.106.222.6 |
 | `measure-b` | 17.7 s | 1 | 3 of 3 | 3 of 3 | 185.47.253.118 |
 
 Separate tunnels, and in this run the addresses seen were different for
 each, all three in the Nym API's node directory. That is one run: a
 different exit gateway is chosen on purpose, a different address is not
 guaranteed by it, and separate tunnels are not unlinkability (the entry
-gateways see this machine for every tunnel; `docs/limits.md`). Every TCP
-line of each identity's box was on its own tunnel (`flows.jsonl` beside
-it), and from each identity's box a connection that ignored the proxy
-settings failed after 4 ms: no route. Names the box's own resolver looks up
-still go through the default tunnel.
+gateways see this machine for every tunnel; `docs/limits.md`). By exit's
+own log, every TCP line of each identity's box was on its own tunnel (the
+`identity` field exit wrote, `flows.jsonl` beside it); the independent
+evidence is the three addresses and gateways above. From each identity's
+box a connection that ignored the proxy settings failed after 4 ms: no
+route. Names the box's own resolver looks up still go through the default
+tunnel. This run's outer-interface check is a recorded PASS only, with no
+destination list kept, and it predates identity-required mode
+([`CORRECTIONS.md`](runs/identities-20261221-142621/CORRECTIONS.md)).
 
 ## MCP hosts
 

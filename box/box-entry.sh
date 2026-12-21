@@ -7,12 +7,17 @@
 # AIRLOCK_MODE=control same image and privilege drop, network left as Docker set it
 #
 # AIRLOCK_IDENTITY=<label> (sealed only; `airlock run --identity`): the
-# command's traffic uses that identity's own tunnel. exit learns the identity
-# only from a proxy request (SOCKS5 username, CONNECT Proxy-Authorization),
-# never from a redirected connection, so the box gets proxy settings naming
-# it and NO default route: only exit's own address (CONNECT, SOCKS5, DNS) is
-# reachable, and a program that ignores the proxy settings cannot connect at
-# all instead of being carried by the default tunnel.
+# command's proxied traffic names that identity, and exit carries it on that
+# identity's own tunnel. exit learns the identity only from a proxy request
+# (SOCKS5 username, CONNECT Proxy-Authorization), never from a redirected
+# connection, so the box gets proxy settings naming it and NO default route
+# (checked below: the box exits non-zero if one is left). Before the box
+# starts, `airlock run` puts the box address in identity-required mode at
+# exit, so a request without a label and any redirected connection are
+# refused (`identity_required`) rather than carried by the default tunnel.
+# The label is not access control: a program in the box can name another
+# label. Identities separate the flows of a cooperating agent onto
+# different tunnels; they do not isolate mutually distrusting programs.
 set -eu
 
 MODE=${AIRLOCK_MODE:-sealed}
@@ -36,6 +41,10 @@ case "$MODE" in
     if [ -n "$IDENTITY" ]; then
       # No default route: the inner link (exit's listeners and DNS) only.
       ip route del default 2>/dev/null || true
+      if [ -n "$(ip -4 route show default)" ]; then
+        echo "box-entry: a default route is still set; refusing to run with an identity" >&2
+        exit 1
+      fi
       # The password part is ignored by exit; some clients send credentials
       # only when there is one. Plain-HTTP requests through the HTTP proxy
       # are refused by exit (CONNECT only): they fail, never leak.

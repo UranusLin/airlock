@@ -61,8 +61,10 @@ export const USAGE = `usage: airlock <command>
                                     detects only; strict: Airlock's enforcing port of the guard)
   run --identity <label> -- <cmd...>
                                     run in the box on identity <label>'s own tunnel (also
-                                    AIRLOCK_IDENTITY): waits until that tunnel is ready; the box gets
-                                    proxy settings for it and no default route (docs/exit.md)
+                                    AIRLOCK_IDENTITY): waits until that tunnel is ready; while the box
+                                    runs, requests from it that name no identity are refused; the box
+                                    gets proxy settings for it and no default route. A label, not
+                                    access control (docs/exit.md)
   escape [--modes control,guard-doc,guard-strict,box] [--samples <n>] [--out <dir>]
                                     run the escape suite in each mode, decided by packet capture;
                                     writes runs/<id>/escape.json, observations.json and, for the box,

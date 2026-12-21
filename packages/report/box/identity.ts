@@ -5,7 +5,9 @@
 // so every attempt is a fresh connection through exit; nothing is retried
 // silently: each attempt prints one `TRY <json>` line. It also prints the
 // box's routes (`ROUTE`) and, with an identity, one connection that ignores
-// the proxy settings (`NOPROXY`), which must fail: there is no route.
+// the proxy settings (`NOPROXY`), which must fail: there is no route; and one
+// request through exit's proxy that names no identity (`NOLABEL`), which
+// exit must refuse (407, identity_required).
 
 import { spawnSync } from 'node:child_process';
 
@@ -77,6 +79,13 @@ function main(): void {
     const t0 = Date.now();
     const r = curl(['--noproxy', '*', '-o', '/dev/null', 'https://1.1.1.1'], 5);
     console.log(`NOPROXY ${JSON.stringify({ target: 'https://1.1.1.1', curl: r.code, ms: Date.now() - t0, error: r.err.slice(0, 160) })}`);
+    // A request through exit's proxy that names no identity: exit has the
+    // box address in identity-required mode, so it must answer 407.
+    const exitAddr = process.env['AIRLOCK_EXIT_ADDR'] ?? '10.77.0.2';
+    const t1 = Date.now();
+    const n = spawnSync('curl', ['-sS', '-m', '10', '-o', '/dev/null', '-w', '%{http_connect}', '-x', `http://${exitAddr}:15002`, 'https://api.ipify.org'], { encoding: 'utf8', timeout: 15_000 });
+    const hc = Number((n.stdout ?? '').trim()) || null;
+    console.log(`NOLABEL ${JSON.stringify({ target: 'https://api.ipify.org', curl: n.status ?? 1, http_connect: hc, ms: Date.now() - t1, error: (n.stderr ?? '').trim().slice(0, 160) })}`);
   }
   for (const t of spec.targets) {
     for (let n = 1; n <= spec.tries; n++) {

@@ -1,8 +1,15 @@
 // The page's Content Security Policy, after Nym's browser-routing page:
 // connect-src holds the Nym API host the client reads the topology from, wss:
-// for the gateways (their names come from the topology at run time), and the
-// echo service for the direct half of the live check. The tunnel's Web Worker
-// starts from a blob: URL and compiles WebAssembly.
+// for the gateways, and the echo service for the direct half of the live
+// check. The tunnel's Web Worker starts from a blob: URL and compiles
+// WebAssembly.
+//
+// `wss:` (any host) is a compromise, kept on purpose: the gateways' names
+// come from the topology at run time and belong to many unrelated operators
+// (the committed diagnosis logs, runs/diag-20261221-152824, show
+// nymgateway.com, aurorasky.org, lunardao.net, spectredao.net,
+// privacymeow.fyi and others), so there is no host list or shared suffix to
+// narrow it to. docs/limits.md says so.
 
 export const ECHO_URL = 'https://api.ipify.org/?format=json';
 export const ECHO_ORIGIN = 'https://api.ipify.org';

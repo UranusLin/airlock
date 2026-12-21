@@ -11,17 +11,31 @@
 //!   carried by that identity's tunnel: while it is not ready the flow is
 //!   refused (`tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`), never
 //!   carried by the default tunnel or another identity's.
-//! - At most [`MAX_IDENTITIES`] identity tunnels besides the default, for
-//!   the exit's lifetime; a further label is refused `identity_cap`.
+//! - At most [`MAX_IDENTITIES`] identity tunnels besides the default. A slot
+//!   whose tunnel never became ready is released when its build fails (the
+//!   tunnel is stopped, its exit forgotten): the label can be asked for
+//!   again. A slot whose tunnel was ready once is kept until the exit stops
+//!   (`airlock down`). A further label while four slots are held is refused
+//!   `identity_cap`.
 //! - The first flow of a new identity starts its build and is refused
 //!   `tunnel_not_ready` (a build takes tens of seconds, longer than client
 //!   connect timeouts); a caller polls `/state` `identities.<label>`.
+//! - Stop means stop: after `POST /tunnel/stop` (or at shutdown) no tunnel
+//!   of any identity is made or used. Every label, known or new, is refused
+//!   `tunnel_stopped` (the control endpoint's `POST /identity/<label>` too)
+//!   until `POST /tunnel/start`.
+//!
+//! An identity is a label the program in the box chooses, not access
+//! control: a program can name any label (or, without identity-required
+//! mode for its address, none). Identities separate the flows of a
+//! cooperating agent onto different tunnels; they do not isolate mutually
+//! distrusting programs in one box.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use crate::resolver::Resolver;
-use crate::state::{Exit, IdentityTunnels, IdentityView};
+use crate::state::{Exit, IdentityTunnels, IdentityView, Phase};
 
 /// Identity tunnels allowed besides the default.
 pub const MAX_IDENTITIES: usize = 4;
@@ -29,6 +43,11 @@ pub const MAX_IDENTITIES: usize = 4;
 pub const BAD_IDENTITY: &str = "bad_identity";
 /// A new label while [`MAX_IDENTITIES`] identity tunnels exist.
 pub const IDENTITY_CAP: &str = "identity_cap";
+/// Every label while the exit is stopped.
+pub const TUNNEL_STOPPED: &str = "tunnel_stopped";
+/// A request without a valid label from a box address in identity-required
+/// mode (see [`BoxModes`]).
+pub const IDENTITY_REQUIRED: &str = "identity_required";
 
 /// Reads a requested label: `Ok(None)` is the default tunnel (no label, an
 /// empty one, or `default`), `Ok(Some)` an identity.
@@ -56,66 +75,247 @@ pub struct IdentityTunnel {
 
 /// Makes the (not yet started) tunnel of a new identity.
 pub type MakeTunnel = Box<dyn Fn(&str) -> IdentityTunnel + Send + Sync>;
+/// Called with the label of a released slot (to forget the exit it held).
+pub type OnRelease = Box<dyn Fn(&str) + Send + Sync>;
+
+/// Build attempts and failures of released slots, per label.
+type History = BTreeMap<String, (u64, u64)>;
+
+struct Slots {
+    map: BTreeMap<String, IdentityTunnel>,
+    /// Set by a stop, cleared by a start: no label is served meanwhile.
+    stopped: bool,
+    /// Build attempts and failures of released slots, per label, so `/state`
+    /// counts every attempt a label had.
+    history: History,
+}
 
 /// The identity tunnels of one exit.
 pub struct Identities {
     cap: usize,
     make: MakeTunnel,
-    map: Mutex<BTreeMap<String, IdentityTunnel>>,
+    on_release: Option<OnRelease>,
+    me: Weak<Identities>,
+    slots: Mutex<Slots>,
 }
 
 impl Identities {
     pub fn new(cap: usize, make: MakeTunnel) -> Arc<Self> {
-        Arc::new(Identities {
+        Self::with_release(cap, make, None)
+    }
+
+    /// Like [`Identities::new`]; `on_release` is told the label of every
+    /// slot released after a failed first build.
+    pub fn with_release(cap: usize, make: MakeTunnel, on_release: Option<OnRelease>) -> Arc<Self> {
+        Arc::new_cyclic(|me| Identities {
             cap,
             make,
-            map: Mutex::new(BTreeMap::new()),
+            on_release,
+            me: me.clone(),
+            slots: Mutex::new(Slots {
+                map: BTreeMap::new(),
+                stopped: false,
+                history: BTreeMap::new(),
+            }),
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, IdentityTunnel>> {
-        self.map.lock().unwrap_or_else(|p| p.into_inner())
+    fn lock(&self) -> std::sync::MutexGuard<'_, Slots> {
+        self.slots.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// The tunnel of `label`; a new label gets one (its build starts now)
-    /// while fewer than the cap exist, else `identity_cap`.
+    /// while fewer than the cap exist, else `identity_cap`. While stopped,
+    /// every label is refused `tunnel_stopped` and nothing is made.
     pub fn get(&self, label: &str) -> Result<IdentityTunnel, &'static str> {
-        let mut map = self.lock();
-        if let Some(t) = map.get(label) {
+        let mut slots = self.lock();
+        if slots.stopped {
+            return Err(TUNNEL_STOPPED);
+        }
+        if let Some(t) = slots.map.get(label) {
             return Ok(t.clone());
         }
-        if map.len() >= self.cap {
+        if slots.map.len() >= self.cap {
             return Err(IDENTITY_CAP);
         }
         let t = (self.make)(label);
         tracing::info!(identity = label, "new identity: building its own tunnel");
         t.exit.start();
-        map.insert(label.to_owned(), t.clone());
+        slots.map.insert(label.to_owned(), t.clone());
+        self.watch_first_build(label, &t.exit);
         Ok(t)
+    }
+
+    /// Releases `label`'s slot if its tunnel fails before it was ever ready.
+    fn watch_first_build(&self, label: &str, exit: &Arc<Exit>) {
+        let mut rx = exit.subscribe();
+        let (me, label, exit) = (self.me.clone(), label.to_owned(), exit.clone());
+        tokio::spawn(async move {
+            loop {
+                let phase = *rx.borrow_and_update();
+                match phase {
+                    Phase::Ready => return,
+                    Phase::Failed => {
+                        if let Some(ids) = me.upgrade() {
+                            ids.release(&label, &exit).await;
+                        }
+                        return;
+                    }
+                    Phase::Connecting | Phase::Stopped => {}
+                }
+                if rx.changed().await.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Frees `label`'s slot (if `exit` still holds it) and stops its tunnel,
+    /// so no rebuild keeps running for it.
+    async fn release(&self, label: &str, exit: &Arc<Exit>) {
+        let removed = {
+            let mut slots = self.lock();
+            let same = slots
+                .map
+                .get(label)
+                .is_some_and(|t| Arc::ptr_eq(&t.exit, exit));
+            if same {
+                slots.map.remove(label);
+                let s = exit.snapshot();
+                let h = slots.history.entry(label.to_owned()).or_default();
+                h.0 += s.builds;
+                h.1 += s.build_failures;
+            }
+            same
+        };
+        if !removed {
+            return;
+        }
+        exit.stop_with("tunnel_failed").await;
+        if let Some(f) = &self.on_release {
+            f(label);
+        }
+        tracing::warn!(
+            identity = label,
+            "identity tunnel failed before it was ever ready: slot released"
+        );
     }
 
     /// The labels that have a tunnel.
     pub fn labels(&self) -> Vec<String> {
-        self.lock().keys().cloned().collect()
+        self.lock().map.keys().cloned().collect()
     }
 }
 
 impl IdentityTunnels for Identities {
     fn views(&self) -> BTreeMap<String, IdentityView> {
-        let tunnels: Vec<(String, Arc<Exit>)> = self
-            .lock()
-            .iter()
-            .map(|(k, v)| (k.clone(), v.exit.clone()))
-            .collect();
-        tunnels.into_iter().map(|(k, e)| (k, e.view())).collect()
+        let (tunnels, history): (Vec<(String, Arc<Exit>)>, History) = {
+            let slots = self.lock();
+            (
+                slots
+                    .map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.exit.clone()))
+                    .collect(),
+                slots.history.clone(),
+            )
+        };
+        tunnels
+            .into_iter()
+            .map(|(k, e)| {
+                let mut v = e.view();
+                if let Some((b, f)) = history.get(&k) {
+                    v.builds += b;
+                    v.build_failures += f;
+                }
+                (k, v)
+            })
+            .collect()
     }
 
     fn exits(&self) -> Vec<Arc<Exit>> {
-        self.lock().values().map(|t| t.exit.clone()).collect()
+        self.lock().map.values().map(|t| t.exit.clone()).collect()
+    }
+
+    fn halt(&self) -> Vec<Arc<Exit>> {
+        let mut slots = self.lock();
+        slots.stopped = true;
+        slots.map.values().map(|t| t.exit.clone()).collect()
+    }
+
+    fn resume(&self) -> Vec<Arc<Exit>> {
+        let mut slots = self.lock();
+        slots.stopped = false;
+        slots.map.values().map(|t| t.exit.clone()).collect()
     }
 
     fn tunnel(&self, label: &str) -> Result<(Arc<Exit>, Arc<dyn Resolver>), &'static str> {
         self.get(label).map(|t| (t.exit, t.resolver))
+    }
+}
+
+/// Box addresses in identity-required mode (`airlock run --identity` tells
+/// exit over the host control socket before the box starts, and takes it
+/// back when the box has exited). From such an address, a proxy request
+/// without a valid label is refused `identity_required` (CONNECT answers
+/// 407 with a `Proxy-Authenticate` challenge), and every transparent
+/// (redirected) connection is refused too. Counted, so two overlapping
+/// requests for one address keep it on until both are taken back.
+///
+/// Every sealed box has the same address (`10.77.0.10`, fixed in compose;
+/// Docker refuses a second container on it while one runs), so the mode
+/// covers whichever box holds that address while an identity box runs.
+#[derive(Default)]
+pub struct BoxModes {
+    required: Mutex<BTreeMap<std::net::Ipv4Addr, u32>>,
+}
+
+impl BoxModes {
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<std::net::Ipv4Addr, u32>> {
+        self.required.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Turns the mode on for `addr` (once more); returns the new count.
+    pub fn require(&self, addr: std::net::Ipv4Addr) -> u32 {
+        let mut m = self.lock();
+        let n = m.entry(addr).or_insert(0);
+        *n += 1;
+        *n
+    }
+
+    /// Takes one [`BoxModes::require`] back; returns the count left.
+    pub fn release(&self, addr: std::net::Ipv4Addr) -> u32 {
+        let mut m = self.lock();
+        match m.get_mut(&addr) {
+            Some(n) if *n > 1 => {
+                *n -= 1;
+                *n
+            }
+            _ => {
+                m.remove(&addr);
+                0
+            }
+        }
+    }
+
+    /// Is `addr` in identity-required mode.
+    pub fn required(&self, addr: std::net::IpAddr) -> bool {
+        let v4 = match addr {
+            std::net::IpAddr::V4(a) => a,
+            std::net::IpAddr::V6(a) => match a.to_ipv4_mapped() {
+                Some(a) => a,
+                None => return false,
+            },
+        };
+        self.lock().contains_key(&v4)
+    }
+
+    /// The addresses in the mode and their counts (for `/state`).
+    pub fn list(&self) -> BTreeMap<String, u32> {
+        self.lock()
+            .iter()
+            .map(|(a, n)| (a.to_string(), *n))
+            .collect()
     }
 }
 

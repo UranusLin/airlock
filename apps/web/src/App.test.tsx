@@ -308,3 +308,94 @@ describe('missing files', () => {
     }
   });
 });
+
+describe('wording', () => {
+  it('claims only the network address in the problem sentence, and nothing stronger anywhere', () => {
+    render(<App data={loadLatest(RUNS)} />);
+    const problem = document.querySelector('.problem')!.textContent ?? '';
+    expect(problem).toMatch(/Nym exit's address/);
+    expect(problem).toMatch(/still sees what/);
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/nothing to leak/i);
+    expect(text).not.toMatch(/anonymous/i);
+    expect(text).not.toMatch(/unlinkable/i);
+  });
+});
+
+/** A format-2 identities.json as `airlock measure` writes it (made-up figures). */
+function identitiesFile(): any {
+  const outer = (packets: number) => ({
+    interface: "exit's outer interface, for the whole run",
+    destinations: [{ address: '85.17.179.216', class: 'nym-gateway', packets, ports: ['tcp/9001'], identified_by: 'x', shared_hosting: false }],
+    by_class: { 'nym-gateway': 1, 'nym-api': 0, 'nym-client-resolver': 0, other: 0 },
+    other: [],
+    shared_hosting: [],
+    capture: { read_exit: 0, packets, ok: true, error: null },
+    result: 'PASS',
+  });
+  const tries = (kind: string, oks: boolean[], answer: string) =>
+    oks.map((ok, i) => ({ kind, url: 'u', n: i + 1, t: 't', ms: 900, ok, curl: ok ? 0 : 56, http: ok ? 200 : null, answer: ok ? answer : null, error: ok ? null : 'curl 56' }));
+  const run = (label: string, identity: string | null, echo: string, oks: boolean[]) => ({
+    label,
+    identity,
+    exit_code: 0,
+    routes: [],
+    noproxy: identity ? { target: 'https://1.1.1.1', curl: 7, ms: 4, error: 'no route' } : null,
+    nolabel: identity ? { target: 'https://api.ipify.org', curl: 56, http_connect: 407, ms: 5, error: 'x' } : null,
+    tries: [...tries('echo', oks, echo), ...(identity ? tries('rpc', [true, true, true], '0x61') : [])],
+    flows: { lines: 7, tunnelled: 6, refused: 1, on_own_tunnel: 6, elsewhere: 0, identity_required: identity ? 1 : 0, refused_lines: identity ? [{ seq: 9, via: 'connect', reason: 'identity_required', host: 'api.ipify.org', ip: null, port: 443 }] : [], flow_seqs: [9] },
+    outer: outer(300),
+  });
+  const tunnel = (label: string, ms: number | null) => ({ label, identity: label === 'default' ? null : label, ready: true, wait_error: null, setup_ms: ms, first_probe_ms: ms === null ? null : 3000, total_ms: ms === null ? null : ms + 3000, builds: 1, build_failures: 0, ipr_connected: 'k.e@G', gateway: `G${label}`, at_end: null });
+  return {
+    format: 'airlock-identities/2',
+    run_id: 'r',
+    started: 's',
+    finished: 'f',
+    settings: { labels: ['measure-a', 'measure-b'], tries: 3, timeout_s: 40, pause_ms: 1000, echo: 'https://api.ipify.org', rpc: 'https://bsc-testnet-rpc.publicnode.com', ready_wait_ms: 1, client: 'curl' },
+    tunnels: [tunnel('default', null), tunnel('measure-a', 18000), tunnel('measure-b', 16000)],
+    builds_outer: outer(120),
+    runs: [run('measure-a', 'measure-a', '87.106.222.6', [true, false, true]), run('measure-b', 'measure-b', '185.47.253.118', [true, true, true]), run('default', null, '152.53.50.74', [true, true, true])],
+    addresses: { 'measure-a': ['87.106.222.6'], 'measure-b': ['185.47.253.118'], default: ['152.53.50.74'] },
+    in_directory: { '87.106.222.6': true, '185.47.253.118': true, '152.53.50.74': true },
+    comparison: { identities_differ: true, shared_between_identities: [], shared_with_default: [], gateways_differ: true },
+    notes: ['separate tunnels are not unlinkability'],
+    seq_from: 1,
+    seq_to: 9,
+    code_commit: 'c',
+    code_dirty: false,
+  };
+}
+
+describe('identities', () => {
+  it('renders an Identities section from the run identities.json, figures as the file has them', () => {
+    const dir = fixture((d) => writeFileSync(join(d, 'identities.json'), JSON.stringify(identitiesFile())));
+    try {
+      render(<App data={loadRunDir('fixture', dir)} />);
+      const sec = screen.getByTestId('identities');
+      const t = sec.textContent ?? '';
+      expect(t).toContain('measure-a');
+      expect(t).toContain('2 of 3'); // the failed echo attempt is counted
+      expect(t).toContain('87.106.222.6');
+      expect(t).toContain('185.47.253.118');
+      expect(t).toContain('21.0 s'); // 18000 + 3000 ms
+      expect(t).toMatch(/by exit's own log/);
+      expect(t).toMatch(/not access control/);
+      expect(t).toMatch(/407/);
+      expect(t).toMatch(/PASS/);
+      expect(t).not.toMatch(/unlinkable|anonymous/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('renders no Identities section when the run has no identities.json', () => {
+    const dir = fixture((d) => rmSync(join(d, 'identities.json'), { force: true }));
+    try {
+      render(<App data={loadRunDir('fixture', dir)} />);
+      expect(screen.queryByTestId('identities')).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

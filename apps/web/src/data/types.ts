@@ -15,6 +15,7 @@ export const RUN_FILES = [
   'agent.json',
   'sourceip.json',
   'reproduce.json',
+  'identities.json',
 ] as const;
 export type RunFile = (typeof RUN_FILES)[number];
 
@@ -275,6 +276,49 @@ export interface OuterDest {
   packets: number | null;
 }
 
+export interface IdentityTunnelView {
+  label: string;
+  ready: boolean;
+  waitError: string | null;
+  totalMs: number | null;
+  buildMs: number | null;
+  probeMs: number | null;
+  builds: number | null;
+  buildFailures: number | null;
+  gateway: string | null;
+}
+
+export interface IdentityRunView {
+  label: string;
+  identity: string | null;
+  echo: { ok: number; total: number };
+  rpc: { ok: number; total: number } | null;
+  addresses: string[];
+  onOwn: number | null;
+  elsewhere: number | null;
+  identityRequired: number | null;
+  /** every refused flow line: seq, reason, destination */
+  refusals: string[];
+  /** CONNECT without a label from this box: the status exit answered */
+  nolabel: number | null;
+  noproxyCurl: number | null;
+  outer: { destinations: number | null; other: number; captureOk: boolean | null; result: string | null };
+}
+
+export interface IdentitiesView {
+  format: string;
+  echo: string | null;
+  rpc: string | null;
+  tries: number | null;
+  tunnels: IdentityTunnelView[];
+  runs: IdentityRunView[];
+  differ: boolean | null;
+  gatewaysDiffer: boolean | null;
+  notInDirectory: string[];
+  buildsOuter: { destinations: number | null; other: number; captureOk: boolean | null; result: string | null } | null;
+  notes: string[];
+}
+
 export interface RunData {
   runId: string;
   files: Record<RunFile, boolean>;
@@ -289,6 +333,8 @@ export interface RunData {
   latency: LatencyView | null;
   agent: AgentView | null;
   sourceIp: SourceIpView | null;
+  /** identities.json, when the run has one */
+  identities: IdentitiesView | null;
   parts: PartResult[];
   limits: string[];
   reproduce: { started: string | null; finished: string | null; key: boolean | null; stages: { name: string; status: string; note: string | null }[] } | null;

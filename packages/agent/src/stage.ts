@@ -80,6 +80,27 @@ export async function settledFlows(d: StageDeps, since: number, quietMs = 12_000
 
 const BOX_IMAGE = 'docker.io/library/airlock-box:dev';
 
+/** Every sealed box's address on the inner network (fixed in box/compose.yaml; Docker refuses a second container on it while one runs). */
+export const BOX_ADDRESS = '10.77.0.10';
+
+/**
+ * Puts the box address in identity-required mode at exit (`POST
+ * /identity-required/<address>`): from then on a proxy request without a
+ * valid label, and any redirected connection, from the box is refused
+ * `identity_required`. Throws if exit does not confirm. Returns the undo
+ * (`DELETE`), which the caller runs once the box has exited.
+ */
+export async function requireIdentity(control: StageDeps['control']): Promise<() => Promise<void>> {
+  const r = await control.request('POST', `/identity-required/${BOX_ADDRESS}`);
+  if (r.status !== 200) throw new Error(`exit did not put the box in identity-required mode (HTTP ${r.status}: ${r.body.trim().slice(0, 120)})`);
+  let done = false;
+  return async () => {
+    if (done) return;
+    done = true;
+    await control.request('DELETE', `/identity-required/${BOX_ADDRESS}`);
+  };
+}
+
 export const CLASSES: Record<string, string> = {
   'nym-gateway': "an address in the Nym API's node directory (/api/v1/nym-nodes/described): the entry gateway the Nym client connects to",
   'nym-api': 'an address of a Nym API host (nym-network-defaults 4.0.0 NYM_APIS and their front hosts): topology and exit discovery',
@@ -161,7 +182,15 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
     let r: { code: number; lines: string[]; errTail: string };
     try {
       await startCapture(x, cap, `container:${exit.id}`, exit.outer);
-      r = await runLive(x, boxArgs(d, o), o);
+      if (o.env['AIRLOCK_IDENTITY']) {
+        const undo = await requireIdentity(d.control);
+        c.hold('identity-required', undo);
+      }
+      try {
+        r = await runLive(x, boxArgs(d, o), o);
+      } finally {
+        await c.release('identity-required');
+      }
     } finally {
       read = await stopCapture(x, cap);
     }
@@ -170,6 +199,40 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
     const outer = classifyOuter(aggregateOuter(read.packets, exit.outerAddress), known);
     const { flows, settled } = await settledFlows(d, since);
     return { ...r, since, flows, settled, outer: { ...outer, capture: read.status, result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL', interface: "exit's outer interface, for the whole run" }, exitImage, boxImage };
+  } finally {
+    await c.undoAll();
+    off?.();
+    if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
+  }
+}
+
+/**
+ * Runs `fn` (host-side work, no box) with exit's outer interface captured,
+ * and classifies what was seen there like a box run's outer check.
+ */
+export async function withOuterCapture<T>(d: StageDeps, name: string, fn: () => Promise<T>): Promise<{ value: T; outer: OuterSummary }> {
+  const io = d.io ?? REAL_IO;
+  const c = new Cleanup(d.sleep);
+  const x: Ctx = { d: d as EscapeDeps, io, c, targets: new Map() };
+  const off = d.onInterrupt?.((sig) => {
+    d.err(`${name}: ${sig}: stopping; undoing ${c.keys().join(', ') || 'nothing'}`);
+    c.abort(sig);
+  });
+  const cap = `${name}-cap-outer`;
+  try {
+    const exit = await exitIfaces(x);
+    const known = await knownNym(d);
+    let read: Awaited<ReturnType<typeof stopCapture>> = { packets: [], status: { read_exit: null, packets: 0, ok: false, error: 'not read back' } };
+    let value: T;
+    try {
+      await startCapture(x, cap, `container:${exit.id}`, exit.outer);
+      value = await c.race(fn());
+    } finally {
+      read = await stopCapture(x, cap);
+    }
+    addApi(known, await resolveAll(d as EscapeDeps, NYM_API_HOSTS));
+    const outer = classifyOuter(aggregateOuter(read.packets, exit.outerAddress), known);
+    return { value, outer: { ...outer, capture: read.status, result: outer.other.length === 0 && read.status.ok ? 'PASS' : 'FAIL', interface: `exit's outer interface, while ${name} ran` } };
   } finally {
     await c.undoAll();
     off?.();

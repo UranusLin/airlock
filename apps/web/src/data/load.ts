@@ -19,6 +19,9 @@ import {
   type FlowLine,
   type FlowRow,
   type FlowsView,
+  type IdentitiesView,
+  type IdentityRunView,
+  type IdentityTunnelView,
   type LatencyFlow,
   type LatencyPath,
   type LatencyView,
@@ -113,7 +116,94 @@ function collectKnown(files: Partial<Record<RunFile, J | null>>): Set<string> {
   const rr = files['routing-report.json'];
   for (const c of arr(obj(obj(rr?.flows)?.data)?.clearnet)) for (const a of arr(obj(c)?.addresses)) add(a);
   for (const d of arr(obj(files['agent.json']?.outer_destinations)?.destinations)) add(obj(d)?.address);
+  const ids = files['identities.json'];
+  if (ids) {
+    for (const v of Object.values(obj(ids.addresses) ?? {})) for (const ip of arr(v)) add(ip);
+    for (const k of Object.keys(obj(ids.in_directory) ?? {})) add(k);
+    for (const d of arr(obj(ids.builds_outer)?.destinations)) add(obj(d)?.address);
+    for (const r of arr(ids.runs)) for (const d of arr(obj(obj(r)?.outer)?.destinations)) add(obj(d)?.address);
+  }
   return known;
+}
+
+function outerOf(v: unknown): IdentitiesView['buildsOuter'] {
+  const o = obj(v);
+  if (!o) return null;
+  const dests = Array.isArray(o.destinations) ? o.destinations.length : null;
+  return { destinations: dests, other: arr(o.other).length, captureOk: bool(obj(o.capture)?.ok), result: str(o.result) };
+}
+
+function buildIdentities(f: J | null, known: ReadonlySet<string>): IdentitiesView | null {
+  if (!f) return null;
+  const settings = obj(f.settings);
+  const addresses = obj(f.addresses) ?? {};
+  const tunnels: IdentityTunnelView[] = arr(f.tunnels).flatMap((x) => {
+    const t = obj(x);
+    if (!t || !str(t.label)) return [];
+    return [
+      {
+        label: str(t.label)!,
+        ready: bool(t.ready) ?? false,
+        waitError: str(t.wait_error) ? redact(str(t.wait_error)!, known) : null,
+        totalMs: num(t.total_ms),
+        buildMs: num(t.setup_ms),
+        probeMs: num(t.first_probe_ms),
+        builds: num(t.builds),
+        buildFailures: num(t.build_failures),
+        gateway: str(t.gateway),
+      },
+    ];
+  });
+  const rate = (tries: unknown[], kind: string) => {
+    const t = tries.map(obj).filter((x): x is J => !!x && x.kind === kind);
+    return { ok: t.filter((x) => x.ok === true).length, total: t.length };
+  };
+  const runs: IdentityRunView[] = arr(f.runs).flatMap((x) => {
+    const r = obj(x);
+    if (!r || !str(r.label)) return [];
+    const tries = arr(r.tries);
+    const rpc = rate(tries, 'rpc');
+    const flows = obj(r.flows);
+    const o = outerOf(r.outer);
+    return [
+      {
+        label: str(r.label)!,
+        identity: str(r.identity),
+        echo: rate(tries, 'echo'),
+        rpc: rpc.total ? rpc : null,
+        addresses: strs(addresses[str(r.label)!]).filter((a) => known.has(a)),
+        onOwn: num(flows?.on_own_tunnel),
+        elsewhere: num(flows?.elsewhere),
+        identityRequired: num(flows?.identity_required),
+        refusals: arr(flows?.refused_lines).flatMap((y) => {
+          const l = obj(y);
+          if (!l) return [];
+          const dest = str(l.host) ?? str(l.ip) ?? '?';
+          return [redact(`seq ${num(l.seq) ?? '?'}: ${str(l.reason) ?? 'no reason'} (${str(l.via) ?? '?'}, ${dest}:${num(l.port) ?? '?'})`, known)];
+        }),
+        nolabel: num(obj(r.nolabel)?.http_connect),
+        noproxyCurl: num(obj(r.noproxy)?.curl),
+        outer: o ?? { destinations: null, other: 0, captureOk: null, result: null },
+      },
+    ];
+  });
+  const cmp = obj(f.comparison);
+  return {
+    format: str(f.format) ?? 'unknown',
+    echo: str(settings?.echo),
+    rpc: str(settings?.rpc),
+    tries: num(settings?.tries),
+    tunnels,
+    runs,
+    differ: bool(cmp?.identities_differ),
+    gatewaysDiffer: bool(cmp?.gateways_differ),
+    notInDirectory: Object.entries(obj(f.in_directory) ?? {})
+      .filter(([, v]) => v === false)
+      .map(([k]) => k)
+      .filter((a) => known.has(a)),
+    buildsOuter: outerOf(f.builds_outer),
+    notes: strs(f.notes).map((n) => redact(n, known)),
+  };
 }
 
 function summaryOf(v: unknown): ModeSummary | null {
@@ -614,6 +704,7 @@ export function loadRunDir(runId: string, dir: string): RunData {
     latency: buildLatency(files['latency.json'] ?? null, known),
     agent: buildAgent(files['agent.json'] ?? null, known, limits),
     sourceIp: buildSourceIp(files['sourceip.json'] ?? null, rr, known),
+    identities: buildIdentities(files['identities.json'] ?? null, known),
     parts: buildParts(rr, known),
     limits,
     reproduce: rep

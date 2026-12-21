@@ -8,9 +8,29 @@ is.
 
 - **The Nym entry gateway sees this machine's address.** Every tunnel's Nym
   client connects to an entry gateway over the clearnet; that gateway knows
-  who connects, not where the traffic goes. Exit's outer interface carries
-  only this (Nym gateways, the Nym API, the Nym client's own resolvers;
-  `outer-destinations.json` in each run).
+  who connects, not where the traffic goes. What exit's outer interface
+  carried is recorded per capture, not for every run: in a full
+  `pnpm reproduce` run, `outer-destinations.json` (the escape suite's box
+  column) and `agent.json` (the agent stage), and, from format 2 of
+  `identities.json` on, each identities box run and the identity tunnel
+  builds; any destination that is not a Nym gateway, a Nym API host or the
+  Nym client's own resolvers fails the check. The standalone identities run
+  `runs/identities-20261221-142621` kept only a PASS verdict, no
+  destination list (its `CORRECTIONS.md`), and the MCP hosts run
+  (`runs/hosts-20261221-143043`) captured nothing.
+- **The Nym API sees this machine's address,** at every tunnel build (the
+  Nym client's topology lookup) and, for each identity build, once more:
+  exit reads the API's exit directory itself, over the clearnet, to pin a
+  distinct exit (`docs/exit.md`, Identities). That read goes to the hosts
+  of nym-network-defaults 4.0.0 `NYM_APIS`: `validator.nymtech.net`,
+  `cdn1.media-platform.net`, `nym-frontdoor.global.ssl.fastly.net` and
+  `nym-frontdoor.vercel.app`, the last two possibly fronted through
+  `fastly-support.global.ssl.fastly.net`, `yelp.global.ssl.fastly.net`,
+  `pypi.global.ssl.fastly.net`, `vercel.app` or `vercel.com`, at addresses
+  its own resolvers (Quad9, Cloudflare) return or from its static fallback
+  table. The classifier knows these hosts and the static addresses as
+  `nym-api`; the CDN and hosting names are shared hosting, so an address
+  of theirs is identified by address only and listed under Limits.
 - **The Nym exit (the IP packet router) sees the destinations.** It opens
   the TCP connections on the box's behalf, so it sees every address and
   port the box reaches, and the plaintext of anything that is not encrypted
@@ -28,15 +48,30 @@ is.
   asks. Whether two identities end at different public addresses is
   measured per run, not guaranteed: the address an echo service sees is
   recorded in `identities.json`.
+- **An identity is a label, not access control.** The program in the box
+  names the label on each request, and can name another identity's label.
+  Identities separate the flows of a cooperating agent onto different
+  tunnels; they are not isolation between mutually distrusting programs in
+  one box. What is enforced: with `airlock run --identity`, exit puts the
+  box address in identity-required mode, so a request that names no
+  identity, and any connection that ignores the proxy settings, is refused
+  `identity_required` and logged, never carried by the default tunnel; the
+  box also has no default route (box-entry.sh exits non-zero if one is
+  left). The mode is per address, and every sealed box has the same one;
+  it covers the identity box because Docker refuses a second box on that
+  address while one runs. If `airlock` is killed before it takes the mode
+  back, the next box without an identity is refused until `airlock down`.
+- **Identity slots.** At most four identity tunnels. A slot whose tunnel
+  never became ready is released when its build fails; live slots last
+  until `airlock down`. Labels need no authentication, so a program in the
+  box can hold the four live slots with labels of its own until `down`.
 - **DNS and identities.** Names the box's own resolver is asked (port 53,
   for example by a program that looks a name up before connecting) always
   go through the default tunnel's DNS over HTTPS, whatever identity the
-  program uses: a name looked up for an identity is visible to the default
-  tunnel's resolver path (its exit and the DoH provider). Names carried in a
-  proxy request (CONNECT, or SOCKS5 with a name) are resolved through that
-  identity's own tunnel. The transparent listener (programs that ignore
-  proxy settings) cannot carry an identity at all; with an identity, the box
-  has no default route, so such a program cannot connect.
+  program uses, identity-required mode included: a name looked up for an
+  identity is visible to the default tunnel's resolver path (its exit and
+  the DoH provider). Names carried in a proxy request (CONNECT, or SOCKS5
+  with a name) are resolved through that identity's own tunnel.
 - **The DNS-over-HTTPS upstreams** (Quad9 unfiltered, then Cloudflare) see
   every name the box looks up, from a Nym exit's address.
 
@@ -58,8 +93,10 @@ is.
   with a fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416).
   The patch was written independently with the same idea; Airlock did not
   discover the issue. It skips a gap after 2 s, and the skip has a cost (at
-  least 10 of 33 skipped frames arrived later). It is to be dropped once a
-  nym-sdk release carries the upstream fix.
+  least 10 of 33 skipped frames arrived later, in the committed diagnosis
+  logs `runs/diag-20261221-152824/solo-gapskip/*.log`; counted by
+  `scripts/diag-late-frames.py`). It is to be dropped once a nym-sdk
+  release carries the upstream fix.
 - **A dead tunnel is noticed by probing.** The watchdog fails a tunnel
   after two failed probes in a row (30 s apart, 20 s each): up to about
   75 s in which new connections stall and time out. Nothing leaves during
@@ -77,6 +114,17 @@ is.
   an empty answer.
 - **Plain HTTP through the identity proxy is refused** (exit's HTTP proxy
   speaks CONNECT only); it fails rather than leaks.
+
+## The web page
+
+- **Its Content Security Policy allows WebSocket connections to any host
+  (`connect-src … wss:`).** The live check's Nym client connects to entry
+  gateways named in the topology at run time, and they live under many
+  unrelated operators' domains (the committed diagnosis logs alone show
+  `nymgateway.com`, `aurorasky.org`, `lunardao.net`, `spectredao.net`,
+  `privacymeow.fyi` and more), so no host list or common suffix can be
+  written in advance. Everything else is narrow: `default-src 'none'`, no
+  `unsafe-inline`, no `data:`; run-file strings are rendered as text.
 
 ## Keys
 

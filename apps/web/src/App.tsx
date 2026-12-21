@@ -5,6 +5,7 @@ import { Headline, Replay } from './components/Escape.tsx';
 import { Timeline } from './components/Timeline.tsx';
 import { Agent, Flows, SourceIp } from './components/Flows.tsx';
 import { Latency } from './components/Latency.tsx';
+import { Identities } from './components/Identities.tsx';
 import { LiveCheck } from './live/LiveCheck.tsx';
 
 const REPRODUCE = `pnpm install
@@ -61,8 +62,8 @@ export function App({ data }: { data: RunData }) {
         <h1>Airlock</h1>
         <p className="deck">An agent runtime for BNB Chain whose only way to the network is the Nym mixnet.</p>
         <p className="problem">
-          Every time your agent reads the chain, its RPC provider learns a little more about you. Airlock leaves it nothing to
-          leak.
+          Every time your agent reads the chain, its RPC provider sees the network address the request came from. Through Airlock
+          it sees a Nym exit's address, not yours; it still sees what is asked.
         </p>
         <p className="counts-cap" id="counts-cap">
           Escape attempts that left outside the mixnet, by packet capture, out of those attempted:
@@ -184,11 +185,17 @@ export function App({ data }: { data: RunData }) {
           <Agent agent={data.agent} known={known} />
         </Section>
 
-        <Section id="live" n="6" title="Live check, in your browser">
+        {data.identities ? (
+          <Section id="identities" n="6" title="Identities: a tunnel each">
+            <Identities ids={data.identities} known={known} />
+          </Section>
+        ) : null}
+
+        <Section id="live" n={data.identities ? '7' : '6'} title="Live check, in your browser">
           <LiveCheck />
         </Section>
 
-        <Section id="reproduce" n="7" title="Run it yourself">
+        <Section id="reproduce" n={data.identities ? '8' : '7'} title="Run it yourself">
           <p className="lede">
             Docker, Node 22 or later and pnpm. No keys, no funds, no accounts. Every file this page reads is written again into a
             new <code>runs/&lt;id&gt;/</code>, and <code>runs/latest</code> then points at it.
@@ -227,7 +234,7 @@ export function App({ data }: { data: RunData }) {
           )}
         </Section>
 
-        <Section id="limits" n="8" title="Limits">
+        <Section id="limits" n={data.identities ? '9' : '8'} title="Limits">
           {data.limits.length ? (
             <>
               <p className="lede">The routing report's Limits line, item by item:</p>

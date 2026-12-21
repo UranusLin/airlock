@@ -11,7 +11,12 @@
 //!   ready (a build in progress is replaced), 202
 //! - `POST /identity/<label>` → makes identity `label`'s tunnel if it has
 //!   none (its build starts; this is the identity's first use), 202 + its
-//!   `identities.<label>` view; 403 `bad_identity`, 503 `identity_cap`
+//!   `identities.<label>` view; 403 `bad_identity`, 503 `identity_cap`,
+//!   409 `tunnel_stopped` while the exit is stopped (nothing is built)
+//! - `POST /identity-required/<ipv4>` → puts that box address in
+//!   identity-required mode (counted; see [`crate::identity::BoxModes`]),
+//!   200 `{"address":…,"count":n}`; `DELETE /identity-required/<ipv4>`
+//!   takes one back; 400 for anything that is not an IPv4 address
 //! - `POST /probe` → one probe through the ready tunnel now:
 //!   `{"ok":bool,"ms":n,"generation":n,"error":string|null}` (the error
 //!   names the failed stage), or 409 when no tunnel is ready
@@ -145,13 +150,33 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
                     respond(&mut s, "202 Accepted", JSON, &body).await
                 }
                 Err(reason) => {
-                    let status = if reason == crate::identity::IDENTITY_CAP {
-                        "503 Service Unavailable"
-                    } else {
-                        "403 Forbidden"
+                    let status = match reason {
+                        crate::identity::IDENTITY_CAP => "503 Service Unavailable",
+                        crate::identity::TUNNEL_STOPPED => "409 Conflict",
+                        _ => "403 Forbidden",
                     };
                     let body = serde_json::json!({ "error": reason }).to_string();
                     respond(&mut s, status, JSON, &body).await
+                }
+            }
+        }
+        (m @ ("POST" | "DELETE"), p) if p.starts_with("/identity-required/") => {
+            match p["/identity-required/".len()..].parse::<std::net::Ipv4Addr>() {
+                Ok(addr) => {
+                    let modes = exit.box_modes();
+                    let count = if m == "POST" {
+                        modes.require(addr)
+                    } else {
+                        modes.release(addr)
+                    };
+                    tracing::info!(%addr, count, "identity-required mode");
+                    let body = serde_json::json!({ "address": addr.to_string(), "count": count })
+                        .to_string();
+                    respond(&mut s, "200 OK", JSON, &body).await
+                }
+                Err(_) => {
+                    let body = serde_json::json!({ "error": "not an IPv4 address" }).to_string();
+                    respond(&mut s, "400 Bad Request", JSON, &body).await
                 }
             }
         }

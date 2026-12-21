@@ -70,3 +70,13 @@ under the same rule.
 All four parts of the routing report remain PASS under the stricter rules.
 The run did not record `tcpdump -r`'s exit status, so its captures were judged
 by packet count, and the report's Limits say so.
+
+## Correction to this file (after the review of Tasks 8 and 9)
+
+The relays section above says "line 1698", "Line 1753", "line 1807" and
+heads a table column "line". Those numbers are flow ids (the `id` field),
+not line numbers and not `seq`. The same three flow-log lines have `seq`
+1479, 1529 and 1577. "Line 1753 was counted in samples 1 and 2" means the
+line with id 1753 (seq 1529); "line 1807 in samples 2 and 3" the line with
+id 1807 (seq 1577). The paragraph about seq 1478 to 1480 uses `seq`. The
+text above is left as first published.

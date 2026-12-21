@@ -363,6 +363,7 @@ pub struct FakeFactory {
     builds: AtomicUsize,
     current: Mutex<Option<Arc<FakeTunnel>>>,
     all: Mutex<Vec<Arc<FakeTunnel>>>,
+    fail: Mutex<Option<String>>,
 }
 
 impl FakeFactory {
@@ -374,7 +375,13 @@ impl FakeFactory {
             builds: AtomicUsize::new(0),
             current: Mutex::new(None),
             all: Mutex::new(Vec::new()),
+            fail: Mutex::new(None),
         }
+    }
+
+    /// Later builds fail with `reason` (after the gate); `None`: they succeed.
+    pub fn fail_builds(&self, reason: Option<&str>) {
+        *self.fail.lock().unwrap() = reason.map(str::to_owned);
     }
 
     pub fn open_gate(&self) {
@@ -426,6 +433,9 @@ impl TunnelFactory for FakeFactory {
             self.attempts.fetch_add(1, Ordering::SeqCst);
             let mut rx = self.gate.subscribe();
             let _ = rx.wait_for(|open| *open).await;
+            if let Some(e) = self.fail.lock().unwrap().clone() {
+                return Err(e);
+            }
             self.builds.fetch_add(1, Ordering::SeqCst);
             let t = Arc::new(FakeTunnel {
                 shared: self.shared.clone(),

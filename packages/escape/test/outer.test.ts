@@ -4,7 +4,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { isSharedHost, NYM_API_HOSTS, NYM_CLIENT_RESOLVERS, outerDestinations } from '../src/outer.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { isSharedHost, NYM_API_HOSTS, NYM_API_STATIC, NYM_CLIENT_RESOLVERS, outerDestinations } from '../src/outer.js';
 import type { Packet } from '../src/types.js';
 
 const EXIT = '172.22.0.2';
@@ -74,5 +78,45 @@ describe('outer destinations', () => {
       expect(d.destinations[0]).toMatchObject({ class: 'nym-api', shared_hosting: true, identified_by: expect.stringMatching(/not recorded/) });
       expect(d.shared_hosting).toEqual(['92.39.63.14']);
     });
+  });
+
+  it("knows the hosts of exit's own directory read (NYM_APIS and their front hosts) and their static fallback addresses by name; an unknown host still fails", () => {
+    // The hosts and front hosts of nym-network-defaults 4.0.0 NYM_APIS, which
+    // exit's directory read for exit pinning uses (tunnel.rs directory_exits).
+    const directoryHosts = ['validator.nymtech.net', 'cdn1.media-platform.net', 'nym-frontdoor.global.ssl.fastly.net', 'fastly-support.global.ssl.fastly.net', 'yelp.global.ssl.fastly.net', 'pypi.global.ssl.fastly.net', 'nym-frontdoor.vercel.app', 'vercel.app', 'vercel.com'];
+    for (const h of directoryHosts) expect(NYM_API_HOSTS).toContain(h);
+    for (const h of Object.keys(NYM_API_STATIC)) expect(directoryHosts).toContain(h);
+    // A static fallback address the host's resolver did not return: still nym-api, named.
+    const none = { gateways: new Set<string>(), api: new Set<string>() };
+    const d = outerDestinations([p({ dst: '172.104.178.252', dport: 443 }), p({ dst: '198.169.2.129', dport: 443 }), p({ dst: '203.0.113.99', dport: 443 })], EXIT, none);
+    const by = Object.fromEntries(d.destinations.map((x) => [x.address, x]));
+    expect(by['172.104.178.252']?.class).toBe('nym-api');
+    expect(by['172.104.178.252']?.identified_by).toContain('cdn1.media-platform.net');
+    expect(by['172.104.178.252']?.shared_hosting).toBe(true);
+    expect(by['198.169.2.129']?.identified_by).toContain('vercel.com');
+    expect(by['203.0.113.99']?.class).toBe('other');
+    expect(d.other).toEqual(['203.0.113.99']);
+  });
+
+  it('matches the static table and NYM_APIS of the nym-network-defaults 4.0.0 source, when it is on this machine', () => {
+    let src: string;
+    try {
+      const reg = join(homedir(), '.cargo', 'registry', 'src');
+      const has = (x: string) => {
+        try {
+          return readdirSync(join(reg, x)).includes('nym-network-defaults-4.0.0');
+        } catch {
+          return false;
+        }
+      };
+      const dirs = readdirSync(reg).filter(has);
+      src = readFileSync(join(reg, dirs[0]!, 'nym-network-defaults-4.0.0', 'src', 'mainnet.rs'), 'utf8');
+    } catch {
+      return; // no cargo registry here (CI's TypeScript job): the list above stands
+    }
+    for (const [host, ips] of Object.entries(NYM_API_STATIC)) {
+      expect(src).toContain(`"${host}"`);
+      for (const ip of ips) expect(src).toContain(`Ipv4Addr::new(${ip.split('.').join(', ')})`);
+    }
   });
 });

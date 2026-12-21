@@ -46,6 +46,7 @@ async fn state_reports_ready_with_schema() {
         "builds",
         "build_failures",
         "identities",
+        "identity_required",
     ];
     want.sort();
     let mut keys = keys;

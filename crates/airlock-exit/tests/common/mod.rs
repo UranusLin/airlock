@@ -43,6 +43,9 @@ pub struct Opts {
     pub log: Option<Arc<FlowLog>>,
     /// Lines kept in memory for `GET /flows`.
     pub flow_ring: usize,
+    /// Identity tunnels' fake factories start with the gate open (builds
+    /// complete at once) unless this is false.
+    pub identity_gate_open: bool,
 }
 
 impl Default for Opts {
@@ -62,6 +65,7 @@ impl Default for Opts {
             flowlog_headroom: airlock_exit::flowlog::DEFAULT_HEADROOM,
             log: None,
             flow_ring: 10_000,
+            identity_gate_open: true,
         }
     }
 }
@@ -84,6 +88,8 @@ pub struct Stack {
     /// [`FakeFactory`] and [`FakeResolver`], see [`Stack::identity`]).
     pub identities: Arc<Identities>,
     pub id_parts: Arc<Mutex<std::collections::BTreeMap<String, IdParts>>>,
+    /// Labels whose slot was released (failed before ever ready), in order.
+    pub released: Arc<Mutex<Vec<String>>>,
     _dir: tempfile::TempDir,
 }
 
@@ -150,10 +156,13 @@ pub async fn start(opts: Opts) -> Stack {
     let id_parts: Arc<Mutex<std::collections::BTreeMap<String, IdParts>>> = Arc::default();
     let parts = id_parts.clone();
     let id_exit_opts = ExitOptions::manual();
-    let identities = Identities::new(
+    let id_gate = opts.identity_gate_open;
+    let released: Arc<Mutex<Vec<String>>> = Arc::default();
+    let rel = released.clone();
+    let identities = Identities::with_release(
         identity::MAX_IDENTITIES,
         Box::new(move |label: &str| {
-            let factory = Arc::new(FakeFactory::new(true));
+            let factory = Arc::new(FakeFactory::new(id_gate));
             let resolver = Arc::new(FakeResolver::new(&[(ID_NAME, [93, 184, 216, 34])]));
             let exit = Exit::with_options(factory.clone(), id_exit_opts.clone());
             parts.lock().unwrap().insert(
@@ -166,6 +175,9 @@ pub async fn start(opts: Opts) -> Stack {
             );
             IdentityTunnel { exit, resolver }
         }),
+        Some(Box::new(move |label: &str| {
+            rel.lock().unwrap().push(label.to_string())
+        })),
     );
     identity::attach(&exit, &identities);
 
@@ -221,6 +233,7 @@ pub async fn start(opts: Opts) -> Stack {
         dns,
         identities,
         id_parts,
+        released,
         _dir: dir,
     }
 }

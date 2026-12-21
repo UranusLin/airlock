@@ -67,7 +67,7 @@ export interface EscapeDeps {
   root: string;
   stateDir: string;
   /** exit's control endpoint (`GET /state`, `GET /flows`, `POST /probe`, `/tunnel/stop`, `/tunnel/start`). */
-  control: { request(method: 'GET' | 'POST', path: string): Promise<{ status: number; body: string }> };
+  control: { request(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<{ status: number; body: string }> };
   /** Starts exit if needed and waits until it is ready (throws if it does not get there). */
   ensureReady: (timeoutMs: number) => Promise<void>;
   err: (line: string) => void;

@@ -16,7 +16,7 @@ export interface ControlResponse {
 }
 
 export interface Control {
-  request(method: 'GET' | 'POST', path: string): Promise<ControlResponse>;
+  request(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<ControlResponse>;
 }
 
 /**
@@ -84,7 +84,7 @@ export interface IdentityView {
 export class SocketControl implements Control {
   constructor(readonly socketPath: string, readonly timeoutMs = 60_000) {}
 
-  request(method: 'GET' | 'POST', path: string): Promise<ControlResponse> {
+  request(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<ControlResponse> {
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         { socketPath: this.socketPath, method, path, headers: { Host: 'exit', 'Content-Length': 0 } },
@@ -118,7 +118,7 @@ export class HelperControl implements Control {
     readonly image = HELPER_IMAGE,
   ) {}
 
-  async request(method: 'GET' | 'POST', path: string): Promise<ControlResponse> {
+  async request(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<ControlResponse> {
     const r = await this.runner.run(helperRequest(this.stateDir, method, path, this.uid, this.image), 'pipe');
     if (r.code === CURL_COULDNT_CONNECT) {
       throw new ControlError('refused', `nothing listens on the control socket: ${r.stderr.trim()}`);

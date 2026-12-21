@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Re-decides and re-renders a committed run from its committed files only,
+// Re-decides and re-renders committed runs from their committed files only,
 // in a scratch copy, and fails on any difference other than the fields
 // documented as changing when a run is re-decided:
 //   - the code that decided or rendered it (`code_commit`, `code_dirty`,
@@ -8,45 +8,33 @@
 //     those same instants where a note quotes them),
 //   - `reassembled` (true after any re-decision).
 // Everything else (verdicts, counts, every table row, every Limits clause)
-// must come out byte for byte the same.
+// must come out byte for byte the same. A file that only the re-made copy
+// has is a difference too.
 //
-//   node scripts/check-rerender.mjs [run id]      (default: runs/latest)
+// What it knows how to re-make, per run directory:
+//   - observations.json            → airlock escape --redecide
+//   - agent.json + flows.jsonl     → airlock agent --redecide
+//   - routing-report.json          → airlock report --run (a generated report;
+//                                     a hand-written routing-report.md alone is not)
+//   - identities.json, format 2    → identities.md re-rendered, and each box
+//                                     run's outer verdict re-derived from its
+//                                     stored destinations and capture status
+// A directory with none of these is listed as skipped, with the reason.
 //
-// Needs the CLI built (pnpm build). Exit code 0: identical; 1: a difference
-// (printed); 2: the re-decision itself failed.
+//   node scripts/check-rerender.mjs [run id ...]   (default: every directory under runs/)
+//
+// Needs the packages built (pnpm build). Exit code 0: identical; 1: a
+// difference (printed); 2: a re-decision itself failed.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const id = process.argv[2] ?? readFileSync(join(root, 'runs', 'latest'), 'utf8').trim();
-const committed = join(root, 'runs', id);
-if (!existsSync(committed)) {
-  console.error(`check-rerender: no run ${committed}`);
-  process.exit(2);
-}
-const scratch = mkdtempSync(join(tmpdir(), 'airlock-rerender-'));
-const copy = join(scratch, 'runs', id);
-cpSync(committed, copy, { recursive: true });
 const cli = join(root, 'packages', 'cli', 'dist', 'index.js');
-
-const steps = [];
-if (existsSync(join(copy, 'observations.json'))) steps.push(['escape', '--redecide', id]);
-if (existsSync(join(copy, 'agent.json')) && existsSync(join(copy, 'flows.jsonl'))) steps.push(['agent', '--redecide', id]);
-if (existsSync(join(copy, 'routing-report.md'))) steps.push(['report', '--run', id]);
-for (const args of steps) {
-  const r = spawnSync(process.execPath, [cli, ...args], { env: { ...process.env, AIRLOCK_ROOT: scratch }, encoding: 'utf8' });
-  console.error(`check-rerender: airlock ${args.join(' ')}: exit ${r.status}`);
-  // escape/agent/report exit 1 on a FAIL verdict: that is a result to compare, not an error.
-  if (r.status !== 0 && r.status !== 1) {
-    console.error(r.stderr);
-    rmSync(scratch, { recursive: true, force: true });
-    process.exit(2);
-  }
-}
+const report = await import(pathToFileURL(join(root, 'packages', 'report', 'dist', 'index.js')).href);
 
 const TIME_KEYS = ['decided_at', 'generated_at', 'redecided_at'];
 const DROP_KEYS = ['code_commit', 'code_dirty', 'reassembled', ...TIME_KEYS];
@@ -91,31 +79,116 @@ function normalizeText(text, m) {
   return t.split(' (with uncommitted changes)').join('');
 }
 
-const before = markers(committed);
-const after = markers(copy);
-let differences = 0;
-for (const f of readdirSync(committed).sort()) {
-  const a = readFileSync(join(committed, f), 'utf8');
-  const b = readFileSync(join(copy, f), 'utf8');
-  let na;
-  let nb;
-  if (f.endsWith('.json')) {
-    na = normalizeText(JSON.stringify(stripKeys(JSON.parse(a)), null, 2), before);
-    nb = normalizeText(JSON.stringify(stripKeys(JSON.parse(b)), null, 2), after);
-  } else {
-    na = normalizeText(a, before);
-    nb = normalizeText(b, after);
+function filesOf(dir) {
+  return readdirSync(dir).filter((f) => statSync(join(dir, f)).isFile()).sort();
+}
+
+/** What can be re-made in `dir` (a run directory), or the reason nothing can. */
+function plan(dir) {
+  const has = (f) => existsSync(join(dir, f));
+  const steps = [];
+  if (has('observations.json')) steps.push('escape');
+  if (has('agent.json') && has('flows.jsonl')) steps.push('agent');
+  if (has('routing-report.json')) steps.push('report');
+  let idSkip = null;
+  if (has('identities.json')) {
+    const f = JSON.parse(readFileSync(join(dir, 'identities.json'), 'utf8'));
+    if (f.format === 'airlock-identities/2') steps.push('identities');
+    else idSkip = `identities.json is ${f.format}: its outer check is a recorded verdict only (no destination list), not re-derivable`;
   }
-  if (na === nb) continue;
-  differences++;
-  const la = na.split('\n');
-  const lb = nb.split('\n');
-  const at = la.findIndex((l, i) => l !== lb[i]);
-  console.log(`DIFFERENT: runs/${id}/${f}, first at line ${at + 1}:\n  committed: ${(la[at] ?? '').slice(0, 400)}\n  re-made:   ${(lb[at] ?? '').slice(0, 400)}`);
+  return { steps, idSkip };
 }
-rmSync(scratch, { recursive: true, force: true });
-if (differences) {
-  console.log(`check-rerender: ${differences} file(s) of runs/${id} differ after re-deciding from the committed files`);
-  process.exit(1);
+
+/** Re-makes `id` in a scratch copy and compares; returns the number of differences, or -1 if a re-decision failed. */
+function check(id, steps) {
+  const committed = join(root, 'runs', id);
+  const scratch = mkdtempSync(join(tmpdir(), 'airlock-rerender-'));
+  const copy = join(scratch, 'runs', id);
+  cpSync(committed, copy, { recursive: true });
+  const argsOf = { escape: ['escape', '--redecide', id], agent: ['agent', '--redecide', id], report: ['report', '--run', id] };
+  for (const step of steps) {
+    if (step === 'identities') {
+      const f = JSON.parse(readFileSync(join(copy, 'identities.json'), 'utf8'));
+      writeFileSync(join(copy, 'identities.md'), report.identitiesMarkdown(f));
+      for (const r of f.runs) {
+        const derived = report.outerVerdict(r.outer);
+        if (derived !== r.outer.result) {
+          console.log(`DIFFERENT: runs/${id}/identities.json: run ${r.label}: outer result ${r.outer.result} recorded, ${derived} re-derived from its destinations and capture status`);
+          rmSync(scratch, { recursive: true, force: true });
+          return 1;
+        }
+      }
+      if (f.builds_outer && report.outerVerdict(f.builds_outer) !== f.builds_outer.result) {
+        console.log(`DIFFERENT: runs/${id}/identities.json: builds_outer result ${f.builds_outer.result} recorded, re-derived differently`);
+        rmSync(scratch, { recursive: true, force: true });
+        return 1;
+      }
+      console.error(`check-rerender: ${id}: identities.md re-rendered, outer verdicts re-derived`);
+      continue;
+    }
+    const args = argsOf[step];
+    const r = spawnSync(process.execPath, [cli, ...args], { env: { ...process.env, AIRLOCK_ROOT: scratch }, encoding: 'utf8' });
+    console.error(`check-rerender: airlock ${args.join(' ')}: exit ${r.status}`);
+    // escape/agent/report exit 1 on a FAIL verdict: that is a result to compare, not an error.
+    if (r.status !== 0 && r.status !== 1) {
+      console.error(r.stderr);
+      rmSync(scratch, { recursive: true, force: true });
+      return -1;
+    }
+  }
+  const before = markers(committed);
+  const after = markers(copy);
+  let differences = 0;
+  const names = [...new Set([...filesOf(committed), ...filesOf(copy)])].sort();
+  for (const f of names) {
+    if (!existsSync(join(committed, f))) {
+      differences++;
+      console.log(`DIFFERENT: runs/${id}/${f} exists only in the re-made copy`);
+      continue;
+    }
+    const a = readFileSync(join(committed, f), 'utf8');
+    const b = existsSync(join(copy, f)) ? readFileSync(join(copy, f), 'utf8') : '';
+    let na;
+    let nb;
+    if (f.endsWith('.json') && b !== '') {
+      na = normalizeText(JSON.stringify(stripKeys(JSON.parse(a)), null, 2), before);
+      nb = normalizeText(JSON.stringify(stripKeys(JSON.parse(b)), null, 2), after);
+    } else {
+      na = normalizeText(a, before);
+      nb = normalizeText(b, after);
+    }
+    if (na === nb) continue;
+    differences++;
+    const la = na.split('\n');
+    const lb = nb.split('\n');
+    const at = la.findIndex((l, i) => l !== lb[i]);
+    console.log(`DIFFERENT: runs/${id}/${f}, first at line ${at + 1}:\n  committed: ${(la[at] ?? '').slice(0, 400)}\n  re-made:   ${(lb[at] ?? '').slice(0, 400)}`);
+  }
+  rmSync(scratch, { recursive: true, force: true });
+  return differences;
 }
-console.log(`check-rerender: runs/${id}: ${steps.map((s) => s[0]).join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`);
+
+const runsDir = join(root, 'runs');
+const ids = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(runsDir).filter((d) => statSync(join(runsDir, d)).isDirectory()).sort();
+let failed = 0;
+let broken = 0;
+for (const id of ids) {
+  if (!existsSync(join(runsDir, id))) {
+    console.error(`check-rerender: no run runs/${id}`);
+    process.exit(2);
+  }
+  const { steps, idSkip } = plan(join(runsDir, id));
+  if (idSkip) console.log(`check-rerender: runs/${id}: identities skipped: ${idSkip}`);
+  if (steps.length === 0) {
+    if (!idSkip) console.log(`check-rerender: runs/${id}: skipped: no file this script knows how to re-make (${filesOf(join(runsDir, id)).join(', ') || 'only subdirectories'})`);
+    continue;
+  }
+  const d = check(id, steps);
+  if (d < 0) broken++;
+  else if (d > 0) {
+    failed++;
+    console.log(`check-rerender: ${d} file(s) of runs/${id} differ after re-deciding from the committed files`);
+  } else console.log(`check-rerender: runs/${id}: ${steps.join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`);
+}
+if (broken) process.exit(2);
+if (failed) process.exit(1);

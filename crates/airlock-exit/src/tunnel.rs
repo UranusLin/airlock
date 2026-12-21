@@ -198,6 +198,43 @@ pub async fn directory_exits() -> Result<Vec<crate::identity::Candidate>, String
         .collect())
 }
 
+/// Where [`DistinctFactory`] reads the exits from (production:
+/// [`directory_exits`]).
+pub type Directory = Arc<
+    dyn Fn() -> BoxFuture<'static, Result<Vec<crate::identity::Candidate>, String>> + Send + Sync,
+>;
+
+/// A pinned build's result: the tunnel, and the exit the SDK's connect
+/// message named (if it was seen).
+pub type Pinned = Result<(Arc<dyn Tunnel>, Option<String>), String>;
+
+/// Builds a tunnel pinned to the exit at an address (production:
+/// [`nym_pinned_build`]).
+pub type PinnedBuild = Arc<dyn Fn(String) -> BoxFuture<'static, Pinned> + Send + Sync>;
+
+/// A `nym_smolmix` tunnel pinned to `address`, and the exit the SDK logged.
+pub fn nym_pinned_build(address: String) -> BoxFuture<'static, Pinned> {
+    Box::pin(async move {
+        let recipient = address
+            .parse::<nym_smolmix::Recipient>()
+            .map_err(|e| format!("directory exit {address} is not a Nym address: {e}"))?;
+        let (built, ipr) = capture_ipr(
+            nym_smolmix::Tunnel::builder()
+                .ipr_address(recipient)
+                .build(),
+        )
+        .await;
+        let inner = built.map_err(|e| e.to_string())?;
+        let (dead, _) = watch::channel(None);
+        let t = Arc::new(NymTunnel {
+            inner,
+            dead,
+            ipr: ipr.clone(),
+        }) as Arc<dyn Tunnel>;
+        Ok((t, ipr))
+    })
+}
+
 /// Builds an identity's tunnels: each build asks the directory for the
 /// exits, picks one at random (weighted by performance, as the SDK's
 /// automatic choice does) among those whose gateway no other tunnel holds in
@@ -210,18 +247,40 @@ pub struct DistinctFactory {
     book: Arc<crate::identity::ExitBook>,
     /// The default tunnel's exit now (`ipr_connected`), read at each build.
     default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    directory: Directory,
+    pinned: PinnedBuild,
 }
 
 impl DistinctFactory {
+    /// Reads the Nym API's directory and builds `nym_smolmix` tunnels.
     pub fn new(
         owner: &str,
         book: Arc<crate::identity::ExitBook>,
         default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync>,
     ) -> Self {
+        Self::with_parts(
+            owner,
+            book,
+            default_exit,
+            Arc::new(|| Box::pin(directory_exits())),
+            Arc::new(nym_pinned_build),
+        )
+    }
+
+    /// With the directory and the pinned build given (tests use fakes).
+    pub fn with_parts(
+        owner: &str,
+        book: Arc<crate::identity::ExitBook>,
+        default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+        directory: Directory,
+        pinned: PinnedBuild,
+    ) -> Self {
         DistinctFactory {
             owner: owner.to_owned(),
             book,
             default_exit,
+            directory,
+            pinned,
         }
     }
 }
@@ -234,7 +293,7 @@ impl TunnelFactory for DistinctFactory {
                 "default",
                 default.as_deref().and_then(crate::identity::gateway_of),
             );
-            let cands = directory_exits().await?;
+            let cands = (self.directory)().await?;
             let pick = self
                 .book
                 .pick(&self.owner, &cands, crate::identity::roll())
@@ -245,25 +304,12 @@ impl TunnelFactory for DistinctFactory {
                     )
                 })?;
             tracing::info!(identity = %self.owner, exit = %pick.address, "identity tunnel: pinned exit");
-            let recipient = pick
-                .address
-                .parse::<nym_smolmix::Recipient>()
-                .map_err(|e| {
-                    format!("directory exit {} is not a Nym address: {e}", pick.address)
-                })?;
-            let (built, ipr) = capture_ipr(
-                nym_smolmix::Tunnel::builder()
-                    .ipr_address(recipient)
-                    .build(),
-            )
-            .await;
-            let inner = built.map_err(|e| e.to_string())?;
-            if let Err(e) = confirm_pin(Some(&pick.address), ipr.as_deref()) {
-                inner.shutdown().await;
+            let (tunnel, seen) = (self.pinned)(pick.address.clone()).await?;
+            if let Err(e) = confirm_pin(Some(&pick.address), seen.as_deref()) {
+                tunnel.shutdown().await;
                 return Err(e);
             }
-            let (dead, _) = watch::channel(None);
-            Ok(Arc::new(NymTunnel { inner, dead, ipr }) as Arc<dyn Tunnel>)
+            Ok(tunnel)
         })
     }
 
@@ -412,5 +458,121 @@ mod tests {
         let unknown = confirm_pin(Some("a@b"), None).unwrap_err();
         assert!(unknown.contains("ipr_source unknown"), "{unknown}");
         assert!(confirm_pin(Some("a@b"), Some("c@d")).is_err());
+    }
+
+    // DistinctFactory with a fake directory and a fake pinned build.
+    use crate::identity::{Candidate, ExitBook};
+    use crate::testing::FakeFactory;
+
+    fn cands(list: &[(&str, u8)]) -> Vec<Candidate> {
+        list.iter()
+            .map(|(a, p)| Candidate {
+                address: a.to_string(),
+                performance: *p,
+            })
+            .collect()
+    }
+
+    struct Fakes {
+        factory: DistinctFactory,
+        tunnels: Arc<FakeFactory>,
+        pinned_to: Arc<Mutex<Vec<String>>>,
+    }
+
+    /// `seen`: what the fake SDK message names (`None`: no message; `Some("")`:
+    /// the pinned address itself).
+    fn fakes(
+        owner: &str,
+        book: Arc<ExitBook>,
+        default: Option<&str>,
+        dir: Result<Vec<Candidate>, String>,
+        seen: Option<&'static str>,
+    ) -> Fakes {
+        let tunnels = Arc::new(FakeFactory::new(true));
+        let pinned_to: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (t, p) = (tunnels.clone(), pinned_to.clone());
+        let default = default.map(str::to_owned);
+        let factory = DistinctFactory::with_parts(
+            owner,
+            book,
+            Arc::new(move || default.clone()),
+            Arc::new(move || {
+                let d = dir.clone();
+                Box::pin(async move { d })
+            }),
+            Arc::new(move |addr: String| {
+                let (t, p) = (t.clone(), p.clone());
+                Box::pin(async move {
+                    p.lock().unwrap().push(addr.clone());
+                    let tunnel = t.build().await?;
+                    let seen = seen.map(|s| if s.is_empty() { addr } else { s.to_owned() });
+                    Ok((tunnel, seen))
+                })
+            }),
+        );
+        Fakes {
+            factory,
+            tunnels,
+            pinned_to,
+        }
+    }
+
+    #[tokio::test]
+    async fn distinct_factory_pins_an_exit_no_other_tunnel_holds() {
+        let book = ExitBook::new();
+        book.hold("bob", Some("G2"));
+        let dir = cands(&[("a.k@G1", 90), ("b.k@G2", 90), ("c.k@G3", 90)]);
+        let f = fakes("alice", book.clone(), Some("d.k@G1"), Ok(dir), Some(""));
+        for _ in 0..5 {
+            f.factory.build().await.expect("built");
+        }
+        // Never the default's gateway (G1) nor bob's (G2).
+        assert!(f.pinned_to.lock().unwrap().iter().all(|a| a == "c.k@G3"));
+        assert!(book.taken_by_others("bob").contains("G3"));
+        assert!(
+            book.taken_by_others("bob").contains("G1"),
+            "the default is recorded"
+        );
+    }
+
+    #[tokio::test]
+    async fn distinct_factory_fails_closed() {
+        let dir = cands(&[("a.k@G1", 90), ("b.k@G2", 90)]);
+        // Another exit than the pinned one connected: refused, tunnel shut down.
+        let f = fakes(
+            "alice",
+            ExitBook::new(),
+            None,
+            Ok(dir.clone()),
+            Some("x.k@G9"),
+        );
+        let e = f.factory.build().await.err().expect("refused");
+        assert!(e.contains("not the pinned"), "{e}");
+        assert!(f.tunnels.current().unwrap().is_shut_down());
+        // The SDK message not seen: refused, shut down.
+        let f = fakes("alice", ExitBook::new(), None, Ok(dir.clone()), None);
+        let e = f.factory.build().await.err().expect("refused");
+        assert!(e.contains("could not be confirmed"), "{e}");
+        assert!(f.tunnels.current().unwrap().is_shut_down());
+        // No exit left: nothing is built (never an automatic choice).
+        let book = ExitBook::new();
+        book.hold("bob", Some("G2"));
+        let f = fakes("alice", book, Some("d.k@G1"), Ok(dir), Some(""));
+        let e = f.factory.build().await.err().expect("refused");
+        assert!(e.contains("no exit left"), "{e}");
+        assert!(f.pinned_to.lock().unwrap().is_empty());
+        // The directory unreachable: nothing is built.
+        let f = fakes(
+            "alice",
+            ExitBook::new(),
+            None,
+            Err("Nym API down".into()),
+            Some(""),
+        );
+        assert_eq!(
+            f.factory.build().await.err().as_deref(),
+            Some("Nym API down")
+        );
+        assert!(f.pinned_to.lock().unwrap().is_empty());
     }
 }

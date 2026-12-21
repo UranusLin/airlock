@@ -108,6 +108,7 @@ pub const CHEAP_REFUSALS: &[&str] = &[
     "flowlog_failed",
     "bad_identity",
     "identity_cap",
+    "identity_required",
 ];
 
 /// The aggregation window.

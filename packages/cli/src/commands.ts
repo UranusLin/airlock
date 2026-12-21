@@ -18,6 +18,8 @@ import { downAll, ESCAPE_NETWORK, escapeNetwork, exitRunning, runBox, runControl
 import type { Invocation, Where } from './compose.js';
 import { getState, liveness } from './control.js';
 import type { Control, IdentityView, StateView } from './control.js';
+import { requireIdentity } from '@airlock/agent';
+
 import { SpawnError } from './proc.js';
 import type { Runner, RunResult } from './proc.js';
 
@@ -267,22 +269,30 @@ export const GUARD_BANNER: Record<'guard-doc' | 'guard-strict', string> = {
  * a refusal (`bad_identity`, `identity_cap`) or a timeout.
  */
 export async function waitIdentity(d: Deps, label: string, timeoutMs: number): Promise<IdentityView> {
-  const r = await d.control.request('POST', `/identity/${label}`);
-  if (r.status !== 202) {
-    let why = r.body.trim();
-    try {
-      why = (JSON.parse(r.body) as { error?: string }).error ?? why;
-    } catch {
-      // not JSON: keep the text
+  const ask = async (): Promise<void> => {
+    const r = await d.control.request('POST', `/identity/${label}`);
+    if (r.status !== 202) {
+      let why = r.body.trim();
+      try {
+        why = (JSON.parse(r.body) as { error?: string }).error ?? why;
+      } catch {
+        // not JSON: keep the text
+      }
+      throw new NotReadyError(`exit refused identity ${label}: ${why} (HTTP ${r.status})`);
     }
-    throw new NotReadyError(`exit refused identity ${label}: ${why} (HTTP ${r.status})`);
-  }
+  };
+  await ask();
   const deadline = d.now() + timeoutMs;
   let last = '';
   let v: IdentityView | undefined;
   while (d.now() < deadline) {
     v = (await getState(d.control))?.identities?.[label];
-    if (v) {
+    if (!v) {
+      // A slot whose first build failed is released by exit: ask again (its
+      // earlier attempts stay counted in builds and build_failures).
+      d.err(`identity ${label}: not listed (a failed first build releases the slot); asking again`);
+      await ask();
+    } else {
       const line = `identity ${label}: ${v.state}${v.error ? ` (${v.error})` : ''}, build ${v.builds}`;
       if (line !== last) {
         d.err(line);
@@ -327,17 +337,36 @@ export async function run(d: Deps, mode: Mode, argv: string[], identity?: string
           return EX_NOT_READY;
         }
       }
-      const extra: string[] = [];
-      if (identity !== undefined) {
-        const v = await waitIdentity(d, identity, upTimeoutMs(d));
-        d.err(
-          `airlock: identity ${identity}: its own tunnel, exit ${v.ipr_connected ?? 'unknown'}; the box gets proxy settings for it ` +
-            'and no default route (a program that ignores them cannot connect; DNS through the box resolver uses the default tunnel)',
-        );
-        extra.push('-e', `AIRLOCK_IDENTITY=${identity}`);
+      if (identity === undefined) {
+        const r = await docker(d, runBox(where(d), argv, d.tty), 'inherit');
+        return r.code;
       }
-      const r = await docker(d, runBox(where(d), argv, d.tty, extra), 'inherit');
-      return r.code;
+      const v = await waitIdentity(d, identity, upTimeoutMs(d));
+      // Before the box starts: requests from the box address that name no
+      // identity are refused (identity_required), not carried by the default
+      // tunnel. Taken back when the box has exited (a killed airlock leaves it
+      // on until `airlock down`: fail closed).
+      let undo: () => Promise<void>;
+      try {
+        undo = await requireIdentity(d.control);
+      } catch (e) {
+        throw new NotReadyError((e as Error).message);
+      }
+      d.err(
+        `airlock: identity ${identity}: its own tunnel, exit ${v.ipr_connected ?? 'unknown'}; the box gets proxy settings for it ` +
+          'and no default route; requests from the box that name no identity are refused (identity_required). ' +
+          'The label is not access control: a program in the box can name another one. DNS through the box resolver uses the default tunnel',
+      );
+      try {
+        const r = await docker(d, runBox(where(d), argv, d.tty, ['-e', `AIRLOCK_IDENTITY=${identity}`]), 'inherit');
+        return r.code;
+      } finally {
+        try {
+          await undo();
+        } catch (e) {
+          d.err(`airlock: could not take back identity-required mode for the box (${(e as Error).message}); it stays on until airlock down`);
+        }
+      }
     }
   }
 }

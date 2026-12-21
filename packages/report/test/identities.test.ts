@@ -1,15 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
-import { addressesBy, compare, flowSummary, gatewayOf, parseIdLines, renderIdentities } from '../src/identities.js';
+import { addressesBy, compare, flowSummary, gatewayOf, outerVerdict, parseIdLines, renderIdentities } from '../src/identities.js';
 import type { IdentitiesFile, IdRun, IdTry, IdTunnel } from '../src/identities.js';
 import { NOTES } from '../src/identities.js';
+import type { OuterSummary } from '@airlock/agent';
 
 function tryOf(kind: 'echo' | 'rpc', ok: boolean, answer: string | null, n = 1): IdTry {
   return { kind, url: 'u', n, t: '2026-12-21T00:00:00.000Z', ms: 900, ok, curl: ok ? 0 : 28, http: ok ? 200 : null, answer, error: ok ? null : 'curl 28: timeout' };
 }
 
+const OUTER = {
+  interface: "exit's outer interface, for the whole run",
+  destinations: [{ address: '5.6.7.8', class: 'nym-gateway', packets: 40, ports: ['tcp/9000'], identified_by: "an address in the Nym API's node directory; port 9000", shared_hosting: false }],
+  by_class: { 'nym-gateway': 1, 'nym-api': 0, 'nym-client-resolver': 0, other: 0 },
+  other: [],
+  shared_hosting: [],
+  capture: { read_exit: 0, packets: 40, ok: true, error: null },
+  result: 'PASS' as const,
+} satisfies IdRun['outer'] & OuterSummary;
+
 function run(label: string, identity: string | null, tries: IdTry[]): IdRun {
-  return { label, identity, exit_code: 0, routes: [], noproxy: identity ? { target: 'https://1.1.1.1', curl: 7, ms: 1, error: 'no route' } : null, tries, flows: { lines: 1, tunnelled: 1, refused: 0, on_own_tunnel: 1, elsewhere: 0, flow_seqs: [1] }, outer: { result: 'PASS', other: [] } };
+  return {
+    label,
+    identity,
+    exit_code: 0,
+    routes: [],
+    noproxy: identity ? { target: 'https://1.1.1.1', curl: 7, ms: 1, error: 'no route' } : null,
+    nolabel: identity ? { target: 'https://api.ipify.org', curl: 56, http_connect: 407, ms: 3, error: 'CONNECT tunnel failed, response 407' } : null,
+    tries,
+    flows: { lines: 1, tunnelled: 1, refused: 0, on_own_tunnel: 1, elsewhere: 0, identity_required: identity ? 1 : 0, refused_lines: [], flow_seqs: [1] },
+    outer: OUTER,
+  };
 }
 
 function tunnel(label: string, gateway: string | null): IdTunnel {
@@ -19,7 +40,8 @@ function tunnel(label: string, gateway: string | null): IdTunnel {
 function file(runs: IdRun[], tunnels: IdTunnel[]): IdentitiesFile {
   const addresses = addressesBy(runs);
   return {
-    format: 'airlock-identities/1',
+    format: 'airlock-identities/2',
+    builds_outer: null,
     run_id: 'r',
     started: 's',
     finished: 'f',
@@ -49,6 +71,43 @@ describe('identities check', () => {
     expect(p.routes).toEqual(['10.77.0.0/24 dev eth0']);
     expect(p.noproxy?.curl).toBe(7);
     expect(p.tries).toHaveLength(1);
+  });
+
+  it('reads the unlabelled request the box makes through the proxy', () => {
+    const p = parseIdLines(['NOLABEL {"target":"https://api.ipify.org","curl":56,"http_connect":407,"ms":3,"error":"x"}']);
+    expect(p.nolabel).toEqual({ target: 'https://api.ipify.org', curl: 56, http_connect: 407, ms: 3, error: 'x' });
+  });
+
+  it('counts identity_required refusals apart (refused, not carried anywhere) and lists every refusal with its logged reason', () => {
+    const l = (seq: number, over: Record<string, unknown>) => ({ t: 't', id: seq, seq, proto: 'tcp', via: 'connect', host: 'api.ipify.org', ip: null, port: 443, verdict: 'tunnelled', reason: null, bytes_up: 1, bytes_down: 1, ms_connect: 1, ms_total: 1, ...over });
+    const s = flowSummary(
+      [l(1, { identity: 'a' }), l(2, { verdict: 'refused', reason: 'identity_required' }), l(3, { identity: 'a', verdict: 'refused', reason: 'resolve_failed' })] as never,
+      'a',
+    );
+    expect(s).toMatchObject({ lines: 3, tunnelled: 1, refused: 2, on_own_tunnel: 2, elsewhere: 0, identity_required: 1 });
+    expect(s.refused_lines).toEqual([
+      { seq: 2, via: 'connect', reason: 'identity_required', host: 'api.ipify.org', ip: null, port: 443 },
+      { seq: 3, via: 'connect', reason: 'resolve_failed', host: 'api.ipify.org', ip: null, port: 443 },
+    ]);
+  });
+
+  it('re-derives the outer verdict from the stored destinations and capture status', () => {
+    expect(outerVerdict(OUTER)).toBe('PASS');
+    expect(outerVerdict({ ...OUTER, destinations: [...OUTER.destinations, { ...OUTER.destinations[0]!, address: '9.9.9.1', class: 'other' }] })).toBe('FAIL');
+    expect(outerVerdict({ ...OUTER, capture: { read_exit: 1, packets: 0, ok: false, error: 'unreadable' } })).toBe('FAIL');
+    const { capture: _gone, ...noCapture } = OUTER;
+    expect(outerVerdict(noCapture)).toBe('FAIL');
+  });
+
+  it('says what the flow-line check rests on, and shows the logged reason of a refusal and the outer check of each box run', () => {
+    const t = [tunnel('default', 'GD'), tunnel('a', 'GA'), tunnel('b', 'GB')];
+    const ra = run('a', 'a', [tryOf('echo', true, '5.5.5.5'), tryOf('echo', false, null, 2)]);
+    ra.flows.refused_lines = [{ seq: 1729, via: 'connect', reason: 'resolve_failed', host: 'api.ipify.org', ip: null, port: 443 }];
+    const md = renderIdentities(file([ra, run('b', 'b', [tryOf('echo', true, '6.6.6.6')]), run('default', null, [tryOf('echo', true, '7.7.7.7')])], t));
+    expect(md).toContain("by exit's own log");
+    expect(md).toContain('seq 1729: resolve_failed');
+    expect(md).toMatch(/names no identity.*a: refused \(CONNECT answered 407\)/);
+    expect(md).toMatch(/outer interface.*a: 1 destinations \(nym-gateway 1, nym-api 0, nym-client-resolver 0, other 0\), capture read \(40 packets\): PASS/);
   });
 
   it('counts a carried line on another tunnel as elsewhere', () => {

@@ -39,7 +39,12 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          # Keyed on the lock file and restored from the newest earlier
+          # cache; cargo's fingerprints rebuild what changed.
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+            cargo-${{ runner.os }}-
       - run: cargo fmt -p airlock-exit --check
       - run: cargo clippy --locked -p airlock-exit --all-targets -- -D warnings
       - run: cargo test --locked -p airlock-exit
@@ -69,7 +74,7 @@ jobs:
       - run: pnpm --filter @airlock/web build
 
   rerender:
-    name: Re-decide and re-render runs/latest from its committed files
+    name: Re-decide and re-render every committed run it knows how to re-make
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -93,10 +98,15 @@ jobs:
         run: |
           docker compose -f box/compose.yaml build exit box
           docker compose -f box/compose.yaml -f box/compose.debug.yaml build capture
-      # Starts exit, stops its tunnel at once, captures exit's outer
-      # interface while a box tries TCP, DNS, UDP, ICMP, CONNECT and SOCKS5
-      # out; passes only if no packet reaches a target and every attempt
-      # has a refused flow line. Exercises macvlan (internal), the
-      # firewall, the bind mounts with AIRLOCK_UID = the runner's uid, and
-      # the control socket on a Linux host.
+      # Starts exit (compose project airlock-smoke), stops its tunnel at
+      # once, captures exit's outer interface while a box tries TCP, DNS,
+      # UDP, ICMP, CONNECT and SOCKS5 out, then runs a box in
+      # identity-required mode. Passes only if no packet reaches a target,
+      # no port-53 packet leaves, nothing is carried, a refused flow line
+      # exists for each of five kinds (transparent, CONNECT, SOCKS5, DNS,
+      # UDP; it checks that each kind has one, not one per attempt, and
+      # ICMP has no flow line: the capture alone checks it), and the
+      # unlabelled CONNECT is refused identity_required. Exercises macvlan
+      # (internal), the firewall, the bind mounts with AIRLOCK_UID = the
+      # runner's uid, and the control socket on a Linux host.
       - run: sh scripts/fail-closed-smoke.sh

@@ -445,3 +445,322 @@ async fn the_control_endpoint_makes_an_identity_tunnel() {
     assert_eq!(status, 503);
     assert!(body.contains("identity_cap"));
 }
+
+// ------------------------------------------------- stop means stop (review I1)
+
+#[tokio::test]
+async fn after_stop_no_label_is_served_and_nothing_is_built() {
+    let st = start(Opts::default()).await;
+    let alice = st.ready_identity("alice").await;
+    let (status, _) = control(st.control, "POST", "/tunnel/stop").await;
+    assert_eq!(status, 200);
+
+    // A label that arrives after the stop: refused, no tunnel made.
+    let (_s, rep) = socks5_connect_as(st.socks, b"newbie", SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0x01);
+    let (_c, head) = http_connect_with(
+        st.connect,
+        "1.1.1.1:443",
+        "Proxy-Authorization: Basic bmV3Ong=\r\n", // new:x
+    )
+    .await;
+    assert!(head.starts_with("HTTP/1.1 503"), "{head}");
+    assert!(head.contains("X-Airlock-Reason: tunnel_stopped"), "{head}");
+    // The control endpoint builds nothing either, for a new or a known label.
+    for path in ["/identity/newbie", "/identity/alice"] {
+        let (status, body) = control(st.control, "POST", path).await;
+        assert_eq!(status, 409, "{path}: {body}");
+        assert!(body.contains("tunnel_stopped"), "{body}");
+    }
+    // A known label is refused too.
+    let (_s, rep) = socks5_connect_as(st.socks, b"alice", SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0x01);
+    assert_eq!(st.identities.labels(), ["alice"], "no new slot");
+    assert!(st.identity("newbie").is_none() && st.identity("new").is_none());
+    assert_eq!(alice.factory.builds(), 1, "alice not rebuilt");
+    assert!(st.box_dials().is_empty() && dials(&alice).is_empty());
+
+    let lines = wait_lines(&st.log_path, 4, Duration::from_secs(2)).await;
+    assert!(
+        lines
+            .iter()
+            .all(|l| l["verdict"] == "refused" && l["reason"] == "tunnel_stopped"),
+        "{lines:?}"
+    );
+    assert_eq!(lines_for(&lines, Some("newbie")).len(), 1);
+    assert_eq!(lines_for(&lines, Some("new")).len(), 1);
+
+    // After start, labels are served again (a new one included).
+    let (status, _) = control(st.control, "POST", "/tunnel/start").await;
+    assert_eq!(status, 202);
+    assert!(alice.exit.wait_ready(Duration::from_secs(2)).await);
+    let newbie = st.ready_identity("newbie").await;
+    let (mut s, rep) = socks5_connect_as(st.socks, b"newbie", SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0);
+    echo_once(&mut s).await;
+    assert_eq!(dials(&newbie), ["93.184.216.34:443"]);
+}
+
+#[tokio::test]
+async fn a_build_in_flight_when_stop_arrives_never_becomes_usable() {
+    let st = start(Opts {
+        identity_gate_open: false,
+        ..Opts::default()
+    })
+    .await;
+    let (status, _) = control(st.control, "POST", "/identity/alice").await;
+    assert_eq!(status, 202);
+    let alice = st.identity("alice").unwrap();
+    // The build is waiting at the gate when the stop comes.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(alice.factory.attempts(), 1);
+    let (status, _) = control(st.control, "POST", "/tunnel/stop").await;
+    assert_eq!(status, 200);
+    alice.factory.open_gate();
+    assert!(
+        !alice.exit.wait_ready(Duration::from_millis(500)).await,
+        "the build that finished after the stop must not go ready"
+    );
+    assert_eq!(alice.exit.snapshot().error.as_deref(), Some("stopped"));
+    // Whatever that build made was shut down.
+    for t in alice.factory.all() {
+        assert!(t.is_shut_down(), "an orphaned build must be shut down");
+    }
+    let (_s, rep) = socks5_connect_as(st.socks, b"alice", SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0x01);
+    assert!(dials(&alice).is_empty(), "nothing carried");
+    let lines = wait_lines(&st.log_path, 1, Duration::from_secs(2)).await;
+    assert_eq!(lines[0]["reason"], "tunnel_stopped");
+    // Start brings it back.
+    control(st.control, "POST", "/tunnel/start").await;
+    assert!(alice.exit.wait_ready(Duration::from_secs(2)).await);
+}
+
+// ------------------------------------------------------ slots (review M2, M9)
+
+#[tokio::test]
+async fn concurrent_first_uses_never_exceed_the_cap() {
+    let st = start(Opts::default()).await;
+    let socks = st.socks;
+    let mut tasks = Vec::new();
+    for i in 0..16 {
+        tasks.push(tokio::spawn(async move {
+            let label = format!("c{i}");
+            socks5_connect_as(socks, label.as_bytes(), SocksTarget::V4(ECHO), 443)
+                .await
+                .1
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert_eq!(
+        st.identities.labels().len(),
+        4,
+        "{:?}",
+        st.identities.labels()
+    );
+    assert_eq!(
+        st.id_parts.lock().unwrap().len(),
+        4,
+        "only four tunnels made"
+    );
+    let lines = wait_lines(&st.log_path, 16, Duration::from_secs(3)).await;
+    let capped = lines
+        .iter()
+        .filter(|l| l["reason"] == "identity_cap")
+        .count();
+    assert_eq!(capped, 12, "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_slot_whose_tunnel_never_became_ready_is_released_on_build_failure() {
+    let st = start(Opts {
+        identity_gate_open: false,
+        ..Opts::default()
+    })
+    .await;
+    // Four junk labels whose builds fail take the four slots only for as
+    // long as their builds last.
+    for l in ["j1", "j2", "j3", "j4"] {
+        assert_eq!(
+            control(st.control, "POST", &format!("/identity/{l}"))
+                .await
+                .0,
+            202
+        );
+    }
+    let (status, _) = control(st.control, "POST", "/identity/alice").await;
+    assert_eq!(status, 503, "cap reached while the four are building");
+    let junk: Vec<IdParts> = ["j1", "j2", "j3", "j4"]
+        .iter()
+        .map(|l| st.identity(l).unwrap())
+        .collect();
+    for p in &junk {
+        p.factory.fail_builds(Some("no exit left"));
+        p.factory.open_gate();
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while !st.identities.labels().is_empty() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(st.identities.labels().is_empty(), "released");
+    let mut released = st.released.lock().unwrap().clone();
+    released.sort();
+    assert_eq!(released, ["j1", "j2", "j3", "j4"]);
+    for p in &junk {
+        assert_eq!(
+            p.exit.snapshot().error.as_deref(),
+            Some("stopped"),
+            "no rebuild keeps running"
+        );
+    }
+    // A slot is free again.
+    let (status, _) = control(st.control, "POST", "/identity/alice").await;
+    assert_eq!(status, 202);
+    st.identity("alice").unwrap().factory.open_gate();
+    assert!(
+        st.identity("alice")
+            .unwrap()
+            .exit
+            .wait_ready(Duration::from_secs(2))
+            .await
+    );
+    // Asked again, a released label counts its earlier attempts in /state.
+    assert_eq!(control(st.control, "POST", "/identity/j1").await.0, 202);
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v["identities"]["j1"]["builds"], 2,
+        "{}",
+        v["identities"]["j1"]
+    );
+    assert!(v["identities"]["j1"]["build_failures"].as_u64().unwrap() >= 1);
+}
+
+#[tokio::test]
+async fn a_slot_that_was_ready_once_is_kept_after_its_tunnel_fails() {
+    let st = start(Opts::default()).await;
+    let alice = st.ready_identity("alice").await;
+    alice.factory.current().unwrap().fail("bridge closed");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(alice.exit.snapshot().state, "failed");
+    assert_eq!(
+        st.identities.labels(),
+        ["alice"],
+        "kept until the exit stops"
+    );
+    assert!(st.released.lock().unwrap().is_empty());
+}
+
+// ---------------------------------------- identity-required mode (review I2)
+
+#[tokio::test]
+async fn identity_required_mode_refuses_unlabelled_and_transparent_flows() {
+    let st = start(Opts::default()).await;
+    let alice = st.ready_identity("alice").await;
+    let (status, body) = control(st.control, "POST", "/identity-required/127.0.0.1").await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"count\":1"), "{body}");
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["identity_required"]["127.0.0.1"], 1);
+
+    // SOCKS5 without a username, and with the `default` label.
+    let (_s, rep) = socks5_connect(st.socks, SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0x02);
+    let (_s, rep) =
+        socks5_connect_as(st.socks, b"default", SocksTarget::Name("example.com"), 443).await;
+    assert_eq!(rep, 0x02);
+    // CONNECT without Proxy-Authorization: a 407 challenge.
+    let (_c, head) = http_connect(st.connect, "1.1.1.1:443").await;
+    assert!(head.starts_with("HTTP/1.1 407"), "{head}");
+    assert!(head.contains("Proxy-Authenticate: Basic"), "{head}");
+    assert!(
+        head.contains("X-Airlock-Reason: identity_required"),
+        "{head}"
+    );
+    // A redirected connection (a program that ignores the proxy settings).
+    let mut t = TcpStream::connect(st.transparent).await.unwrap();
+    assert!(closed_within(&mut t, Duration::from_secs(2)).await);
+    // The default tunnel carried none of it.
+    assert!(st.box_dials().is_empty());
+
+    // A valid label is carried, on its own tunnel.
+    let (mut s, rep) = socks5_connect_as(st.socks, b"alice", SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0);
+    echo_once(&mut s).await;
+    drop(s);
+    assert_eq!(dials(&alice), ["93.184.216.34:443"]);
+
+    let lines = wait_lines(&st.log_path, 5, Duration::from_secs(3)).await;
+    let req: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l["reason"] == "identity_required")
+        .collect();
+    assert_eq!(req.len(), 4, "{lines:?}");
+    assert!(
+        req.iter()
+            .all(|l| l["verdict"] == "refused" && l.get("identity").is_none())
+    );
+    let vias: std::collections::BTreeSet<&str> =
+        req.iter().map(|l| l["via"].as_str().unwrap()).collect();
+    assert_eq!(
+        vias,
+        ["connect", "socks5", "transparent"].into_iter().collect()
+    );
+    // Each refusal carries what was asked for.
+    assert!(req.iter().any(|l| l["host"] == "example.com"));
+    assert!(
+        req.iter()
+            .any(|l| l["ip"] == "1.1.1.1" && l["via"] == "connect")
+    );
+    assert!(
+        req.iter()
+            .any(|l| l["ip"] == "93.184.216.34" && l["via"] == "transparent")
+    );
+}
+
+#[tokio::test]
+async fn identity_required_mode_is_counted_and_taken_back() {
+    let st = start(Opts::default()).await;
+    assert_eq!(
+        control(st.control, "POST", "/identity-required/127.0.0.1")
+            .await
+            .0,
+        200
+    );
+    assert_eq!(
+        control(st.control, "POST", "/identity-required/127.0.0.1")
+            .await
+            .0,
+        200
+    );
+    let (status, body) = control(st.control, "DELETE", "/identity-required/127.0.0.1").await;
+    assert_eq!(status, 200);
+    assert!(body.contains("\"count\":1"), "{body}");
+    let (_s, rep) = socks5_connect(st.socks, SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0x02, "still required: one run still holds it");
+    let (_, body) = control(st.control, "DELETE", "/identity-required/127.0.0.1").await;
+    assert!(body.contains("\"count\":0"), "{body}");
+    let (mut s, rep) = socks5_connect(st.socks, SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0, "the default tunnel serves the address again");
+    echo_once(&mut s).await;
+    // Another address is never affected.
+    assert_eq!(
+        control(st.control, "POST", "/identity-required/10.77.0.10")
+            .await
+            .0,
+        200
+    );
+    let (mut s, rep) = socks5_connect(st.socks, SocksTarget::V4(ECHO), 443).await;
+    assert_eq!(rep, 0);
+    echo_once(&mut s).await;
+    for bad in [
+        "/identity-required/",
+        "/identity-required/box",
+        "/identity-required/::1",
+    ] {
+        assert_eq!(control(st.control, "POST", bad).await.0, 400, "{bad}");
+    }
+}

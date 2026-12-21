@@ -7,7 +7,13 @@
 // - Nym API hosts: nym-network-defaults 4.0.0, src/mainnet.rs, `NYM_APIS`
 //   (each url's host and its front hosts) and `CONTRACT_ATTESTATION_SOURCES`.
 //   Their addresses are resolved on the host at the start and the end of the
-//   run.
+//   run. The same `NYM_APIS` list is what exit's own directory read uses when
+//   it pins an identity's exit (`nym_http_api_client::ClientBuilder::
+//   new_with_fronted_urls(NymNetworkDetails::new_mainnet().nym_api_urls())`,
+//   crates/airlock-exit/src/tunnel.rs `directory_exits`). That client may
+//   also connect to the static fallback addresses of src/mainnet.rs
+//   `dns::default_static_addrs()` when its own lookup fails or pre-resolves:
+//   those are known too (NYM_API_STATIC), by host.
 // - Nym client resolvers: nym-http-api-client 4.0.0, src/dns/mod.rs,
 //   `default_nameserver_group()` = hickory-resolver 0.26.4's QUAD9 and
 //   CLOUDFLARE groups over TLS (853) and HTTPS (443).
@@ -31,6 +37,30 @@ export const NYM_API_HOSTS: readonly string[] = [
   'nym-api-signer-1.nymtech.net',
   'nym-api-signer-2.nymtech.net',
 ];
+
+/**
+ * nym-network-defaults 4.0.0, src/mainnet.rs `dns::default_static_addrs()`,
+ * for the hosts in NYM_API_HOSTS (the http client's static fallback table).
+ */
+export const NYM_API_STATIC: Readonly<Record<string, readonly string[]>> = {
+  'validator.nymtech.net': ['92.39.63.14'],
+  'cdn1.media-platform.net': ['172.104.178.252'],
+  'nym-frontdoor.global.ssl.fastly.net': ['151.101.193.194', '151.101.129.194', '151.101.1.194', '151.101.65.194'],
+  'fastly-support.global.ssl.fastly.net': ['151.101.193.194', '151.101.129.194', '151.101.1.194', '151.101.65.194'],
+  'yelp.global.ssl.fastly.net': ['151.101.193.194', '151.101.129.194', '151.101.1.194', '151.101.65.194'],
+  'pypi.global.ssl.fastly.net': ['199.232.65.194', '151.101.65.194'],
+  'nym-frontdoor.vercel.app': ['64.29.17.195', '216.198.79.195'],
+  'vercel.app': ['64.29.17.195', '216.198.79.195'],
+  'vercel.com': ['198.169.2.129', '198.169.1.193'],
+};
+
+/** The NYM_API_STATIC hosts an address is listed for. */
+export function staticHostsOf(address: string): string[] {
+  return Object.entries(NYM_API_STATIC)
+    .filter(([, ips]) => ips.includes(address))
+    .map(([h]) => h)
+    .sort();
+}
 
 export const NYM_CLIENT_RESOLVERS = {
   ips: ['9.9.9.9', '149.112.112.112', '2620:fe::fe', '2620:fe::9', '1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001'],
@@ -87,6 +117,10 @@ function classOf(address: string, ports: Set<number | null>, k: Known): { class:
     return { class: 'nym-api', identified_by: `resolved on the host from the Nym API host name ${names.join(', ')}; port ${portText}`, shared_hosting: names.every(isSharedHost) };
   }
   if (k.gateways.has(address)) return { class: 'nym-gateway', identified_by: `an address in the Nym API's node directory; port ${portText}`, shared_hosting: false };
+  const fixed = staticHostsOf(address);
+  if (fixed.length > 0) {
+    return { class: 'nym-api', identified_by: `a static fallback address of nym-network-defaults 4.0.0 for the Nym API host name ${fixed.join(', ')}; port ${portText}`, shared_hosting: fixed.every(isSharedHost) };
+  }
   const resolverPorts: readonly number[] = NYM_CLIENT_RESOLVERS.ports;
   if ((NYM_CLIENT_RESOLVERS.ips as readonly string[]).includes(address) && [...ports].every((p) => p !== null && resolverPorts.includes(p))) {
     return { class: 'nym-client-resolver', identified_by: `in the Nym client's own resolver list, on its ports 443/853; port ${portText}`, shared_hosting: false };

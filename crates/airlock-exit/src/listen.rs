@@ -14,7 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::flowlog::{Flow, FlowLog};
-use crate::identity::{self, BAD_IDENTITY};
+use crate::identity::{self, BAD_IDENTITY, IDENTITY_REQUIRED};
 use crate::policy::{self, Ipv4Net};
 use crate::resolver::Resolver;
 use crate::state::{Exit, Lease};
@@ -184,6 +184,11 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
     flow.set_ip(Some(dst.ip().to_string()));
     flow.set_port(dst.port());
     flow.set_host(ctx.resolver.name_for(*dst.ip()));
+    // A box in identity-required mode has no default route; a redirected
+    // connection from it is refused all the same (it names no identity).
+    if identity_required(&ctx, &client) {
+        return flow.refuse(IDENTITY_REQUIRED);
+    }
     match dial(
         &ctx,
         &client,
@@ -304,8 +309,20 @@ fn inet_aton(host: &str) -> Option<Ipv4Addr> {
     Some(Ipv4Addr::from(v | last[0] as u32))
 }
 
+/// Is the client's address in identity-required mode (see
+/// [`identity::BoxModes`]). An address that cannot be read counts as
+/// required when any address is (fail closed).
+fn identity_required(ctx: &Ctx, client: &TcpStream) -> bool {
+    let modes = ctx.exit.box_modes();
+    match client.peer_addr() {
+        Ok(a) => modes.required(a.ip()),
+        Err(_) => !modes.list().is_empty(),
+    }
+}
+
 fn http_status(reason: &str) -> &'static str {
     match reason {
+        IDENTITY_REQUIRED => "407 Proxy Authentication Required",
         policy::NOT_PUBLIC | BAD_IDENTITY => "403 Forbidden",
         identity::IDENTITY_CAP => "503 Service Unavailable",
         "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" | "flowlog_full"
@@ -319,8 +336,15 @@ fn http_status(reason: &str) -> &'static str {
 }
 
 async fn http_refuse(client: &mut TcpStream, reason: &str) {
+    // A client that sends credentials only when challenged retries with
+    // its label.
+    let challenge = if reason == IDENTITY_REQUIRED {
+        "Proxy-Authenticate: Basic realm=\"airlock identity\"\r\n"
+    } else {
+        ""
+    };
     let resp = format!(
-        "HTTP/1.1 {}\r\nX-Airlock-Reason: {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nX-Airlock-Reason: {reason}\r\n{challenge}Content-Length: 0\r\nConnection: close\r\n\r\n",
         http_status(reason)
     );
     let _ = client.write_all(resp.as_bytes()).await;
@@ -455,6 +479,10 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
             return flow.refuse(reason);
         }
     };
+    if identity.is_none() && identity_required(&ctx, &client) {
+        http_refuse(&mut client, IDENTITY_REQUIRED).await;
+        return flow.refuse(IDENTITY_REQUIRED);
+    }
     flow.set_identity(identity.clone());
     let (dest, port) = match parse_authority(target) {
         Ok(d) => d,
@@ -486,7 +514,7 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
 
 fn socks_rep(reason: &str) -> u8 {
     match reason {
-        policy::NOT_PUBLIC | BAD_IDENTITY | identity::IDENTITY_CAP => 0x02,
+        policy::NOT_PUBLIC | BAD_IDENTITY | identity::IDENTITY_CAP | IDENTITY_REQUIRED => 0x02,
         "connect_failed" => 0x05,
         "connect_timeout" | "no_resolver" | "resolve_failed" => 0x04,
         "socks_cmd_not_supported" => 0x07,
@@ -610,7 +638,15 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
             Ok(Err(_)) => return flow.refuse("bad_request"),
             Err(_) => return flow.refuse("handshake_timeout"),
         };
+    let required = identity_required(&ctx, &client);
     let req = match (req, identity) {
+        (SocksReq::Connect(d, p), Ok(None)) if required => {
+            let (name, addr) = match &d {
+                Dest::V4(ip) => (None, Some(ip.to_string())),
+                Dest::Name(n) => (Some(n.clone()), None),
+            };
+            SocksReq::Refuse(IDENTITY_REQUIRED, name, addr, p)
+        }
         (SocksReq::Connect(d, p), Err(reason)) => {
             let (name, addr) = match &d {
                 Dest::V4(ip) => (None, Some(ip.to_string())),

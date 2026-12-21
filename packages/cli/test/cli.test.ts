@@ -75,7 +75,7 @@ class FakeRunner implements Runner {
 class FakeControl implements Control {
   log: string[] = [];
   constructor(public handler: (method: string, path: string) => { status: number; body: string }) {}
-  async request(method: 'GET' | 'POST', path: string) {
+  async request(method: 'GET' | 'POST' | 'DELETE', path: string) {
     this.log.push(`${method} ${path}`);
     return this.handler(method, path);
   }
@@ -188,6 +188,64 @@ describe('airlock run --identity', () => {
     expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_IDENTITY=alice']));
     expect(d.errLines.join('\n')).toMatch(/identity alice: ready/);
     expect(d.outLines).toEqual([]);
+  });
+
+  it('puts the box address in identity-required mode before the box starts and takes it back after, even when the box fails', async () => {
+    const order: string[] = [];
+    const r = new FakeRunner(true);
+    const runOrig = r.run.bind(r);
+    r.run = async (inv: Invocation) => {
+      if (inv.args.includes('run')) order.push('box');
+      const out = await runOrig(inv);
+      return inv.args.includes('run') ? { ...out, code: 3 } : out;
+    };
+    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: 'k.e@G2', ipr_source: 'sdk_log', ready_at: null, failed_at: null };
+    const c = new FakeControl((method, path) => {
+      if (path.startsWith('/identity-required/')) {
+        order.push(`${method} ${path}`);
+        return { status: 200, body: `{"address":"10.77.0.10","count":${method === 'POST' ? 1 : 0}}` };
+      }
+      if (method === 'POST' && path === '/identity/alice') return { status: 202, body: '{}' };
+      return json({ ...state(), identities: { alice: id } } as StateView);
+    });
+    const d = deps({ control: c, runner: r });
+    expect(await dispatch(d, { kind: 'run', mode: 'box', argv: ['false'], identity: 'alice' })).toBe(3);
+    expect(order).toEqual(['POST /identity-required/10.77.0.10', 'box', 'DELETE /identity-required/10.77.0.10']);
+    expect(d.errLines.join('\n')).toMatch(/identity_required/);
+    expect(d.errLines.join('\n')).toMatch(/not access control/);
+  });
+
+  it('starts no box when exit does not confirm identity-required mode', async () => {
+    const r = new FakeRunner(true);
+    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 1, build_failures: 0, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: null, ipr_source: null, ready_at: null, failed_at: null };
+    const c = new FakeControl((method, path) => {
+      if (path.startsWith('/identity-required/')) return { status: 404, body: 'not found' };
+      if (method === 'POST' && path === '/identity/alice') return { status: 202, body: '{}' };
+      return json({ ...state(), identities: { alice: id } } as StateView);
+    });
+    const d = deps({ control: c, runner: r });
+    await expect(dispatch(d, { kind: 'run', mode: 'box', argv: ['true'], identity: 'alice' })).rejects.toThrow(/identity-required/);
+    expect(r.find('run')).toHaveLength(0);
+  });
+
+  it('asks again when exit released the slot after a failed first build', async () => {
+    const r = new FakeRunner(true);
+    let posts = 0;
+    let polls = 0;
+    const id = { state: 'ready', setup_ms: 1, first_probe_ms: 1, error: null, generation: 1, builds: 2, build_failures: 1, probes_ok: 1, probes_failed: 0, last_probe_error: null, ipr_connected: null, ipr_source: null, ready_at: null, failed_at: null };
+    const c = new FakeControl((method, path) => {
+      if (path.startsWith('/identity-required/')) return { status: 200, body: '{"count":1}' };
+      if (method === 'POST' && path === '/identity/alice') {
+        posts++;
+        return { status: 202, body: '{}' };
+      }
+      if (posts === 1) polls++;
+      return json({ ...state(), identities: posts === 1 && polls === 1 ? {} : { alice: id } } as StateView);
+    });
+    const d = deps({ control: c, runner: r });
+    expect(await dispatch(d, { kind: 'run', mode: 'box', argv: ['true'], identity: 'alice' })).toBe(0);
+    expect(posts).toBe(2);
+    expect(d.errLines.join('\n')).toMatch(/asking again/);
   });
 
   it('takes AIRLOCK_IDENTITY from the environment, and a refusal by exit means no box', async () => {

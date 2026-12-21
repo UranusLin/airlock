@@ -79,3 +79,39 @@ describe('runAgent', () => {
     expect(r.agent.result).toBe('PASS');
   });
 });
+
+describe('inBox with an identity', () => {
+  it('puts the box address in identity-required mode only while an identity box runs', async () => {
+    const { inBox } = await import('../src/stage.js');
+    const calls: string[][] = [];
+    const clock = { t: Date.now() };
+    const d = {
+      root: '/repo',
+      stateDir: join(mkdtempSync(join(tmpdir(), 'airlock-inbox-')), '.state'),
+      control: {
+        request: async (m: 'GET' | 'POST' | 'DELETE', path: string) => {
+          if (path.startsWith('/identity-required/')) {
+            calls.push(['control', m, path]);
+            return { status: 200, body: '{"count":1}' };
+          }
+          return { status: 200, body: '' };
+        },
+      },
+      ensureReady: async () => {},
+      err: () => {},
+      now: () => clock.t,
+      sleep: async (ms: number) => {
+        clock.t += ms;
+      },
+      io: fakeIo(calls, []),
+      nymNodes: async () => ['85.17.179.216'],
+      resolve: async () => [],
+    };
+    const o = (env: Record<string, string>) => ({ name: 'n', mounts: [], passByName: [], env, argv: ['true'], timeoutMs: 10_000 });
+    // The identities measurement: an identity box, then the default box.
+    await inBox(d, o({ AIRLOCK_IDENTITY: 'measure-a' }));
+    await inBox(d, o({}));
+    const seq = calls.filter((c) => c[0] === 'control' || (c[0] === 'docker' && c.includes('compose') && c.includes('run'))).map((c) => (c[0] === 'control' ? `${c[1]} ${c[2]}` : c.some((x) => x.startsWith('AIRLOCK_IDENTITY=')) ? 'identity box' : 'default box'));
+    expect(seq).toEqual(['POST /identity-required/10.77.0.10', 'identity box', 'DELETE /identity-required/10.77.0.10', 'default box']);
+  });
+});

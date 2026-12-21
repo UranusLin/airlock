@@ -119,7 +119,8 @@ impl Phase {
 /// | `failed_at` | string \| null | when `state` last changed to `"failed"` (a failure or a stop; rebuilds that fail while it stays failed do not move it); kept after the next ready; null before the first failure |
 /// | `builds` | number | build attempts started since start (first build, `start`, every rebuild) |
 /// | `build_failures` | number | build attempts that did not go ready while current: the build failed, ran out of time, or its first probe failed |
-/// | `identities` | object | one [`IdentityView`] per identity tunnel, by label (empty when none was asked for) |
+/// | `identities` | object | one [`IdentityView`] per identity tunnel, by label (empty when none was asked for); `builds` and `build_failures` include those of slots released after a failed first build |
+/// | `identity_required` | object | box addresses in identity-required mode, with how many runs asked for it (empty when none) |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -146,6 +147,7 @@ pub struct StateView {
     pub builds: u64,
     pub build_failures: u64,
     pub identities: BTreeMap<String, IdentityView>,
+    pub identity_required: BTreeMap<String, u32>,
 }
 
 /// One identity's tunnel in `GET /state` (`identities.<label>`): the same
@@ -174,8 +176,14 @@ pub struct IdentityView {
 pub trait IdentityTunnels: Send + Sync {
     fn views(&self) -> BTreeMap<String, IdentityView>;
     fn exits(&self) -> Vec<Arc<Exit>>;
+    /// Refuses every label from now on (until [`IdentityTunnels::resume`])
+    /// and returns the tunnels that exist, in one step: no tunnel can be
+    /// made between the two.
+    fn halt(&self) -> Vec<Arc<Exit>>;
+    /// Serves labels again; returns the tunnels that exist.
+    fn resume(&self) -> Vec<Arc<Exit>>;
     /// The tunnel and resolver of `label` (made on first use), or the
-    /// refusal reason (`identity_cap`).
+    /// refusal reason (`identity_cap`, `tunnel_stopped`).
     fn tunnel(
         &self,
         label: &str,
@@ -316,6 +324,7 @@ pub struct Exit {
     inner: Mutex<Inner>,
     phase_tx: watch::Sender<Phase>,
     identities: OnceLock<Weak<dyn IdentityTunnels>>,
+    modes: crate::identity::BoxModes,
 }
 
 impl Exit {
@@ -364,6 +373,7 @@ impl Exit {
             }),
             phase_tx,
             identities: OnceLock::new(),
+            modes: crate::identity::BoxModes::default(),
         })
     }
 
@@ -389,27 +399,40 @@ impl Exit {
         }
     }
 
-    fn identity_exits(&self) -> Vec<Arc<Exit>> {
-        self.identities
-            .get()
-            .and_then(Weak::upgrade)
-            .map(|i| i.exits())
-            .unwrap_or_default()
+    /// Box addresses in identity-required mode (see
+    /// [`crate::identity::BoxModes`]).
+    pub fn box_modes(&self) -> &crate::identity::BoxModes {
+        &self.modes
     }
 
     /// Stops this tunnel and every identity tunnel (open relays of each end
-    /// with `reason`).
+    /// with `reason`). From the moment it is called, no identity tunnel is
+    /// made or served (new labels included) until [`Exit::start_all`]; a
+    /// build in progress is discarded.
     pub async fn stop_all(&self, reason: &'static str) {
+        let ids = self
+            .identities
+            .get()
+            .and_then(Weak::upgrade)
+            .map(|i| i.halt())
+            .unwrap_or_default();
         self.stop_with(reason).await;
-        for e in self.identity_exits() {
+        for e in ids {
             e.stop_with(reason).await;
         }
     }
 
-    /// Starts this tunnel and every identity tunnel that is not ready.
+    /// Starts this tunnel and every identity tunnel that is not ready, and
+    /// serves identity labels again.
     pub fn start_all(self: &Arc<Self>) -> bool {
         let started = self.start();
-        for e in self.identity_exits() {
+        let ids = self
+            .identities
+            .get()
+            .and_then(Weak::upgrade)
+            .map(|i| i.resume())
+            .unwrap_or_default();
+        for e in ids {
             e.start();
         }
         started
@@ -901,6 +924,7 @@ impl Exit {
                 .and_then(Weak::upgrade)
                 .map(|i| i.views())
                 .unwrap_or_default(),
+            identity_required: self.modes.list(),
         }
     }
 
