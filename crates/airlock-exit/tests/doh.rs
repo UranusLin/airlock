@@ -236,3 +236,23 @@ async fn warm_up_is_retried_while_the_tunnel_stays_ready() {
         "the query used the warm connection"
     );
 }
+
+#[tokio::test]
+async fn a_slow_connect_outlives_the_attempt_that_started_it() {
+    // Connecting takes 500 ms, an attempt only 300 ms: the first attempt
+    // times out, but its connection keeps being built and the next attempt
+    // uses it instead of starting over.
+    let st = start(Opts::default()).await;
+    st.factory.set_behavior(
+        A.parse().unwrap(),
+        Behavior::DohH2After(Duration::from_millis(500), answer_all),
+    );
+    let c = client(&st, &[A], quick());
+    let a = ask(&c, "a.test").await.unwrap();
+    assert_eq!(a.rcode, 0);
+    assert_eq!(
+        dials_to(&st, A),
+        1,
+        "the half-built connection was thrown away"
+    );
+}

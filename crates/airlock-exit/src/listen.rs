@@ -537,11 +537,13 @@ async fn dial_inner(
             return Err(policy::NOT_PUBLIC);
         }
     }
+    if let Dest::Name(name) = &dest {
+        flow.set_host(Some(name.clone()));
+    }
     let lease = ctx.exit.acquire()?;
     let ip = match dest {
         Dest::V4(ip) => ip,
         Dest::Name(name) => {
-            flow.set_host(Some(name.clone()));
             let ip = match ctx.resolver.resolve(&name).await {
                 Ok(ip) => ip,
                 Err(reason) => return Err(static_reason(&reason)),

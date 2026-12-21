@@ -280,7 +280,19 @@ async fn not_ready_is_servfail_at_once_even_for_a_cached_name() {
     assert_eq!(a.rcode, RCODE_SERVFAIL);
     let a = answer(&udp_query(d.udp, "other.test", QTYPE_A).await, "other.test");
     assert_eq!(a.rcode, RCODE_SERVFAIL);
+    // Every type is SERVFAIL while the tunnel is not ready, AAAA included.
+    let a = answer(
+        &udp_query(d.udp, "example.test", QTYPE_AAAA).await,
+        "example.test",
+    );
+    assert_eq!(a.rcode, RCODE_SERVFAIL);
     assert_eq!(up.calls(), 1);
+    // A by-name CONNECT refused for the same reason still logs the name.
+    let (_c, head) = http_connect(st.connect, "example.test:443").await;
+    assert!(head.contains("X-Airlock-Reason: tunnel_stopped"), "{head}");
+    let lines = wait_lines(&st.log_path, 5, ms(2000)).await;
+    assert_eq!(lines[3]["reason"], "tunnel_stopped", "{}", lines[3]);
+    assert_eq!(lines[4]["host"], "example.test", "{}", lines[4]);
     let lines = wait_lines(&st.log_path, 3, ms(2000)).await;
     assert_eq!(lines[1]["verdict"], "refused");
     assert_eq!(lines[1]["reason"], "tunnel_stopped");

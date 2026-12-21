@@ -161,10 +161,12 @@ impl Wrap for TlsWrap {
 struct Conn {
     id: u64,
     generation: u64,
+    created: Instant,
     send: SendRequest<Bytes>,
 }
 
 pub struct DohClient {
+    me: std::sync::Weak<DohClient>,
     exit: Arc<Exit>,
     servers: Vec<DohServer>,
     wrap: Arc<dyn Wrap>,
@@ -183,7 +185,8 @@ impl DohClient {
     ) -> Arc<Self> {
         assert!(!servers.is_empty(), "DohClient needs an upstream");
         let conns = servers.iter().map(|_| Mutex::new(None)).collect();
-        Arc::new(DohClient {
+        Arc::new_cyclic(|me| DohClient {
+            me: me.clone(),
             exit,
             servers,
             wrap,
@@ -243,8 +246,34 @@ impl DohClient {
     }
 
     /// The connection to upstream `i` on the lease's tunnel: the warm one if
-    /// it belongs to this generation, else a new one.
+    /// it belongs to this generation, else a new one. A new connection is
+    /// built in its own task (limited to three attempt timeouts), so an
+    /// attempt that times out does not throw it away: the next attempt on
+    /// this upstream waits for it and uses it.
     async fn conn(&self, i: usize, lease: &Lease) -> Result<(u64, SendRequest<Bytes>), String> {
+        let Some(me) = self.me.upgrade() else {
+            return Err("client dropped".into());
+        };
+        let lease = Lease {
+            tunnel: lease.tunnel.clone(),
+            cut: lease.cut.clone(),
+            generation: lease.generation,
+        };
+        let limit = self.opts.attempt_timeout * 3;
+        let task = tokio::spawn(async move {
+            match tokio::time::timeout(limit, me.connect_slot(i, &lease)).await {
+                Ok(r) => r,
+                Err(_) => Err("connect took too long".into()),
+            }
+        });
+        task.await.unwrap_or_else(|e| Err(e.to_string()))
+    }
+
+    async fn connect_slot(
+        &self,
+        i: usize,
+        lease: &Lease,
+    ) -> Result<(u64, SendRequest<Bytes>), String> {
         let mut slot = self.conns[i].lock().await;
         if let Some(c) = slot.as_ref()
             && c.generation == lease.generation
@@ -284,6 +313,7 @@ impl DohClient {
         *slot = Some(Conn {
             id,
             generation: lease.generation,
+            created: Instant::now(),
             send: send.clone(),
         });
         Ok((id, send))
@@ -364,6 +394,7 @@ impl Upstream for DohClient {
                     break;
                 }
                 let limit = self.opts.attempt_timeout.min(left);
+                let attempt_started = Instant::now();
                 let attempt = tokio::time::timeout(limit, self.attempt(i, &lease, query));
                 let result = tokio::select! {
                     r = attempt => r,
@@ -388,8 +419,14 @@ impl Upstream for DohClient {
                     }
                     Ok(Err(e)) => last = e,
                     Err(_) => {
-                        // A connection that stops answering is not reused.
-                        self.forget(i, None).await;
+                        // A connection that was there before the attempt and
+                        // stopped answering is not reused; one still being
+                        // built is left to finish.
+                        if let Ok(mut slot) = self.conns[i].try_lock()
+                            && slot.as_ref().is_some_and(|c| c.created < attempt_started)
+                        {
+                            *slot = None;
+                        }
                         last = "timeout".into();
                     }
                 }

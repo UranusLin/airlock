@@ -9,7 +9,8 @@
 //! NOERROR answer without crossing the mixnet.
 //!
 //! - Refused at once (SERVFAIL, logged `refused` with the tunnel's refusal
-//!   reason) while the tunnel is not ready, even for a cached name.
+//!   reason) while the tunnel is not ready, even for a cached name, whatever
+//!   the query type.
 //! - Answers are cached by name with their TTL clamped to
 //!   [`ResolverOptions::min_ttl`]..[`ResolverOptions::max_ttl`] (5 s..300 s);
 //!   NXDOMAIN and empty answers too (SOA-derived TTL, else the minimum).
@@ -293,6 +294,11 @@ impl TunnelResolver {
             flow.refuse(reason);
             Some(resp)
         };
+        // While the tunnel is not ready every query is SERVFAIL at once,
+        // whatever its type.
+        if self.exit.phase() != Phase::Ready {
+            return refuse(flow, dnsmsg::RCODE_SERVFAIL, self.exit.phase().refusal());
+        }
         if q.opcode != 0 {
             return refuse(flow, dnsmsg::RCODE_NOTIMP, "opcode_not_supported");
         }

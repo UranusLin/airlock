@@ -43,6 +43,8 @@ pub enum Behavior {
     /// `200` and the function's message, or `500` if the function returns an
     /// empty message.
     DohH2(fn(&[u8]) -> Vec<u8>),
+    /// Like `DohH2`, but the dial completes only after this long.
+    DohH2After(std::time::Duration, fn(&[u8]) -> Vec<u8>),
 }
 
 #[derive(Default)]
@@ -121,6 +123,12 @@ impl Tunnel for FakeTunnel {
                         let (mut r, mut w) = tokio::io::split(far);
                         let _ = tokio::io::copy(&mut r, &mut w).await;
                     });
+                    Ok(Box::new(near) as BoxStream)
+                }
+                Behavior::DohH2After(d, handler) => {
+                    tokio::time::sleep(d).await;
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(fake_doh_server(far, handler, self.shared.clone()));
                     Ok(Box::new(near) as BoxStream)
                 }
                 Behavior::DohH2(handler) => {
