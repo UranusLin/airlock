@@ -5,6 +5,7 @@ node_modules
 dist
 target
 apps/web/test-results
+apps/web/playwright-report
 pnpm-lock.yaml
 box/tools/package-lock.json
 

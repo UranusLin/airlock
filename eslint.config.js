@@ -28,6 +28,7 @@ export default defineConfig(
     '.vercel/',
     'docs/superpowers/',
     'apps/web/test-results/',
+    'apps/web/playwright-report/',
   ]),
 
   js.configs.recommended,
@@ -35,9 +36,9 @@ export default defineConfig(
 
   {
     rules: {
-      // Unused names are errors, except the deliberate ones: an `_` prefix, and
-      // siblings of a rest element (`const { a, ...rest } = o` drops `a`).
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }],
+      // Names starting with `_` are unused on purpose: a parameter a signature
+      // requires, or a key dropped by `const { a: _a, ...rest } = o`.
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
 

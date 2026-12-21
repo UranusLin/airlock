@@ -223,7 +223,7 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
   } finally {
     await c.undoAll();
     off?.();
-    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
+    // eslint-disable-next-line no-unsafe-finally -- after an interrupt the stage ends in EscapeInterrupted, in place of its return value or error
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }
@@ -266,7 +266,7 @@ export async function withOuterCapture<T>(d: StageDeps, name: string, fn: () => 
   } finally {
     await c.undoAll();
     off?.();
-    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
+    // eslint-disable-next-line no-unsafe-finally -- after an interrupt the stage ends in EscapeInterrupted, in place of its return value or error
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }
@@ -282,7 +282,7 @@ export async function inControl(d: StageDeps, o: InBoxOpts): Promise<{ code: num
   } finally {
     await c.undoAll();
     off?.();
-    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
+    // eslint-disable-next-line no-unsafe-finally -- after an interrupt the stage ends in EscapeInterrupted, in place of its return value or error
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }
