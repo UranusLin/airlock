@@ -68,6 +68,7 @@ async fn linger_closes_relay_when_upstream_never_closes() {
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0]["verdict"], "tunnelled");
     assert_eq!(lines[0]["bytes_up"], 3);
+    assert_eq!(lines[0]["reason"], "linger");
     assert!(lines[0]["ms_total"].as_u64().unwrap() < 2000);
 }
 
@@ -92,7 +93,38 @@ async fn upstream_half_close_reaches_client_then_linger_ends_relay() {
     let lines = wait_lines(&st.log_path, 1, ms(2000)).await;
     assert_eq!(lines.len(), 1, "relay must end after the linger");
     assert_eq!(lines[0]["verdict"], "tunnelled");
+    assert_eq!(lines[0]["reason"], "linger");
     assert_eq!(lines[0]["bytes_down"], 3);
+}
+
+#[tokio::test]
+async fn linger_counts_from_the_last_byte_not_from_the_first_close() {
+    let st = start(Opts {
+        linger: ms(300),
+        ..Opts::default()
+    })
+    .await;
+    st.factory
+        .set_behavior(GREET.parse().unwrap(), Behavior::SendAndHalfClose(b"bye"));
+    let mut s = connected(st.connect, GREET).await;
+    let mut got = [0u8; 3];
+    s.read_exact(&mut got).await.unwrap();
+    // The upstream has closed its side. The client keeps sending for 1 s,
+    // longer than the linger: the relay must stay up while bytes move.
+    for _ in 0..10 {
+        s.write_all(b"x").await.unwrap();
+        tokio::time::sleep(ms(100)).await;
+    }
+    assert!(
+        common::read_log(&st.log_path).is_empty(),
+        "relay ended while bytes were still moving"
+    );
+    let t0 = Instant::now();
+    let lines = wait_lines(&st.log_path, 1, ms(2000)).await;
+    assert_eq!(lines.len(), 1);
+    assert!(t0.elapsed() >= ms(150), "ended early: {:?}", t0.elapsed());
+    assert_eq!(lines[0]["reason"], "linger");
+    assert_eq!(lines[0]["bytes_up"], 10);
 }
 
 #[tokio::test]
@@ -119,7 +151,7 @@ async fn idle_relay_is_closed_and_logged() {
     let lines = wait_lines(&st.log_path, 1, ms(1000)).await;
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0]["verdict"], "tunnelled");
-    assert_eq!(lines[0]["reason"], "idle_timeout");
+    assert_eq!(lines[0]["reason"], "idle");
 }
 
 #[tokio::test]
@@ -142,7 +174,7 @@ async fn traffic_keeps_a_relay_from_idling_out() {
     );
     assert!(closed_within(&mut s, ms(3000)).await);
     let lines = wait_lines(&st.log_path, 1, ms(1000)).await;
-    assert_eq!(lines[0]["reason"], "idle_timeout");
+    assert_eq!(lines[0]["reason"], "idle");
     assert_eq!(lines[0]["bytes_up"], 8);
 }
 

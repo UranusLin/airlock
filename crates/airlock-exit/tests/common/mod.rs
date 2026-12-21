@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use airlock_exit::control;
 use airlock_exit::flowlog::FlowLog;
-use airlock_exit::listen::{self, Ctx, OrigDst};
+use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::policy::Ipv4Net;
 use airlock_exit::resolver::{NoResolver, Resolver};
 use airlock_exit::state::{Exit, ExitOptions};
@@ -24,6 +24,8 @@ pub struct Opts {
     pub resolver: Arc<dyn Resolver>,
     pub linger: Duration,
     pub idle_timeout: Duration,
+    pub max_conns: usize,
+    pub handshake_timeout: Duration,
     /// Probes and automatic rebuild are off unless a test opts in.
     pub exit_opts: ExitOptions,
 }
@@ -36,6 +38,8 @@ impl Default for Opts {
             resolver: Arc::new(NoResolver),
             linger: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(300),
+            max_conns: 256,
+            handshake_timeout: Duration::from_secs(5),
             exit_opts: ExitOptions::manual(),
         }
     }
@@ -44,6 +48,7 @@ impl Default for Opts {
 pub struct Stack {
     pub exit: Arc<Exit>,
     pub log: Arc<FlowLog>,
+    pub ctx: Arc<Ctx>,
     pub factory: Arc<FakeFactory>,
     pub transparent: SocketAddr,
     pub connect: SocketAddr,
@@ -75,9 +80,10 @@ pub async fn start(opts: Opts) -> Stack {
         resolver: opts.resolver,
         inner_net: "10.77.0.0/24".parse::<Ipv4Net>().unwrap(),
         connect_timeout: opts.connect_timeout,
-        handshake_timeout: Duration::from_secs(5),
+        handshake_timeout: opts.handshake_timeout,
         linger: opts.linger,
         idle_timeout: opts.idle_timeout,
+        limit: ConnLimit::new(opts.max_conns),
     });
 
     let transparent_dst = Arc::new(Mutex::new("93.184.216.34:443".parse().unwrap()));
@@ -102,6 +108,7 @@ pub async fn start(opts: Opts) -> Stack {
     Stack {
         exit,
         log,
+        ctx,
         factory,
         transparent,
         connect,

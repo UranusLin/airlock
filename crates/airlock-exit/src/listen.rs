@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::flowlog::{Flow, FlowLog};
 use crate::policy::{self, Ipv4Net};
@@ -32,6 +33,60 @@ pub struct Ctx {
     pub linger: Duration,
     /// A relay with no bytes in either direction for this long is closed.
     pub idle_timeout: Duration,
+    /// Open box connections across the three TCP listeners.
+    pub limit: ConnLimit,
+}
+
+/// A cap on open connections. Beyond it a listener accepts and closes at
+/// once, logging `too_many_connections`. The control endpoint is not counted.
+pub struct ConnLimit {
+    sem: Arc<Semaphore>,
+    max: usize,
+}
+
+impl ConnLimit {
+    pub fn new(max: usize) -> Self {
+        ConnLimit {
+            sem: Arc::new(Semaphore::new(max.max(1))),
+            max: max.max(1),
+        }
+    }
+
+    fn try_take(&self) -> Option<OwnedSemaphorePermit> {
+        self.sem.clone().try_acquire_owned().ok()
+    }
+
+    /// Connections open now.
+    pub fn open(&self) -> usize {
+        self.max - self.sem.available_permits()
+    }
+
+    /// Waits until no connection is open, at most `within`. True if none is.
+    pub async fn wait_idle(&self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        while self.open() > 0 {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        true
+    }
+}
+
+/// Graceful shutdown: stops the tunnel so open relays and dials end with
+/// reason `shutdown`, waits up to `within` for them to be logged, then waits
+/// for the flow log's writer to reach the file.
+pub async fn shutdown(ctx: &Ctx, within: Duration) {
+    ctx.exit.stop_with("shutdown").await;
+    if !ctx.limit.wait_idle(within).await {
+        tracing::warn!(
+            open = ctx.limit.open(),
+            "connections still open at shutdown"
+        );
+    }
+    let log = ctx.log.clone();
+    let _ = tokio::task::spawn_blocking(move || log.flush()).await;
 }
 
 /// Reads the destination a redirected connection was addressed to.
@@ -44,19 +99,41 @@ pub enum Dest {
     Name(String),
 }
 
-async fn accept_loop<F, Fut>(listener: TcpListener, what: &'static str, handle: F)
-where
+/// Accepts connections while the cap allows; beyond it, accepts and closes
+/// at once with a `too_many_connections` line (`orig` adds the original
+/// destination for the transparent listener).
+async fn accept_loop<F, Fut>(
+    listener: TcpListener,
+    via: &'static str,
+    ctx: Arc<Ctx>,
+    orig: Option<OrigDst>,
+    handle: F,
+) where
     F: Fn(TcpStream) -> Fut,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
+                let Some(permit) = ctx.limit.try_take() else {
+                    let mut flow = ctx.log.begin("tcp", via);
+                    if let Some(Ok(dst)) = orig.as_ref().map(|o| o(&stream)) {
+                        flow.set_ip(Some(dst.ip().to_string()));
+                        flow.set_port(dst.port());
+                    }
+                    flow.refuse("too_many_connections");
+                    drop(stream);
+                    continue;
+                };
                 let _ = stream.set_nodelay(true);
-                tokio::spawn(handle(stream));
+                let fut = handle(stream);
+                tokio::spawn(async move {
+                    fut.await;
+                    drop(permit);
+                });
             }
             Err(e) => {
-                tracing::warn!(listener = what, error = %e, "accept failed");
+                tracing::warn!(listener = via, error = %e, "accept failed");
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }
@@ -64,7 +141,9 @@ where
 }
 
 pub async fn serve_transparent(listener: TcpListener, ctx: Arc<Ctx>, orig: OrigDst) {
-    accept_loop(listener, "transparent", move |stream| {
+    let c = ctx.clone();
+    let o = orig.clone();
+    accept_loop(listener, "transparent", c, Some(o), move |stream| {
         let ctx = ctx.clone();
         let orig = orig.clone();
         async move { handle_transparent(stream, ctx, orig).await }
@@ -73,7 +152,8 @@ pub async fn serve_transparent(listener: TcpListener, ctx: Arc<Ctx>, orig: OrigD
 }
 
 pub async fn serve_connect(listener: TcpListener, ctx: Arc<Ctx>) {
-    accept_loop(listener, "connect", move |stream| {
+    let c = ctx.clone();
+    accept_loop(listener, "connect", c, None, move |stream| {
         let ctx = ctx.clone();
         async move { handle_connect(stream, ctx).await }
     })
@@ -81,7 +161,8 @@ pub async fn serve_connect(listener: TcpListener, ctx: Arc<Ctx>) {
 }
 
 pub async fn serve_socks5(listener: TcpListener, ctx: Arc<Ctx>) {
-    accept_loop(listener, "socks5", move |stream| {
+    let c = ctx.clone();
+    accept_loop(listener, "socks5", c, None, move |stream| {
         let ctx = ctx.clone();
         async move { handle_socks5(stream, ctx).await }
     })
@@ -101,7 +182,7 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
     };
     flow.set_ip(Some(dst.ip().to_string()));
     flow.set_port(dst.port());
-    match dial(&ctx, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
+    match dial(&ctx, &client, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
         Ok((up, lease, ms)) => relay(&ctx, client, up, Vec::new(), lease, flow, ms).await,
         Err(reason) => flow.refuse(reason),
     }
@@ -151,6 +232,7 @@ fn http_status(reason: &str) -> &'static str {
         "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" => "503 Service Unavailable",
         "connect_timeout" => "504 Gateway Timeout",
         "bad_request" => "400 Bad Request",
+        "handshake_timeout" => "408 Request Timeout",
         "not_connect" => "405 Method Not Allowed",
         _ => "502 Bad Gateway",
     }
@@ -192,9 +274,13 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
     let (head, rest) =
         match tokio::time::timeout(ctx.handshake_timeout, read_http_head(&mut client)).await {
             Ok(Ok(h)) => h,
-            _ => {
+            Ok(Err(_)) => {
                 http_refuse(&mut client, "bad_request").await;
                 return flow.refuse("bad_request");
+            }
+            Err(_) => {
+                http_refuse(&mut client, "handshake_timeout").await;
+                return flow.refuse("handshake_timeout");
             }
         };
     let mut parts = head.lines().next().unwrap_or("").split_whitespace();
@@ -211,7 +297,7 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
         }
     };
     flow.set_port(port);
-    match dial(&ctx, &mut flow, dest, port).await {
+    match dial(&ctx, &client, &mut flow, dest, port).await {
         Ok((up, lease, ms)) => {
             if client
                 .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -312,7 +398,8 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
     let req = match tokio::time::timeout(ctx.handshake_timeout, socks_negotiate(&mut client)).await
     {
         Ok(Ok(r)) => r,
-        _ => return flow.refuse("bad_request"),
+        Ok(Err(_)) => return flow.refuse("bad_request"),
+        Err(_) => return flow.refuse("handshake_timeout"),
     };
     let (dest, port) = match req {
         SocksReq::Connect(d, p) => (d, p),
@@ -324,7 +411,7 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
         }
     };
     flow.set_port(port);
-    match dial(&ctx, &mut flow, dest, port).await {
+    match dial(&ctx, &client, &mut flow, dest, port).await {
         Ok((up, lease, ms)) => {
             if socks_reply(&mut client, 0).await.is_err() {
                 return flow.tunnelled(Some("client_gone"), ms, 0, 0);
@@ -340,9 +427,36 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
 
 // ---------------------------------------------------------------- dial/relay
 
+/// Resolves once the client has gone away (end of stream or reset) while it
+/// waits for a dial. Bytes the client sends early (a TLS hello) are left in
+/// the socket for the relay; once there are some, the client counts as
+/// present and this never resolves.
+async fn client_gone(client: &TcpStream) {
+    let mut b = [0u8; 1];
+    match client.peek(&mut b).await {
+        Ok(0) | Err(_) => {}
+        Ok(_) => std::future::pending().await,
+    }
+}
+
+/// [`dial_inner`], abandoned (reason `client_gone`) if the client leaves
+/// first, so a departed client does not hold a slot for the connect timeout.
+async fn dial(
+    ctx: &Ctx,
+    client: &TcpStream,
+    flow: &mut Flow,
+    dest: Dest,
+    port: u16,
+) -> Result<(BoxStream, Lease, u64), &'static str> {
+    tokio::select! {
+        r = dial_inner(ctx, flow, dest, port) => r,
+        _ = client_gone(client) => Err("client_gone"),
+    }
+}
+
 /// Resolves (through the [`Resolver`] only), checks the destination and opens
 /// a connection through the tunnel. Records host/ip/port in `flow`.
-async fn dial(
+async fn dial_inner(
     ctx: &Ctx,
     flow: &mut Flow,
     dest: Dest,
@@ -447,11 +561,11 @@ async fn idle_out(last: &AtomicU64, t0: Instant, idle: Duration) {
     }
 }
 
-/// Relays until both sides have closed, the lease is cut, the relay idles out,
-/// or the linger after the first close runs out; then logs the flow at once.
-/// When one side ends its stream, the other side's sending half is closed and
-/// it may keep sending for `ctx.linger`. `early` holds client bytes read past
-/// the CONNECT head.
+/// Relays until both sides have closed (reason null), the lease is cut (the
+/// cut's reason), no byte moved for `ctx.idle_timeout` (`idle`), or, after one
+/// side closed, no byte moved for `ctx.linger` (`linger`); then logs the flow
+/// at once. When one side ends its stream, the other side's sending half is
+/// closed. `early` holds client bytes read past the CONNECT head.
 async fn relay(
     ctx: &Ctx,
     client: TcpStream,
@@ -482,6 +596,7 @@ async fn relay(
         let (mut up_done, mut down_done) = (false, false);
         let linger = tokio::time::sleep(Duration::MAX / 4);
         tokio::pin!(linger);
+        let mut first_close = t0;
         loop {
             tokio::select! {
                 r = &mut to_up, if !up_done => {
@@ -492,14 +607,25 @@ async fn relay(
                     if r.is_err() { return Some("relay_error"); }
                     down_done = true;
                 }
-                _ = &mut linger, if up_done || down_done => return None,
-                _ = &mut idle => return Some("idle_timeout"),
+                _ = &mut linger, if up_done || down_done => {
+                    // Idle-based: the linger runs from the last byte in
+                    // either direction (or the first close, if later).
+                    let quiet = t0 + Duration::from_millis(last.load(Ordering::Relaxed));
+                    let until = quiet.max(first_close) + ctx.linger;
+                    if Instant::now() >= until {
+                        return Some("linger");
+                    }
+                    linger.as_mut().reset(until.into());
+                    continue;
+                }
+                _ = &mut idle => return Some("idle"),
                 _ = lease.cut.cancelled() => return Some(lease.cut.reason()),
             }
             if up_done && down_done {
                 return None;
             }
-            linger.as_mut().reset((Instant::now() + ctx.linger).into());
+            first_close = Instant::now();
+            linger.as_mut().reset((first_close + ctx.linger).into());
         }
     }
     .await;

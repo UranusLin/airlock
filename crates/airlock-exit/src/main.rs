@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use airlock_exit::config::{Config, ControlAddr};
 use airlock_exit::flowlog::FlowLog;
-use airlock_exit::listen::{self, Ctx, OrigDst};
+use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::resolver::NoResolver;
 use airlock_exit::state::Exit;
 use airlock_exit::tunnel::NymFactory;
@@ -57,6 +57,7 @@ async fn run() -> Result<(), String> {
         handshake_timeout: cfg.handshake_timeout,
         linger: cfg.linger,
         idle_timeout: cfg.idle_timeout,
+        limit: ConnLimit::new(cfg.max_conns),
     });
     let orig: OrigDst = Arc::new(listen::original_dst);
 
@@ -99,8 +100,8 @@ async fn run() -> Result<(), String> {
     tokio::spawn(listen::serve_socks5(socks, ctx.clone()));
 
     shutdown_signal().await;
-    tracing::info!("shutting down");
-    exit.stop().await;
+    tracing::info!("shutting down: ending relays (up to 5 s)");
+    listen::shutdown(&ctx, std::time::Duration::from_secs(5)).await;
     Ok(())
 }
 
