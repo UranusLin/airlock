@@ -1,0 +1,2 @@
+{"at":8.6,"error":"Nym SDK error: the current network topology seem to be insufficient to route any packets through:\n\tone (or more) of mixing layers does not have any valid nodes available","ev":"build","gateway":null,"label":"native-4","ms":8644,"ok":false}
+{"at":8.6,"ev":"summary","gateway":null,"label":"native-4","outcome":"build_failed"}

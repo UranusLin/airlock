@@ -1,0 +1,52 @@
+{"at":11.7,"ev":"build","gateway":"HiVGQq2riqPFoPyYRYCZq3zFmFk15gnJzH4s9mHEbgKH","ipr":"3eQd15a3jHQajuNgN1jaRzbkvNFqBv3HgBfBvzgZDyFV.EWMuidxARM2Y1aiqBaVuhagUoeD1DBaNTCGY9EJSZwrH@8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m","label":"native-1","ms":11702,"ok":true}
+{"at":20.1,"error":null,"ev":"ready","ms":8384,"ok":true}
+{"at":40.1,"error":"timeout 20 s","ev":"held_open","ok":false}
+{"at":50.1,"ev":"rx","ip":33,"msgs":30,"tick":10}
+{"at":50.1,"error":"no held connection","ev":"held","ok":false,"tick":10}
+{"at":51.2,"error":null,"ev":"probe","ms":1080,"ok":true,"tick":10}
+{"at":57.1,"connect_ms":972,"error":null,"ev":"fresh","tick":10,"tls_ms":7017}
+{"at":60.1,"ev":"rx","ip":47,"msgs":43,"tick":20}
+{"at":60.1,"error":"no held connection","ev":"held","ok":false,"tick":20}
+{"at":61.5,"error":null,"ev":"probe","ms":1409,"ok":true,"tick":20}
+{"at":70.1,"ev":"rx","ip":56,"msgs":53,"tick":30}
+{"at":70.1,"error":"no held connection","ev":"held","ok":false,"tick":30}
+{"at":73.5,"connect_ms":1089,"error":null,"ev":"fresh","tick":20,"tls_ms":13359}
+{"at":73.5,"error":null,"ev":"probe","ms":3358,"ok":true,"tick":30}
+{"at":78.9,"connect_ms":3358,"error":null,"ev":"fresh","tick":30,"tls_ms":8762}
+{"at":80.1,"ev":"rx","ip":72,"msgs":70,"tick":40}
+{"at":80.1,"error":"no held connection","ev":"held","ok":false,"tick":40}
+{"at":83.6,"error":null,"ev":"probe","ms":3557,"ok":true,"tick":40}
+{"at":89.4,"connect_ms":893,"error":null,"ev":"fresh","tick":40,"tls_ms":9286}
+{"at":90.1,"ev":"rx","ip":86,"msgs":82,"tick":50}
+{"at":90.1,"error":"no held connection","ev":"held","ok":false,"tick":50}
+{"at":91.4,"error":null,"ev":"probe","ms":1262,"ok":true,"tick":50}
+{"at":98.4,"connect_ms":1089,"error":null,"ev":"fresh","tick":50,"tls_ms":8298}
+{"at":100.1,"ev":"rx","ip":101,"msgs":96,"tick":60}
+{"at":100.1,"error":"no held connection","ev":"held","ok":false,"tick":60}
+{"at":108.3,"error":null,"ev":"probe","ms":8216,"ok":true,"tick":60}
+{"at":110.1,"ev":"rx","ip":106,"msgs":106,"tick":70}
+{"at":110.1,"error":"no held connection","ev":"held","ok":false,"tick":70}
+{"at":111.5,"connect_ms":8216,"error":"tls: tls handshake eof","ev":"fresh","tick":60,"tls_ms":null}
+{"at":111.5,"error":null,"ev":"probe","ms":1434,"ok":true,"tick":70}
+{"at":120.1,"ev":"rx","ip":124,"msgs":118,"tick":80}
+{"at":120.1,"error":"no held connection","ev":"held","ok":false,"tick":80}
+{"at":121.1,"connect_ms":2062,"error":null,"ev":"fresh","tick":70,"tls_ms":11030}
+{"at":123.8,"error":null,"ev":"probe","ms":3688,"ok":true,"tick":80}
+{"at":129.8,"connect_ms":3687,"error":null,"ev":"fresh","tick":80,"tls_ms":9714}
+{"at":130.1,"ev":"rx","ip":142,"msgs":135,"tick":90}
+{"at":130.1,"error":"no held connection","ev":"held","ok":false,"tick":90}
+{"at":133.0,"error":null,"ev":"probe","ms":2877,"ok":true,"tick":90}
+{"at":136.3,"connect_ms":1109,"error":null,"ev":"fresh","tick":90,"tls_ms":6253}
+{"at":140.1,"ev":"rx","ip":155,"msgs":147,"tick":100}
+{"at":140.1,"error":"no held connection","ev":"held","ok":false,"tick":100}
+{"at":143.1,"error":null,"ev":"probe","ms":2990,"ok":true,"tick":100}
+{"at":145.0,"connect_ms":1160,"error":null,"ev":"fresh","tick":100,"tls_ms":4914}
+{"at":150.1,"ev":"rx","ip":167,"msgs":159,"tick":110}
+{"at":150.1,"error":"no held connection","ev":"held","ok":false,"tick":110}
+{"at":156.8,"connect_ms":4315,"error":"tls: tls handshake eof","ev":"fresh","tick":110,"tls_ms":null}
+{"at":156.8,"error":null,"ev":"probe","ms":6657,"ok":true,"tick":110}
+{"at":160.1,"ev":"rx","ip":178,"msgs":170,"tick":120}
+{"at":160.1,"error":"no held connection","ev":"held","ok":false,"tick":120}
+{"at":161.1,"error":null,"ev":"probe","ms":1044,"ok":true,"tick":120}
+{"at":173.7,"connect_ms":4493,"error":null,"ev":"fresh","tick":120,"tls_ms":13589}
+{"at":173.7,"build_ms":11702,"ev":"summary","first_probe_fail":null,"fresh_tls_15s":10,"fresh_tls_any":10,"gateway":"HiVGQq2riqPFoPyYRYCZq3zFmFk15gnJzH4s9mHEbgKH","held_ok":0,"ipr":"3eQd15a3jHQajuNgN1jaRzbkvNFqBv3HgBfBvzgZDyFV.EWMuidxARM2Y1aiqBaVuhagUoeD1DBaNTCGY9EJSZwrH@8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m","label":"native-1","outcome":"ready","probes_ok":12,"ready_at":20.086997667,"rx_ip":178,"rx_msgs":170,"stalled_from":null,"ticks":12}

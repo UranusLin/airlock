@@ -1,0 +1,4 @@
+{"at":9.9,"ev":"build","gateway":"6359hWchELK9aBo2PgBcih1rr6TcP8GZdtdqo9xvcqSB","ipr":"AHJYygRbsUBEbRZmfUwynbcd1Y3itEbnf7YPRKuov3MG.BbWTuuHKrs7rbUKpBWiaWTKH5fizAM86LLegxk6ksM3b@5efbg5vicoXocEbjBXtqFCFydbMAVSmeXyV73PkuUY2x","label":"docker-2","ms":9890,"ok":true}
+{"at":29.9,"error":"timeout at tcp dns10.quad9.net","ev":"ready","ms":20001,"ok":false}
+{"at":49.9,"ev":"rx_after_not_ready","ip":[0,0],"msgs":[1,1]}
+{"at":49.9,"build_ms":9890,"ev":"summary","gateway":"6359hWchELK9aBo2PgBcih1rr6TcP8GZdtdqo9xvcqSB","ipr":"AHJYygRbsUBEbRZmfUwynbcd1Y3itEbnf7YPRKuov3MG.BbWTuuHKrs7rbUKpBWiaWTKH5fizAM86LLegxk6ksM3b@5efbg5vicoXocEbjBXtqFCFydbMAVSmeXyV73PkuUY2x","label":"docker-2","outcome":"not_ready"}

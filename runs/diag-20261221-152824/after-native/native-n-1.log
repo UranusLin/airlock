@@ -1,0 +1,60 @@
+2026-12-21T08:18:27.600524Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T08:18:27.601064Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T08:18:30.351673Z  INFO nym_sdk::ip_packet_client::discovery: Found 613 Exit Gateways
+2026-12-21T08:18:30.351824Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: 3eQd15a3jHQajuNgN1jaRzbkvNFqBv3HgBfBvzgZDyFV.EWMuidxARM2Y1aiqBaVuhagUoeD1DBaNTCGY9EJSZwrH@8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m (Gateway: 8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m, version: 1.46.0)
+2026-12-21T08:18:30.716396Z  INFO nym_client_core::init::helpers: nym api reports 620 gateways
+2026-12-21T08:18:30.717016Z  INFO nym_client_core::init::helpers: Found 607 valid gateways after filtering
+2026-12-21T08:18:33.976176Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T08:18:33.977221Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T08:18:34.237437Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T08:18:34.238037Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T08:18:34.238096Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T08:18:34.239316Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T08:18:35.535235Z  INFO nym_client_core::client::base_client: Starting topology refresher...
+2026-12-21T08:18:37.633635Z  INFO perform_initial_authentication{gateway=HiVGQq2riqPFoPyYRYCZq3zFmFk15gnJzH4s9mHEbgKH gateway_address=wss://no1.oceanus-nym-vpn-exit.ch:9001/}: nym_gateway_client::bandwidth: remaining bandwidth: 0.00 B. in 'upgrade mode': false
+2026-12-21T08:18:37.633848Z  INFO nym_gateway_client::client: Claiming more bandwidth with existing credentials. Stop the process now if you don't want that to happen.
+2026-12-21T08:18:37.633884Z  WARN nym_gateway_client::client: Not enough bandwidth. Trying to get more bandwidth, this might take a while
+2026-12-21T08:18:37.633912Z  INFO nym_gateway_client::client: The client is running in disabled credentials mode - attempting to claim bandwidth without a credential
+2026-12-21T08:18:38.041512Z  INFO nym_gateway_client::client: managed to claim testnet bandwidth
+2026-12-21T08:18:38.041770Z  INFO nym_client_core::client::base_client: Starting received messages buffer controller...
+2026-12-21T08:18:38.041813Z  INFO nym_client_core::client::base_client: Starting mix traffic controller...
+2026-12-21T08:18:38.041827Z  INFO nym_client_core::client::base_client: Starting real traffic stream...
+2026-12-21T08:18:38.041928Z  INFO nym_client_core::client::base_client: Starting loop cover traffic stream...
+2026-12-21T08:18:38.042074Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connecting to IP packet router at 3eQd15a3jHQajuNgN1jaRzbkvNFqBv3HgBfBvzgZDyFV.EWMuidxARM2Y1aiqBaVuhagUoeD1DBaNTCGY9EJSZwrH@8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m
+2026-12-21T08:18:38.042158Z  INFO nym_client_core::client::real_messages_control::message_handler: using PvdVk2A2oiT4wbs332BtiY for all anonymous messages sent to 3eQd15a3jHQajuNgN1jaRzbkvNFqBv3HgBfBvzgZDyFV.EWMuidxARM2Y1aiqBaVuhagUoeD1DBaNTCGY9EJSZwrH@8g616KUzunb8fqFFGYzYtjk9jH5n9Zo72B2o9NV88K1m
+2026-12-21T08:18:39.301513Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connected — IPv4: 10.0.140.117, IPv6: fc00::8c75, MTU: 1500
+2026-12-21T08:18:39.301588Z  INFO nym_smolmix::bridge: Starting bridge
+2026-12-21T08:18:39.301661Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.140.117
+2026-12-21T08:19:06.916365Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 26 missing for 5795 ms, skipping to 27 (2 frames waiting)
+2026-12-21T08:19:06.916439Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:19:24.707004Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 41 missing for 2231 ms, skipping to 42 (2 frames waiting)
+2026-12-21T08:19:24.708595Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:19:30.138081Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): dropping old seq 41 (expected >= 48)
+2026-12-21T08:19:41.049938Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 54 missing for 2111 ms, skipping to 55 (5 frames waiting)
+2026-12-21T08:19:41.050037Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:19:43.372880Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): dropping old seq 54 (expected >= 65)
+2026-12-21T08:20:11.997921Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 97 missing for 2377 ms, skipping to 98 (3 frames waiting)
+2026-12-21T08:20:11.998136Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:20:15.908320Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 99 missing for 3910 ms, skipping to 100 (5 frames waiting)
+2026-12-21T08:20:15.908594Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:20:19.125780Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 104 missing for 3217 ms, skipping to 105 (6 frames waiting)
+2026-12-21T08:20:19.126015Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:20:27.633910Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 115 missing for 4063 ms, skipping to 116 (7 frames waiting)
+2026-12-21T08:20:27.634116Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:20:48.857912Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 151 missing for 2341 ms, skipping to 152 (3 frames waiting)
+2026-12-21T08:20:48.858020Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:20:59.596880Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 164 missing for 4432 ms, skipping to 166 (2 frames waiting)
+2026-12-21T08:20:59.596929Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:21:02.008096Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): dropping old seq 115 (expected >= 167)
+2026-12-21T08:21:02.008332Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 167 missing for 2411 ms, skipping to 168 (3 frames waiting)
+2026-12-21T08:21:02.008389Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:21:18.671056Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0xb0efb332dcf69f64): seq 184 missing for 3865 ms, skipping to 185 (4 frames waiting)
+2026-12-21T08:21:18.671147Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:21:21.281291Z  INFO nym_smolmix::tunnel: Shutting down tunnel
+2026-12-21T08:21:21.281330Z  INFO nym_smolmix::bridge: Bridge received shutdown signal packets_sent=180 packets_received=194
+2026-12-21T08:21:21.281351Z  INFO nym_smolmix::bridge: Disconnecting from mixnet...
+2026-12-21T08:21:21.281435Z  INFO nym_task::cancellation::manager: sending cancellation after receiving shutdown signal
+2026-12-21T08:21:21.281586Z  INFO nym_client_core_surb_storage: PersistentReplyStorage is flushing all reply-related data to underlying storage
+2026-12-21T08:21:21.282489Z  INFO nym_client_core_surb_storage: Data flush is complete
+2026-12-21T08:21:21.283396Z  INFO nym_smolmix::bridge: Disconnected
+2026-12-21T08:21:21.283478Z  INFO nym_smolmix::tunnel: Tunnel shut down

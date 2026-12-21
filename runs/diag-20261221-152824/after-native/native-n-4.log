@@ -1,0 +1,16 @@
+2026-12-21T08:27:25.492141Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T08:27:25.492411Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T08:27:28.131095Z  INFO nym_sdk::ip_packet_client::discovery: Found 613 Exit Gateways
+2026-12-21T08:27:28.131203Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: EmEZvJ3cZcJtfbNBX4fpRJTbjdpBLqRxMF21pe9zEkU3.EgUp6NQU2tUnmxtxhBVmsmWNpUBdL364NtQXYhWXwqHZ@GQ246UMJv6d1MHRz7rXT2AB6igBseKinfC35TfV6gcK3 (Gateway: GQ246UMJv6d1MHRz7rXT2AB6igBseKinfC35TfV6gcK3, version: 1.46.0)
+2026-12-21T08:27:28.408005Z  INFO nym_client_core::init::helpers: nym api reports 619 gateways
+2026-12-21T08:27:28.408455Z  INFO nym_client_core::init::helpers: Found 607 valid gateways after filtering
+2026-12-21T08:27:31.414638Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T08:27:31.414975Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T08:27:31.834809Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T08:27:31.835002Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T08:27:31.835063Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T08:27:31.835503Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T08:27:34.135525Z ERROR nym_client_core::client::topology_control::nym_api_provider: failed to retrieve network topology after retry: failed to resolve request to https://validator.nymtech.net/api/ due to data inconsistency: retrieved rewarded set information for different epoch than the nodes details 35919 and 35918
+2026-12-21T08:27:34.135717Z  WARN nym_client_core::client::topology_control: failed to obtain new network topology
+2026-12-21T08:27:34.135771Z  WARN nym_client_core::client::topology_control: we're going to keep on using the old topology for this iteration
+2026-12-21T08:27:34.135835Z ERROR nym_client_core::client::base_client: The current network topology seem to be insufficient to route any packets through - check if enough nodes and a gateway are online - source: one (or more) of mixing layers does not have any valid nodes available
