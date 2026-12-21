@@ -12,9 +12,10 @@ INNER_ADDR=${AIRLOCK_INNER_ADDR:-10.77.0.2}
 TRANSPARENT_PORT=${AIRLOCK_TRANSPARENT_PORT:-15001}
 CONNECT_PORT=${AIRLOCK_CONNECT_PORT:-15002}
 SOCKS_PORT=${AIRLOCK_SOCKS_PORT:-15003}
-# DNS from the box, to exit or to any outside resolver, lands here. Nothing
-# listens yet (Task 3): until then such queries are refused.
-DNS_PORT=${AIRLOCK_DNS_PORT:-53}
+# DNS from the box, TCP and UDP, to exit or to any outside resolver, is
+# redirected here: airlock-exit's resolver, an unprivileged port, so no
+# capability is needed to bind it.
+DNS_PORT=${AIRLOCK_DNS_PORT:-15053}
 RUN_UID=${AIRLOCK_UID:-10001}
 RUN_GID=${AIRLOCK_GID:-$RUN_UID}
 STATE_DIRS="/var/log/airlock /run/airlock"
@@ -94,8 +95,18 @@ iptables -C OUTPUT -o "$inner_if" -j AIRLOCK_INNER_OUT 2>/dev/null \
 # --- state directories (volumes): flow log and control socket
 # A socket left by an earlier container cannot always be removed by the
 # unprivileged user on a bind mount (seen on Docker Desktop); remove it here.
+# Only a stale one: if a running airlock-exit listens on it (this script run
+# again inside a live exit), it is kept. Listening Unix sockets of this
+# network namespace are in /proc/net/unix with their path in column 8.
 case "${AIRLOCK_CONTROL:-}" in
-  unix:*) rm -f "${AIRLOCK_CONTROL#unix:}" ;;
+  unix:*)
+    sock=${AIRLOCK_CONTROL#unix:}
+    if [ -S "$sock" ] && awk -v p="$sock" '$8 == p { found = 1 } END { exit !found }' /proc/net/unix; then
+      echo "exit-entry: $sock is served by a running airlock-exit; kept" >&2
+    else
+      rm -f "$sock"
+    fi
+    ;;
 esac
 for d in $STATE_DIRS; do
   [ -d "$d" ] || die "$d is missing"

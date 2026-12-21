@@ -38,6 +38,7 @@ services:
       AIRLOCK_TRANSPARENT_PORT: "15001"
       AIRLOCK_CONNECT_PORT: "15002"
       AIRLOCK_SOCKS_PORT: "15003"
+      AIRLOCK_DNS_PORT: "15053"
       AIRLOCK_INNER_SUBNET: 10.77.0.0/24
       AIRLOCK_CONTROL: unix:/run/airlock/control.sock
       AIRLOCK_FLOW_LOG: /var/log/airlock/flows.jsonl
@@ -49,6 +50,18 @@ services:
       AIRLOCK_UID: ${AIRLOCK_UID:-10001}
       HOME: /tmp
       RUST_LOG: ${RUST_LOG:-info}
+    # Healthy = the tunnel is ready (built and probed). The check runs as the
+    # unprivileged user, which owns the control socket (root here has no
+    # DAC_OVERRIDE).
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - setpriv --reuid="$${AIRLOCK_UID:-10001}" --regid="$${AIRLOCK_UID:-10001}" --clear-groups airlock-exit health
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 300s
+      start_interval: 2s
     networks:
       inner:
         ipv4_address: 10.77.0.2
@@ -83,7 +96,10 @@ services:
     networks:
       inner:
         ipv4_address: 10.77.0.10
-    depends_on: [exit]
+    # Start only once exit's tunnel is ready (see exit's healthcheck).
+    depends_on:
+      exit:
+        condition: service_healthy
 
 networks:
   inner:

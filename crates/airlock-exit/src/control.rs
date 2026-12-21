@@ -122,3 +122,38 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
         _ => respond(&mut s, "404 Not Found", "text/plain", "not found\n").await,
     }
 }
+
+/// True if a process accepts connections on the Unix socket at `path` (a
+/// stale socket file left by an earlier container is not in use).
+#[cfg(unix)]
+pub fn socket_in_use(path: &std::path::Path) -> bool {
+    std::os::unix::net::UnixStream::connect(path).is_ok()
+}
+
+/// `airlock-exit health`: asks the control socket at `path` for `/state`.
+/// `Ok` only when the tunnel is `ready` (a compose healthcheck).
+#[cfg(unix)]
+pub fn health_check(path: &std::path::Path, timeout: Duration) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let mut s = std::os::unix::net::UnixStream::connect(path)
+        .map_err(|e| format!("control socket {}: {e}", path.display()))?;
+    s.set_read_timeout(Some(timeout))
+        .map_err(|e| e.to_string())?;
+    s.set_write_timeout(Some(timeout))
+        .map_err(|e| e.to_string())?;
+    s.write_all(b"GET /state HTTP/1.1\r\nHost: exit\r\n\r\n")
+        .map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).map_err(|e| e.to_string())?;
+    let body = out.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    let v: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| format!("bad /state: {e}"))?;
+    match v["state"].as_str() {
+        Some("ready") => Ok(()),
+        other => Err(format!(
+            "state {} ({})",
+            other.unwrap_or("?"),
+            v["error"].as_str().unwrap_or("no error")
+        )),
+    }
+}

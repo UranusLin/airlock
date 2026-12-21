@@ -152,3 +152,43 @@ async fn control_over_unix_socket() {
     assert!(out.starts_with("HTTP/1.1 200"), "{out}");
     assert!(out.contains("\"state\":\"ready\""), "{out}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn health_check_is_ok_only_when_ready() {
+    use airlock_exit::control::{self, health_check};
+    use tokio::net::UnixListener;
+    let st = start(Opts {
+        gate_open: false,
+        ..Opts::default()
+    })
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("control.sock");
+    let l = UnixListener::bind(&path).unwrap();
+    tokio::spawn(control::serve_unix(l, st.exit.clone(), st.log.clone()));
+    let check = |p: std::path::PathBuf| {
+        tokio::task::spawn_blocking(move || health_check(&p, Duration::from_secs(2)))
+    };
+    let r = check(path.clone()).await.unwrap();
+    assert!(r.is_err(), "connecting is not healthy: {r:?}");
+    st.factory.open_gate();
+    assert!(st.exit.wait_ready(Duration::from_secs(2)).await);
+    assert_eq!(check(path.clone()).await.unwrap(), Ok(()));
+    let missing = dir.path().join("nope.sock");
+    assert!(check(missing).await.unwrap().is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_live_control_socket_is_detected_and_a_stale_one_is_not() {
+    use airlock_exit::control::socket_in_use;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("control.sock");
+    assert!(!socket_in_use(&path), "missing file");
+    let live = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    assert!(socket_in_use(&path), "a listener holds it");
+    drop(live);
+    assert!(path.exists());
+    assert!(!socket_in_use(&path), "stale: nobody listens");
+}

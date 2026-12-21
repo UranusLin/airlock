@@ -11,8 +11,47 @@ use airlock_exit::tunnel::NymFactory;
 use airlock_exit::{control, tunnel::TunnelFactory};
 use tokio::net::TcpListener;
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("health") {
+        std::process::exit(health());
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+        .block_on(async_main());
+}
+
+/// `airlock-exit health`: exit 0 when the tunnel is ready (compose
+/// healthcheck). Needs a Unix control socket.
+fn health() -> i32 {
+    let cfg = match Config::from_env() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("health: {e}");
+            return 2;
+        }
+    };
+    match &cfg.control {
+        #[cfg(unix)]
+        ControlAddr::Unix(p) => match control::health_check(p, std::time::Duration::from_secs(4)) {
+            Ok(()) => {
+                println!("ready");
+                0
+            }
+            Err(e) => {
+                println!("not ready: {e}");
+                1
+            }
+        },
+        _ => {
+            eprintln!("health: needs AIRLOCK_CONTROL=unix:<path>");
+            2
+        }
+    }
+}
+
+async fn async_main() {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
@@ -70,6 +109,14 @@ async fn run() -> Result<(), String> {
         ControlAddr::Unix(p) => {
             if let Some(dir) = p.parent() {
                 let _ = std::fs::create_dir_all(dir);
+            }
+            // Never take over a socket that a running airlock-exit serves;
+            // remove only a stale one.
+            if control::socket_in_use(p) {
+                return Err(format!(
+                    "control socket {} is served by another airlock-exit",
+                    p.display()
+                ));
             }
             if let Err(e) = std::fs::remove_file(p)
                 && e.kind() != std::io::ErrorKind::NotFound
