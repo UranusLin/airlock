@@ -6,9 +6,8 @@
 # #[ignore]), the web page's live check (LIVE=1 pnpm --filter @airlock/web
 # test:e2e), and examples/mcp-check.mjs (needs a ready tunnel).
 #
-# This workflow has not run yet: the repository is not on GitHub. Its
-# commands were run by hand on macOS (and the Rust tests in the Linux test
-# image); see docs/limits.md.
+# Runs on GitHub Actions on every push and pull request; see docs/limits.md
+# for what its Linux job does and does not cover.
 name: ci
 
 on:
