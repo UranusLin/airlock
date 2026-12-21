@@ -99,7 +99,7 @@ runs, no metadata hash. Artifacts with ABI and bytecode are committed in
 | contract | bytecode SHA-256 | deployed |
 | --- | --- | --- |
 | `EvidenceAnchor` | `5eae32dd50f20d2b453ab26979e594e362186070ec972dd515f8bb16de035789` | not yet (no key) |
-| `AirlockTestToken` | `213d81b34f9d3f059d77e4e896eec7ccf5676df4c5c37d50bb030913cf2cb31f` | not yet (no key) |
+| `AirlockTestToken` | `213d81b34f9d3f059d77e4e896eec7ccf5676df4c5c37d50bb030913cf2cb31f` | BSC testnet (97) `0x06f27dcd5f3d6a17026268569bc89cd94836ff87`, tx `0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4` (run `20261221-191415`) |
 
 With a key and no address recorded, `pay` and `evidence` deploy what they
 need first and record the deployment as its own call. A recorded address is

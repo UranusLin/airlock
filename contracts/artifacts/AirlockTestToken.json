@@ -7,7 +7,9 @@
   "optimizer_runs": 200,
   "metadata_hash": "none (bytecode_hash = \"none\", cbor_metadata = false)",
   "bytecode_sha256": "213d81b34f9d3f059d77e4e896eec7ccf5676df4c5c37d50bb030913cf2cb31f",
-  "deployed": {},
+  "deployed": {
+    "97": "0x06f27dcd5f3d6a17026268569bc89cd94836ff87"
+  },
   "abi": [
     {
       "type": "constructor",
