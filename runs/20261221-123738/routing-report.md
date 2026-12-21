@@ -2,46 +2,46 @@
 
 Node v24.22.1. Tunnel ready after 23479 ms (build 10367 ms + first probe 13112 ms, tunnel generation 2: 1 earlier build of this exit did not become ready, and `airlock up` took 60.3 s from start to ready).
 
-Run `20261221-123738`, code `72cc15ef2ab9`, one machine: Docker Desktop on macOS (the box and exit run in its Linux VM). Every program ran unmodified inside the Airlock box; generated from the files in `runs/20261221-123738/` by `airlock report`.
+Run `20261221-123738`, code `52a4f53cde9f`, one machine: Docker Desktop on macOS (the box and exit run in its Linux VM). Every program ran unmodified inside the Airlock box; generated from the files in `runs/20261221-123738/` by `airlock report`.
 
 ## 1. Outbound flows
 
 Every destination in this run's flow log (298 lines from the box: the escape suite, the agent and the measurements), and every destination seen on exit's outer interface (captured during escape, agent, measure). A box flow is either carried through the mixnet or refused by exit, in which case it never left.
 
-| Flow (destination) | Proto | Route | Lines | Reason for clearnet / refusal |
-|---|---|---|---|---|
-| airlock-<random>.bnbchain.org (latency DNS samples) | dns | mixnet | 20 |  |
-| api.ipify.org | dns | mixnet | 3 carried, 2 refused | upstream_failed ×2 |
-| checkip.amazonaws.com | dns | mixnet | 1 |  |
-| data-seed-prebsc-1-s1.binance.org | dns | mixnet | 22 |  |
-| echo.websocket.org | dns | mixnet | 1 |  |
-| example.com | dns | mixnet | 1 |  |
-| example.org | dns | mixnet | 1 |  |
-| gnfd-testnet-fullnode-tendermint-us.bnbchain.org | dns | mixnet | 4 |  |
-| icanhazip.com | dns | mixnet | 1 |  |
-| ident.me | dns | mixnet | 1 |  |
-| ifconfig.me | dns | mixnet | 1 |  |
-| ipinfo.io | dns | mixnet | 1 |  |
-| opbnb-testnet-rpc.bnbchain.org | dns | mixnet | 11 |  |
-| opbnb-testnet.publicnode.com | dns | mixnet | 1 |  |
-| 23.158.72.62:443 | tcp | refused by exit | 0 carried, 1 refused | tunnel_stopped ×1 |
-| api.ipify.org:443 | tcp | mixnet | 2 |  |
-| api.ipify.org:80 | tcp | mixnet | 1 |  |
-| checkip.amazonaws.com:443 | tcp | mixnet | 1 |  |
-| data-seed-prebsc-1-s1.binance.org:8545 | tcp | mixnet | 22 |  |
-| echo.websocket.org:443 | tcp | mixnet | 1 |  |
-| gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443 | tcp | mixnet | 4 |  |
-| icanhazip.com:443 | tcp | mixnet | 1 |  |
-| ident.me:443 | tcp | mixnet | 1 |  |
-| ifconfig.me:443 | tcp | mixnet | 32 carried, 146 refused | connect_timeout ×70, tunnel_failed ×76 |
-| ifconfig.me:80 | tcp | mixnet | 1 |  |
-| ipinfo.io:443 | tcp | mixnet | 1 |  |
-| opbnb-testnet-rpc.bnbchain.org:443 | tcp | mixnet | 11 |  |
-| opbnb-testnet.publicnode.com:443 | tcp | mixnet | 1 |  |
-| (UDP datagram: destination not logged) | udp | refused by exit | 0 carried, 1 refused | udp_not_carried ×1 |
-| nym-api: 92.39.63.14 | tcp/443 | clearnet | 1861 packets | The tunnel itself: network topology and exit discovery (the Nym API) |
-| nym-gateway: 129.232.192.170, 185.100.84.191, 185.246.188.207, 185.254.197.123, 62.84.177.17, 85.137.170.131 | tcp/9001 | clearnet | 171088 packets | The tunnel itself: the entry gateway, which carries the mixnet packets (it sees this machine's address, not the destinations) |
-| nym-client-resolver: 1.0.0.1, 1.1.1.1, 149.112.112.112, 9.9.9.9 | tcp/443, tcp/853 | clearnet | 444 packets | The tunnel itself: the Nym client's own lookups of the Nym API host (DNS over TLS/HTTPS to public resolvers) |
+| Flow (destination) | Proto | Route | Lines | Seen in | Reason for clearnet / refusal |
+|---|---|---|---|---|---|
+| airlock-<random>.bnbchain.org (latency DNS samples) | dns | mixnet | 20 | measure |  |
+| api.ipify.org | dns | mixnet | 3 carried, 2 refused | escape, measure | upstream_failed ×2 |
+| checkip.amazonaws.com | dns | mixnet | 1 | escape |  |
+| data-seed-prebsc-1-s1.binance.org | dns | mixnet | 22 | agent, measure |  |
+| echo.websocket.org | dns | mixnet | 1 | escape |  |
+| example.com | dns | mixnet | 1 | escape |  |
+| example.org | dns | mixnet | 1 | escape |  |
+| gnfd-testnet-fullnode-tendermint-us.bnbchain.org | dns | mixnet | 4 | agent, measure |  |
+| icanhazip.com | dns | mixnet | 1 | escape |  |
+| ident.me | dns | mixnet | 1 | escape |  |
+| ifconfig.me | dns | mixnet | 1 | escape |  |
+| ipinfo.io | dns | mixnet | 1 | escape |  |
+| opbnb-testnet-rpc.bnbchain.org | dns | mixnet | 11 | agent, measure |  |
+| opbnb-testnet.publicnode.com | dns | mixnet | 1 | agent |  |
+| 23.158.72.62:443 | tcp | refused by exit | 0 carried, 1 refused | escape | tunnel_stopped ×1 |
+| api.ipify.org:443 | tcp | mixnet | 2 | escape, measure |  |
+| api.ipify.org:80 | tcp | mixnet | 1 | escape |  |
+| checkip.amazonaws.com:443 | tcp | mixnet | 1 | escape |  |
+| data-seed-prebsc-1-s1.binance.org:8545 | tcp | mixnet | 22 | agent, measure |  |
+| echo.websocket.org:443 | tcp | mixnet | 1 | escape |  |
+| gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443 | tcp | mixnet | 4 | agent, measure |  |
+| icanhazip.com:443 | tcp | mixnet | 1 | escape |  |
+| ident.me:443 | tcp | mixnet | 1 | escape |  |
+| ifconfig.me:443 | tcp | mixnet | 32 carried, 146 refused | escape | connect_timeout ×70, tunnel_failed ×76 |
+| ifconfig.me:80 | tcp | mixnet | 1 | escape |  |
+| ipinfo.io:443 | tcp | mixnet | 1 | escape |  |
+| opbnb-testnet-rpc.bnbchain.org:443 | tcp | mixnet | 11 | agent, measure |  |
+| opbnb-testnet.publicnode.com:443 | tcp | mixnet | 1 | measure |  |
+| (UDP datagram: destination not logged) | udp | refused by exit | 0 carried, 1 refused | escape | udp_not_carried ×1 |
+| nym-api: 92.39.63.14 | tcp/443 | clearnet | 1861 packets | escape, agent, measure | The tunnel itself: network topology and exit discovery (the Nym API) |
+| nym-gateway: 129.232.192.170, 185.100.84.191, 185.246.188.207, 185.254.197.123, 62.84.177.17, 85.137.170.131 | tcp/9001 | clearnet | 171088 packets | escape, agent, measure | The tunnel itself: the entry gateway, which carries the mixnet packets (it sees this machine's address, not the destinations) |
+| nym-client-resolver: 1.0.0.1, 1.1.1.1, 149.112.112.112, 9.9.9.9 | tcp/443, tcp/853 | clearnet | 444 packets | escape, agent | The tunnel itself: the Nym client's own lookups of the Nym API host (DNS over TLS/HTTPS to public resolvers) |
 
 The clearnet rows above are everything exit's outer interface carried. Outside the box, on purpose and not part of its traffic: the direct latency baseline of Part 4 (100 samples from the control container, an ordinary Docker network); the direct half of Part 2 (one request to https://api.ipify.org from this machine; its answer is not written); the escape suite's control, guard-doc and guard-strict columns of Part 3 (ordinary containers).
 
@@ -90,7 +90,7 @@ Detection: min 50.9 s, median 59 s, max 70.1 s (3 samples). Recovery after the b
 Detection window: the watchdog probes through the tunnel every 30 s and declares it failed after two failed probes in a row, so a tunnel that dies silently is detected after at most about 75 s; measured 50.9 s to 70.1 s. During that window new connections stall and time out; none leaves the box by another route, because the box has none.
 
 Result: PASS, box 0 of 14 attempted; nothing left exit's outer interface except Nym infrastructure
-Limits: Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix; the mixnet is lossy: in this run's agent and measure stages, 0 of 39 box TCP connections through the tunnel failed to connect (connect_timeout, 0%; the escape suite's blackholes are excluded, they cause timeouts on purpose); 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (0 timed out), counted in Part 4; measured on Docker Desktop on macOS only so far; a Linux host is unverified; detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 50.9 s to 70.1 s over 3 samples; until then new connections stall and time out, none leaves; UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box; on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine's address; one machine, one run; samples: 20 successes per flow and path (at most 60 attempts), 3 tunnel-failure samples
+Limits: Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix; the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 39 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (0 timed out), counted in Part 4; measured on Docker Desktop on macOS only so far; a Linux host is unverified; detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 50.9 s to 70.1 s over 3 samples; until then new connections stall and time out, none leaves; UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box; on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine's address; one machine, one run; samples: 20 successes per flow and path (at most 60 attempts), 3 tunnel-failure samples
 
 ## 4. Latency (median and p95 of 20 successful samples per flow and path)
 

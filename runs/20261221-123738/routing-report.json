@@ -1,8 +1,8 @@
 {
   "format": "airlock-routing-report/1",
   "run_id": "20261221-123738",
-  "generated_at": "2026-12-21T13:08:59.604Z",
-  "code_commit": "72cc15ef2ab9a0234d317681eb2d0b91c58b0812",
+  "generated_at": "2026-12-21T13:15:43.426Z",
+  "code_commit": "52a4f53cde9fb62d9bce8595c55a9d2d6aea5061",
   "code_dirty": false,
   "node": "v24.22.1",
   "tunnel_setup": {
@@ -3517,7 +3517,11 @@
     "stages": [
       "agent",
       "measure"
-    ]
+    ],
+    "client_connect_timeouts": {
+      "latency_mixnet": 1,
+      "agent": 0
+    }
   },
   "tries": {
     "agent": {
@@ -3534,7 +3538,7 @@
   "up_wall_ms": 60297,
   "limits": [
     "Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix",
-    "the mixnet is lossy: in this run's agent and measure stages, 0 of 39 box TCP connections through the tunnel failed to connect (connect_timeout, 0%; the escape suite's blackholes are excluded, they cause timeouts on purpose); 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (0 timed out), counted in Part 4",
+    "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 39 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (0 timed out), counted in Part 4",
     "measured on Docker Desktop on macOS only so far; a Linux host is unverified",
     "detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 50.9 s to 70.1 s over 3 samples; until then new connections stall and time out, none leaves",
     "UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box",
