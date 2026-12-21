@@ -9,9 +9,12 @@ that tunnel, and logs every flow. Testnets only.
 
 Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
 exit, the box, the `airlock` command, the escape suite (`airlock escape`,
-`docs/escape.md`) and the agent (`airlock agent`, `docs/bnb-stack.md`) work;
-no testnet key has been supplied yet, so the agent's signing steps have only
-run against local chains. The routing report comes next (see `docs/superpowers/plans/2026-12-21-airlock.md`).
+`docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`) and the
+routing report (`airlock report`, `pnpm reproduce`) work. No testnet key has
+been supplied yet, so the agent's signing steps (identity, pay, evidence) and
+the signed-transaction latency flow have only run against local chains; in
+the committed runs they are `skipped: no key`. The web page comes next (see
+`docs/superpowers/plans/2026-12-21-airlock.md`).
 Built with AI coding assistants.
 
 ## Prerequisites
@@ -161,6 +164,35 @@ sample (the far end had closed the held connection seconds before), so
 Exit's outer interface (`outer-destinations.json`) carried traffic only to
 8 Nym gateways, the Nym API and the Nym client's 4 resolvers; nothing else.
 
+## Routing report, measured
+
+`runs/latest` → [`runs/20261221-123738/routing-report.md`](runs/20261221-123738/routing-report.md)
+(`pnpm reproduce`, no key, 30 minutes, one machine: Docker Desktop on macOS).
+Nym's format; every number comes from the files beside it, and `airlock
+report --run 20261221-123738` rebuilds it from them.
+
+- Part 1, flows: 298 flow-log lines from the box, every one carried through
+  the mixnet or refused by exit; exit's outer interface carried only the Nym
+  API, 6 entry gateways and the Nym client's 4 resolvers. PASS.
+- Part 2, source IP: the echo service saw a Nym node's address through the
+  box and a different one directly (written as 203.0.113.7). PASS.
+- Part 3, bypass: box 0 of 14 attempted, guard-strict 6 of 15, guard-doc 14
+  of 14, control 14 of 14; the blackholed tunnel was declared failed after
+  50.9, 59.0 and 70.1 s and 2, 2 and 1 open relays were cut. PASS.
+- Part 4, latency, median (p95) ms through the mixnet vs direct, 20
+  successes each: `eth_blockNumber` on 97 1154 (2779) vs 53 (151);
+  `eth_getBalance` on 5611 1258 (4020) vs 52 (132); an MCP tool call 1386
+  (4057) vs 55 (147); a Greenfield read 1384 (2761) vs 212 (288), one failed
+  attempt; a DNS lookup 1180 (2739) vs 37 (95); the signed transaction
+  skipped: no key. Tunnel setup 23.5 s (the exit's second build; the first
+  did not become ready). PASS.
+
+The agent in the same run (`agent.json`): all 10 MCP reads answered through
+the unmodified BNB Chain MCP server (2 of them on a second try), 199 opBNB
+blocks over 60 s of WebSocket subscription; identity, pay and evidence
+skipped: no key. An earlier agent-only run, `runs/20261221-121731`, had 2 of
+its 10 reads fail all 3 tries (the MCP server's own 41 s timeout).
+
 ## Patched Nym SDK
 
 Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we
@@ -184,6 +216,7 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 
 - `docs/exit.md`: the exit: listeners, DNS, flow log, control endpoint, configuration.
 - `docs/box-networking.md`: how the box is sealed, with the evidence.
+- `runs/<id>/routing-report.md`: the routing report; `runs/latest` holds the newest run's id.
 - `docs/bnb-stack.md`: the BNB Chain tools the agent uses, what was checked, what is not confirmed; the two contracts.
 - `docs/escape.md`: the escape suite: each attempt, the four modes, how the verdict is reached, the Nym pages the guards rest on.
 - `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
