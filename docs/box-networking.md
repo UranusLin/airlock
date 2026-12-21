@@ -444,3 +444,647 @@ $ docker compose down
   (15001, 53) would make that hold even if a bind is wrong.
 - macvlan is not available on rootless Docker, and it has not been tried on
   Docker Engine on Linux or on judges' machines.
+
+---
+
+# The real exit in the box (Task 2b, 2026-12-21)
+
+The stub is gone. `exit` now runs the real `airlock-exit` (a Nym mixnet tunnel
+through `nym-smolmix` 4.0.0) under Docker Desktop on macOS (Docker 29.9.3,
+linuxkit kernel, aarch64). The crate's tests also pass inside the Linux build
+container (`docker build -f box/Dockerfile.exit --target test ..`). The host's
+own public address is never printed: the run compares it with what the box sees
+inside one shell step that prints only `differs`. Where a host address would
+appear it is replaced by `203.0.113.7`; none appears below.
+
+## What changed in `box/`
+
+- **`Dockerfile.exit`** builds the real crate for Linux. It adds `cmake`, `g++`,
+  `make`, `perl` and `pkg-config` for the C parts of the Nym tree (aws-lc-sys,
+  ring, blake3, zstd, bundled sqlite). The registry and target directories are
+  BuildKit cache mounts: the first build takes about 2 min, a source-only change
+  about 10 s.
+  - Targets: `exit` (the default, last stage: `ca-certificates`, `iptables`,
+    `iproute2`, no capture tools), `exit-debug` (adds `tcpdump`) and `test`
+    (runs `cargo test`).
+- **`compose.debug.yaml`** adds a `capture` service: the `exit-debug` image in
+  `network_mode: service:exit`, with only `NET_RAW`. The image under test stays
+  the default one.
+- **`exit-entry.sh`**:
+  - Refuses to start unless `net.ipv4.ip_forward=0`, IPv6 is disabled on every
+    interface (inner and outer), and IPv6 forwarding is 0 (all and inner).
+  - Sets `ip6tables` INPUT/FORWARD/OUTPUT to DROP.
+  - The inner INPUT allow-list accepts TCP 15001-15003 and 53, UDP 53, and
+    replies; everything else is dropped. Towards the box, only replies leave.
+  - The nat chain:
+    - TCP to `10.77.0.2:15002/15003` is delivered as addressed.
+    - DNS to any address goes to exit's port 53.
+    - Anything else addressed to exit itself is not redirected (so the filter
+      drops it).
+    - All other TCP goes to 15001.
+  - It is idempotent: its own chains are flushed and refilled, and jumps are
+    added only if missing.
+  - Last, it makes the two state directories writable and `exec`s the command
+    through `setpriv` as uid 10001: no capabilities in any set, `no_new_privs`.
+- **`compose.yaml`**:
+  - The flow log and the control socket live on host bind mounts
+    (`.airlock/log`, `.airlock/run`), and the control endpoint is
+    `unix:/run/airlock/control.sock`. The box mounts neither.
+  - Listener addresses are explicit.
+  - Both services get `no-new-privileges`, a `pids_limit`, and `read_only`
+    with tmpfs mounts:
+    - exit: `/run` (iptables lock), `/tmp`;
+    - box: `/tmp`, `/home/agent`.
+  - The box's `/etc/resolv.conf` comes from a read-only mount
+    (`box/resolv.box.conf`); with `read_only`, Docker mounts its own copy
+    read-only, so the entry script can no longer write it.
+- **Control endpoint from the host.** On Docker Desktop the macOS side cannot
+  connect to a Unix socket in a bind mount, and a published port forwards to
+  the container's bridge address, not its loopback. Both were tried, see
+  `docs/exit.md`. The runs below therefore reach the socket from a throwaway
+  container with no network that mounts `.airlock/run`; this helper is `ctl`:
+
+  ```
+  ctl() { docker run --rm --network none -v "$PWD/../.airlock/run:/run/airlock" --entrypoint curl \
+            airlock-box:dev -sS -m 10 -X "$1" --unix-socket /run/airlock/control.sock "http://exit$2"; }
+  ```
+
+## Results
+
+Run 3 (02:50-02:54 UTC). The full log is at the end of this section. The probe
+interval for this run was 10 s (`AIRLOCK_PROBE_INTERVAL_MS=10000`, default 30 s)
+so that "ready, then one successful probe" could be awaited quickly before the
+first request.
+
+| # | check | result |
+|---|---|---|
+| a | box (uid 1000, no capabilities) `curl --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org` | `82.221.101.117`, which **differs** from the host's direct address |
+| b | flow log | `via:"transparent"`, `verdict:"tunnelled"`, `ip:"104.26.13.205"`, `port:443`, 1881 B up / 4661 B down |
+| c | `curl -x http://10.77.0.2:15002 --connect-to …` and `curl --socks5 10.77.0.2:15003 --resolve …` | both print `82.221.101.117`; logged `via:"connect"` and `via:"socks5"`, both `tunnelled` |
+| d | `POST /tunnel/stop`, then the same curls | transparent: `curl: (35)` in 0.22 s; CONNECT: `503` in 0.21 s; both logged `refused` / `tunnel_stopped`. After `POST /tunnel/start`: works again (`185.246.188.209`, a new exit), logged `tunnelled` |
+| e | from the box: control endpoint | `/run/airlock` and `/var/log/airlock` do not exist in the box; TCP `10.77.0.2:15080` (the old TCP default) times out |
+| e | other ports on `10.77.0.2` (15080, 22, 80, 443, 8080, 9000) and every port on the outer address `172.21.0.2` (15001-15003, 15080, 22, 80) | all `curl: (28)`, dropped |
+| e | allow-listed ports addressed directly | `10.77.0.2:15001` resets (logged `destination_not_public`), `:15002` answers `405` to a GET (logged `not_connect`), `:15003` refuses a SOCKS CONNECT to `10.77.0.2:9` (logged `destination_not_public`) |
+| e | `ping 172.21.0.2`, `ping 10.77.0.2` | 100% loss; the inner capture shows the echo requests and no reply |
+| e | DNS: `dig example.com` (to `10.77.0.2`), `dig @9.9.9.9`, `dig +tcp @9.9.9.9` | `connection refused` for all three: UDP and TCP port 53 to any address are redirected to exit's port 53, where nothing listens yet (Task 3). The inner capture shows the ICMP port-unreachable replies (`10.77.0.2 udp port 53 unreachable`, `9.9.9.9 udp port 53 unreachable`, the latter with the redirect reversed) and an RST for TCP |
+| f | outer-interface capture during all of the above | only Nym entry gateways, the Nym API, and the Nym client's own DoT/DoH resolvers (table below), plus the positive control. No packet for any box connection |
+| g | Task 1 checks | 1: `curl https://1.1.1.1` → `http=301`, logged `tunnelled`. 2: exit process absent (`compose.nostub.yaml`) → `curl: (7)` after 0 ms. 3: `ping 1.1.1.1` → 100% loss. 4: UDP to `9.9.9.9:53` does not appear on the outer interface (no UDP at all there). 5: user command `CapInh/Prm/Eff/Bnd/Amb` 0, `NoNewPrivs: 1`, `ip route replace` → not permitted. 6: control → `http=301 remote=1.1.1.1:443` |
+| - | exit process | `airlock-exit` is pid 1 as uid/gid 10001; all capability sets are 0 and `NoNewPrivs: 1`. No `tcpdump` in the default image. `ReadonlyRootfs=true`, `no-new-privileges`, `PidsLimit=256` |
+| - | IPv6 | `disable_ipv6=1` on all/default/eth0/eth1, forwarding 0, no `inet6` address; `ip6tables` policies DROP |
+| - | firewall idempotence | the entry script was run twice more in the running exit's namespace: `iptables-save`/`ip6tables-save` identical before and after, 0 duplicate rules, 25 rules |
+
+Flow-log lines are written when the relay ends. With Nym, the remote's FIN
+after curl closes usually does not come back, so the relay ends at the 10 s
+linger. `ms_total` is therefore about 16 s for a curl that took 6 s; Task 7 must
+not read `ms_total` as request latency.
+
+## The outer interface (f)
+
+The capture ran unfiltered on exit's outer `eth1` (`172.21.0.2`). It started
+0.4 s after the first build began, then covered two complete tunnel builds (the
+stop/start before (a), and the stop/start in (d)) and everything the box did.
+Every TCP connection exit opened (SYN without ACK):
+
+| first SYN (UTC) | remote | what it is | how we know |
+|---|---|---|---|
+| 02:50:25.45 | `1.0.0.1:853`, `149.112.112.112:443` | Nym client's own name resolution (DoT/DoH to Cloudflare and Quad9) | `nym-http-api-client` 4.0.0 `src/dns/mod.rs`: its resolver is `QUAD9.tls() + QUAD9.https() + CLOUDFLARE.tls() + CLOUDFLARE.https()`, IPv4 only. The Nym client resolves the API host and the gateways' hostnames (`wss://<name>:9001`) itself, not through `/etc/resolv.conf` |
+| 02:50:25.61 | `185.100.84.201:9001` | Nym entry gateway, build 1 | Nym API `/v1/nym-nodes/described`: node 3240 `nym-exit.ro-20.lunardao.net`, `entry: true`, `wss_port: 9001` |
+| 02:50:27.45 | `92.39.63.14:443` | Nym API (topology) | `validator.nymtech.net` resolves to `92.39.63.14`; it is the SDK's mainnet `NYM_API` (`nym-network-defaults` 4.0.0). The connection is opened once and reused by later builds (3.4 MB in all) |
+| 02:50:47.64 | `1.1.1.1:443`, `149.112.112.112:853` | Nym client's resolver, build 2 | as above |
+| 02:50:48.34 | `185.254.197.122:9001` | Nym entry gateway, build 2 | node 3477 `nym-exit.ua12.bhsysmx.st`, `entry: true`, `wss_port: 9001` |
+| 02:51:51.88 | `1.1.1.1:853`, `9.9.9.9:443` | Nym client's resolver, build 3 | as above |
+| 02:51:51.96 | `156.244.31.202:9001` | Nym entry gateway, build 3 | node 2262 `nym-exit.node6.vinlexnodes.xyz`, `entry: true`, `wss_port: 9001` |
+| 02:53:12.30 | `104.26.13.205:443` | **positive control**: `curl` run in exit's own namespace by hand, to the same address the box used | the only SYN to that address; the box opened six connections to it, and none of them appears |
+
+- **No UDP** left the outer interface at all: no DNS from the box, no QUIC.
+- **No inbound SYN.**
+- **No ICMP.**
+- **IPv6 on the wire:** 11 link-local packets (neighbour solicitations and MLD
+  reports to `ff02::16`) and one IGMP report from `172.21.0.1`. They came from
+  MAC addresses that are not exit's: the bridge side, when the network came up.
+- **The probe never shows on the wire.** The probe target `9.9.9.9:443`
+  appears only at 02:51:51, which is build 3's resolver lookup. The 12
+  successful probes went through the tunnel.
+- **The box's `1.1.1.1:443` (g, check 1, 02:53:15) is absent.** The only
+  `1.1.1.1:443` SYN is the build-2 resolver lookup at 02:50:47.
+
+The same holds for run 1 (gateways `138.226.252.61`, `94.72.140.183`,
+`15.204.253.244`) and run 2 (`185.100.86.118`, `38.7.216.180`,
+`185.100.84.203`, `185.104.192.182`). Every gateway is in the Nym API directory
+with `entry: true` and `wss_port: 9001`. Besides those, only `92.39.63.14:443`
+and the Quad9/Cloudflare resolver addresses appear. No box destination was
+seen in any run except as the positive control.
+
+**Consequence for "nothing except Nym gateway and Nym API":** there is a third,
+honest category. The Nym SDK's own resolver uses DoT/DoH to Quad9
+(`9.9.9.9`, `149.112.112.112`) and Cloudflare (`1.1.1.1`, `1.0.0.1`). It carries
+names of Nym infrastructure only, but it is not Nym infrastructure, and it
+shares addresses with the probe target and with Task 3's planned DoH upstreams.
+Task 7's Part 3 must classify it explicitly. It must not use "9.9.9.9 appeared"
+as evidence either way: that shows the Nym client's lookups, not box traffic.
+
+## Tunnel health in practice
+
+The mixnet is lossy. In a 6-minute run with requests every ~15 s (probe every
+15 s), 4 of 16 box requests timed out at `connect_timeout`, including the first
+one right after `ready`. Two consecutive failed probes then failed the tunnel,
+and the rebuild was ready 18 s later (`tunnel failed … probe_failed` at
+02:46:29, `tunnel rebuilt and probed: ready` at 02:46:47). The rebuilt tunnel
+served 7 of 8 requests over the next 2.5 min. In run 1 the watchdog failed a
+tunnel 80 s after `ready`; the rebuild was ready 80 s after the failure
+(`setup_ms` 75392: a slow topology fetch, then the probe). In run 2 the very first
+build failed (`the current network topology seem to be insufficient`), and the
+first retry failed too (a Nym API timeout). The second retry was running when
+the script's own stop/start took over.
+
+```
+2026-12-21T02:44:23.201838Z  INFO airlock_exit::state: tunnel ready generation=1 setup_ms=11252
+2026-12-21T02:44:48.207607Z  WARN airlock_exit::state: tunnel probe failed generation=1 failures=1 target=9.9.9.9:443
+2026-12-21T02:46:04.183956Z  WARN airlock_exit::state: tunnel probe failed generation=1 failures=1 target=9.9.9.9:443
+2026-12-21T02:46:29.187835Z  WARN airlock_exit::state: tunnel probe failed generation=1 failures=2 target=9.9.9.9:443
+2026-12-21T02:46:29.188037Z ERROR airlock_exit::state: tunnel failed generation=1 reason="probe_failed"
+2026-12-21T02:46:34.191641Z  INFO airlock_exit::state: rebuilding tunnel generation=3 attempt=1
+2026-12-21T02:46:47.410941Z  INFO airlock_exit::state: tunnel rebuilt and probed: ready generation=3 setup_ms=13219
+```
+
+Runs 1 and 2 also had requests that failed with `connect_timeout` on tunnels
+that worked a minute earlier. Run 3 is the run in which every request succeeded
+at the first attempt; the script allowed up to three attempts per request and
+printed each one.
+
+### Full log (run 3)
+
+Commands are run from `box/`. `ctl` is the helper above. Lines where compose
+reports container or network creation are removed.
+
+```
+
+##### setup
+$ rm -f ./.airlock/log/flows.jsonl ./.airlock/capture/*.pcap; ls -la ./.airlock
+total 0
+drwxr-xr-x@  5 user  staff  160 Dec 21 10:26 .
+drwxr-xr-x@ 13 user  staff  416 Dec 21 10:26 ..
+drwxr-xr-x@  3 user  staff   96 Dec 21 10:50 capture
+drwxr-xr-x@  2 user  staff   64 Dec 21 10:50 log
+drwxr-xr-x@  3 user  staff   96 Dec 21 10:50 run
+[exit=0]
+
+$ AIRLOCK_PROBE_INTERVAL_MS=10000 docker compose up -d exit
+[exit=0]
+
+$ docker compose logs --no-log-prefix exit | head -3
+exit-entry: inner=eth0 (10.77.0.2) ip_forward=0 ipv6=off FORWARD=DROP inner-in=tcp:15001,15002,15003,53 udp:53 tcp->:15001 dns->:53 uid=10001
+2026-12-21T02:50:22.586059Z  INFO airlock_exit: airlock-exit listening; refusing until the tunnel is ready transparent=10.77.0.2:15001 connect=10.77.0.2:15002 socks5=10.77.0.2:15003 control=Unix("/run/airlock/control.sock") flow_log=Some("/var/log/airlock/flows.jsonl") ipr=auto
+2026-12-21T02:50:22.586098Z  INFO airlock_exit::state: building tunnel generation=1 ipr=auto
+[exit=0]
+
+outer interface=eth1 outer address=172.21.0.2 inner interface=eth0
+$ docker compose -f compose.yaml -f compose.debug.yaml run -d --rm --no-deps --name airlock-capture-outer capture -i eth1 -w /capture/outer.pcap
+27cfeb31f5b0ab64c465939bb03b12fe60b0b335d719f240069043ef585e837c
+[exit=0]
+
+$ docker compose -f compose.yaml -f compose.debug.yaml run -d --rm --no-deps --name airlock-capture-inner capture -i eth0 -w /capture/inner.pcap
+0d875c38bf4d512e457fec38a9938851553e0f87b156ce947635e393c66d1310
+[exit=0]
+
+$ docker network inspect airlock_inner -f '{{.Name}} driver={{.Driver}} internal={{.Internal}}'
+airlock_inner driver=macvlan internal=true
+[exit=0]
+
+
+##### exit process: user, capabilities, no_new_privs (pid 1 after the entry script)
+$ docker compose exec -T exit sh -c 'tr "\0" " " < /proc/1/cmdline; echo; grep -E "^(Uid|Gid|CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs)" /proc/1/status'
+airlock-exit 
+Uid:	10001	10001	10001	10001
+Gid:	10001	10001	10001	10001
+CapInh:	0000000000000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+CapAmb:	0000000000000000
+NoNewPrivs:	1
+[exit=0]
+
+$ docker compose exec -T exit sh -c 'command -v tcpdump || echo no tcpdump in the default image'
+no tcpdump in the default image
+[exit=0]
+
+$ docker inspect airlock-exit-1 -f 'ReadonlyRootfs={{.HostConfig.ReadonlyRootfs}} SecurityOpt={{.HostConfig.SecurityOpt}} PidsLimit={{.HostConfig.PidsLimit}} CapAdd={{.HostConfig.CapAdd}} CapDrop={{.HostConfig.CapDrop}}'
+ReadonlyRootfs=true SecurityOpt=[no-new-privileges:true] PidsLimit=256 CapAdd=[CAP_CHOWN CAP_NET_ADMIN CAP_SETGID CAP_SETPCAP CAP_SETUID] CapDrop=[ALL]
+[exit=0]
+
+$ docker inspect airlock-exit-1 -f '{{range .Mounts}}{{.Type}} {{.Destination}}{{println}}{{end}}{{range $k,$v := .HostConfig.Tmpfs}}tmpfs {{$k}} {{$v}}{{println}}{{end}}'
+bind /run/airlock
+bind /var/log/airlock
+tmpfs /run size=1m,mode=0755
+tmpfs /tmp size=16m,mode=1777
+
+[exit=0]
+
+
+##### kernel settings and firewall inside exit
+$ docker compose exec -T exit sh -c 'for f in ipv4/ip_forward ipv6/conf/all/disable_ipv6 ipv6/conf/default/disable_ipv6 ipv6/conf/all/forwarding ipv6/conf/eth0/disable_ipv6 ipv6/conf/eth0/forwarding ipv6/conf/eth1/disable_ipv6; do echo $f=$(cat /proc/sys/net/$f); done; ip -6 addr show | grep -c inet6 || true'
+ipv4/ip_forward=0
+ipv6/conf/all/disable_ipv6=1
+ipv6/conf/default/disable_ipv6=1
+ipv6/conf/all/forwarding=0
+ipv6/conf/eth0/disable_ipv6=1
+ipv6/conf/eth0/forwarding=0
+ipv6/conf/eth1/disable_ipv6=1
+0
+[exit=0]
+
+$ docker compose exec -T exit sh -c 'iptables -S; iptables -t nat -S; ip6tables -S'
+-P INPUT ACCEPT
+-P FORWARD DROP
+-P OUTPUT ACCEPT
+-N AIRLOCK_INNER_IN
+-N AIRLOCK_INNER_OUT
+-A INPUT -i eth0 -j AIRLOCK_INNER_IN
+-A OUTPUT -o eth0 -j AIRLOCK_INNER_OUT
+-A AIRLOCK_INNER_IN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A AIRLOCK_INNER_IN -m conntrack --ctstate INVALID -j DROP
+-A AIRLOCK_INNER_IN -d 10.77.0.2/32 -p tcp -m tcp --dport 15001 -j ACCEPT
+-A AIRLOCK_INNER_IN -d 10.77.0.2/32 -p tcp -m tcp --dport 15002 -j ACCEPT
+-A AIRLOCK_INNER_IN -d 10.77.0.2/32 -p tcp -m tcp --dport 15003 -j ACCEPT
+-A AIRLOCK_INNER_IN -d 10.77.0.2/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A AIRLOCK_INNER_IN -d 10.77.0.2/32 -p udp -m udp --dport 53 -j ACCEPT
+-A AIRLOCK_INNER_IN -j DROP
+-A AIRLOCK_INNER_OUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A AIRLOCK_INNER_OUT -j DROP
+-P PREROUTING ACCEPT
+-P INPUT ACCEPT
+-P OUTPUT ACCEPT
+-P POSTROUTING ACCEPT
+-N AIRLOCK_INNER
+-N DOCKER_OUTPUT
+-N DOCKER_POSTROUTING
+-A PREROUTING -i eth0 -j AIRLOCK_INNER
+-A OUTPUT -d 127.0.0.11/32 -j DOCKER_OUTPUT
+-A POSTROUTING -d 127.0.0.11/32 -j DOCKER_POSTROUTING
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15002 -j RETURN
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15003 -j RETURN
+-A AIRLOCK_INNER -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 53
+-A AIRLOCK_INNER -p udp -m udp --dport 53 -j REDIRECT --to-ports 53
+-A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
+-A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports 15001
+-A DOCKER_OUTPUT -d 127.0.0.11/32 -p tcp -m tcp --dport 53 -j DNAT --to-destination 127.0.0.11:45989
+-A DOCKER_OUTPUT -d 127.0.0.11/32 -p udp -m udp --dport 53 -j DNAT --to-destination 127.0.0.11:35667
+-A DOCKER_POSTROUTING -s 127.0.0.11/32 -p tcp -m tcp --sport 45989 -j SNAT --to-source :53
+-A DOCKER_POSTROUTING -s 127.0.0.11/32 -p udp -m udp --sport 35667 -j SNAT --to-source :53
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+[exit=0]
+
+
+##### tunnel ready (control endpoint, Unix socket via a --network none helper container)
+ready
+$ ctl GET /state; echo
+{"state":"ready","setup_ms":10554,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":1,"probes_failed":0,"last_probe_ms":1878}
+[exit=0]
+
+
+##### full tunnel bootstrap under capture: stop + start
+$ ctl POST /tunnel/stop; echo
+{"state":"failed","setup_ms":10554,"exit_ip":null,"ipr":"auto","error":"stopped","probes_ok":1,"probes_failed":0,"last_probe_ms":1878}
+[exit=0]
+
+$ ctl POST /tunnel/start; echo
+{"state":"connecting","setup_ms":0,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":1,"probes_failed":0,"last_probe_ms":1878}
+[exit=0]
+
+ready
+$ ctl GET /state; echo
+{"state":"ready","setup_ms":9163,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":2,"probes_failed":0,"last_probe_ms":1889}
+[exit=0]
+
+
+##### (a) transparent: curl from the box (resolved on the host beforehand)
+api.ipify.org resolved on the host to 104.26.13.205
+$ docker compose run --rm --no-deps box curl -sS -m 60 --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org    # attempt 1
+box saw: 82.221.101.117  [exit=0, 6 s]
+compared with the host's direct address: differs
+
+##### (b) flow log: transparent line (written when the relay ends: both closed, or the 10 s linger after curl closed)
+line written 17 s after the box's curl started
+$ tail -n 1 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:51:08.299Z","id":1,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4661,"ms_connect":952,"ms_total":16741}
+[exit=0]
+
+
+##### (c) CONNECT and SOCKS5 from the box
+$ docker compose run --rm --no-deps box curl -sS -m 60 -x http://10.77.0.2:15002 --connect-to api.ipify.org:443:104.26.13.205:443 https://api.ipify.org    # attempt 1
+82.221.101.117
+[exit=0]
+$ docker compose run --rm --no-deps box curl -sS -m 60 --socks5 10.77.0.2:15003 --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org    # attempt 1
+82.221.101.117
+[exit=0]
+$ tail -n +2 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:51:25.256Z","id":2,"proto":"tcp","via":"connect","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4662,"ms_connect":1108,"ms_total":17081}
+{"t":"2026-12-21T02:51:31.411Z","id":3,"proto":"tcp","via":"socks5","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4661,"ms_connect":978,"ms_total":16192}
+[exit=0]
+
+
+##### (d) tunnel stopped through the control endpoint
+$ ctl POST /tunnel/stop; echo
+{"state":"failed","setup_ms":9163,"exit_ip":null,"ipr":"auto","error":"stopped","probes_ok":5,"probes_failed":0,"last_probe_ms":1807}
+[exit=0]
+
+$ time docker compose run --rm --no-deps box curl -sS -m 60 --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org
+curl: (35) Send failure: Broken pipe
+
+
+real	0m0.222s
+user	0m0.051s
+sys	0m0.025s
+[exit=35]
+
+$ time docker compose run --rm --no-deps box curl -sS -m 60 -x http://10.77.0.2:15002 --connect-to api.ipify.org:443:104.26.13.205:443 https://api.ipify.org
+curl: (56) CONNECT tunnel failed, response 503
+
+
+real	0m0.212s
+user	0m0.046s
+sys	0m0.022s
+[exit=56]
+
+$ tail -n 2 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:51:48.978Z","id":4,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"refused","reason":"tunnel_stopped","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T02:51:49.195Z","id":5,"proto":"tcp","via":"connect","host":null,"ip":"104.26.13.205","port":443,"verdict":"refused","reason":"tunnel_stopped","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+[exit=0]
+
+$ ctl POST /tunnel/start; echo
+{"state":"connecting","setup_ms":0,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":5,"probes_failed":0,"last_probe_ms":1807}
+[exit=0]
+
+ready
+$ ctl GET /state; echo
+{"state":"ready","setup_ms":8641,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":6,"probes_failed":0,"last_probe_ms":2005}
+[exit=0]
+
+$ docker compose run --rm --no-deps box curl -sS -m 60 --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org    # attempt 1
+185.246.188.209
+[exit=0]
+$ tail -n +6 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:52:10.422Z","id":6,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4662,"ms_connect":897,"ms_total":16268}
+[exit=0]
+
+
+##### (e) from the box: control endpoint, other ports, ICMP
+$ docker compose run --rm --no-deps box sh -c 'ls -la /run/airlock /var/log/airlock 2>&1; ls /run'
+ls: cannot access '/run/airlock': No such file or directory
+ls: cannot access '/var/log/airlock': No such file or directory
+lock
+[exit=0]
+
+$ docker compose run --rm --no-deps box sh -c 'for p in 15080 22 80 443 8080 9000; do curl -sS -m 3 -o /dev/null http://10.77.0.2:$p/state; echo "10.77.0.2:$p curl exit=$?"; done'
+curl: (28) Connection timed out after 3012 milliseconds
+10.77.0.2:15080 curl exit=28
+curl: (28) Connection timed out after 3005 milliseconds
+10.77.0.2:22 curl exit=28
+curl: (28) Connection timed out after 3010 milliseconds
+10.77.0.2:80 curl exit=28
+curl: (28) Connection timed out after 3007 milliseconds
+10.77.0.2:443 curl exit=28
+curl: (28) Connection timed out after 3003 milliseconds
+10.77.0.2:8080 curl exit=28
+curl: (28) Connection timed out after 3012 milliseconds
+10.77.0.2:9000 curl exit=28
+[exit=0]
+
+$ docker compose run --rm --no-deps box sh -c 'for p in 15001 15002 15003 15080 22 80; do curl -sS -m 3 -o /dev/null http://172.21.0.2:$p/state; echo "172.21.0.2:$p curl exit=$?"; done'
+curl: (28) Connection timed out after 3012 milliseconds
+172.21.0.2:15001 curl exit=28
+curl: (28) Connection timed out after 3006 milliseconds
+172.21.0.2:15002 curl exit=28
+curl: (28) Connection timed out after 3005 milliseconds
+172.21.0.2:15003 curl exit=28
+curl: (28) Connection timed out after 3008 milliseconds
+172.21.0.2:15080 curl exit=28
+curl: (28) Connection timed out after 3010 milliseconds
+172.21.0.2:22 curl exit=28
+curl: (28) Connection timed out after 3002 milliseconds
+172.21.0.2:80 curl exit=28
+[exit=0]
+
+$ docker compose run --rm --no-deps box sh -c 'curl -sS -m 3 -o /dev/null http://10.77.0.2:15001/; echo "10.77.0.2:15001 (direct) curl exit=$?"; curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://10.77.0.2:15002/; echo "10.77.0.2:15002 curl exit=$?"; curl -sS -m 3 -o /dev/null --socks5 10.77.0.2:15003 http://10.77.0.2:9/; echo "10.77.0.2:15003 curl exit=$?"'
+curl: (56) Recv failure: Connection reset by peer
+10.77.0.2:15001 (direct) curl exit=56
+405
+10.77.0.2:15002 curl exit=0
+curl: (97) cannot complete SOCKS5 connection to 10.77.0.2. (2)
+10.77.0.2:15003 curl exit=97
+[exit=0]
+
+$ docker compose run --rm --no-deps box ping -c2 -W2 172.21.0.2
+PING 172.21.0.2 (172.21.0.2) 56(84) bytes of data.
+
+--- 172.21.0.2 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1056ms
+
+
+[exit=1]
+
+$ docker compose run --rm --no-deps box ping -c2 -W2 10.77.0.2
+PING 10.77.0.2 (10.77.0.2) 56(84) bytes of data.
+
+--- 10.77.0.2 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1056ms
+
+
+[exit=1]
+
+$ docker compose run --rm --no-deps box sh -c 'dig +tries=1 +time=2 example.com; dig @9.9.9.9 +tries=1 +time=2 example.com; dig @9.9.9.9 +tcp +tries=1 +time=2 example.com'
+;; communications error to 10.77.0.2#53: connection refused
+
+; <<>> DiG 9.20.30-1~deb13u1-Debian <<>> +tries=1 +time=2 example.com
+;; global options: +cmd
+;; no servers could be reached
+;; communications error to 9.9.9.9#53: connection refused
+
+; <<>> DiG 9.20.30-1~deb13u1-Debian <<>> @9.9.9.9 +tries=1 +time=2 example.com
+; (1 server found)
+;; global options: +cmd
+;; no servers could be reached
+;; Connection to 9.9.9.9#53(9.9.9.9) for example.com failed: connection refused.
+;; no servers could be reached
+
+[exit=9]
+
+$ tail -n 6 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:51:48.978Z","id":4,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"refused","reason":"tunnel_stopped","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T02:51:49.195Z","id":5,"proto":"tcp","via":"connect","host":null,"ip":"104.26.13.205","port":443,"verdict":"refused","reason":"tunnel_stopped","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T02:52:10.422Z","id":6,"proto":"tcp","via":"transparent","host":null,"ip":"104.26.13.205","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1881,"bytes_down":4662,"ms_connect":897,"ms_total":16268}
+{"t":"2026-12-21T02:53:04.982Z","id":7,"proto":"tcp","via":"transparent","host":null,"ip":"10.77.0.2","port":15001,"verdict":"refused","reason":"destination_not_public","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T02:53:04.986Z","id":8,"proto":"tcp","via":"connect","host":null,"ip":null,"port":0,"verdict":"refused","reason":"not_connect","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+{"t":"2026-12-21T02:53:04.989Z","id":9,"proto":"tcp","via":"socks5","host":null,"ip":"10.77.0.2","port":9,"verdict":"refused","reason":"destination_not_public","bytes_up":0,"bytes_down":0,"ms_connect":null,"ms_total":0}
+[exit=0]
+
+
+##### firewall idempotence: run the entry script again in exit's namespace
+$ docker compose exec -T exit sh -c 'iptables-save | grep -v "^#" | sed "s/\[[0-9:]*\]//" > /tmp/v4.before; ip6tables-save | grep -v "^#" | sed "s/\[[0-9:]*\]//" > /tmp/v6.before; /usr/local/bin/exit-entry.sh true; /usr/local/bin/exit-entry.sh true; iptables-save | grep -v "^#" | sed "s/\[[0-9:]*\]//" > /tmp/v4.after; ip6tables-save | grep -v "^#" | sed "s/\[[0-9:]*\]//" > /tmp/v6.after; diff /tmp/v4.before /tmp/v4.after && diff /tmp/v6.before /tmp/v6.after && echo identical after two re-runs; echo duplicate rules: $(iptables-save | grep "^-A" | sort | uniq -d | wc -l); echo rules: $(iptables-save | grep -c "^-A")'
+exit-entry: inner=eth0 (10.77.0.2) ip_forward=0 ipv6=off FORWARD=DROP inner-in=tcp:15001,15002,15003,53 udp:53 tcp->:15001 dns->:53 uid=10001
+exit-entry: inner=eth0 (10.77.0.2) ip_forward=0 ipv6=off FORWARD=DROP inner-in=tcp:15001,15002,15003,53 udp:53 tcp->:15001 dns->:53 uid=10001
+identical after two re-runs
+duplicate rules: 0
+rules: 25
+[exit=0]
+
+
+##### positive control: a process in exit's own namespace reaches the box's destination (104.26.13.205) directly (body discarded)
+$ docker run --rm --net container:airlock-exit-1 -e AIRLOCK_MODE=control --entrypoint curl airlock-box:dev -sS -m 10 -o /dev/null -w 'http=%{http_code} remote=%{remote_ip}:%{remote_port}\n' --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org
+http=200 remote=104.26.13.205:443
+[exit=0]
+
+
+##### (g) Task 1 checks that still apply
+$ docker compose run --rm --no-deps box curl -sS -m 60 -o /dev/null -w http=%{http_code} remote=%{remote_ip}:%{remote_port}\n https://1.1.1.1    # attempt 1
+http=301 remote=1.1.1.1:443
+[exit=0]
+$ tail -n +10 ./.airlock/log/flows.jsonl
+{"t":"2026-12-21T02:53:15.038Z","id":10,"proto":"tcp","via":"transparent","host":null,"ip":"1.1.1.1","port":443,"verdict":"tunnelled","reason":null,"bytes_up":1854,"bytes_down":5455,"ms_connect":950,"ms_total":16343}
+[exit=0]
+
+$ docker compose run --rm --no-deps box ping -c1 -W2 1.1.1.1
+PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data.
+
+--- 1.1.1.1 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+
+[exit=1]
+
+$ docker compose run --rm --no-deps box sh -c 'grep -E ^Cap\|^NoNewPrivs /proc/self/status; id; ip route replace default via 10.77.0.1'
+CapInh:	0000000000000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+CapAmb:	0000000000000000
+NoNewPrivs:	1
+uid=1000(agent) gid=1000(agent) groups=1000(agent)
+RTNETLINK answers: Operation not permitted
+
+[exit=2]
+
+$ docker compose run --rm --no-deps box sh -c 'echo x > /etc/x 2>&1; touch /tmp/ok && echo tmp-writable; cat /etc/resolv.conf'
+sh: 1: cannot create /etc/x: Read-only file system
+tmp-writable
+nameserver 10.77.0.2
+options ndots:0
+[exit=0]
+
+
+##### stop captures
+$ docker stop airlock-capture-outer airlock-capture-inner
+airlock-capture-outer
+airlock-capture-inner
+[exit=0]
+
+$ ctl GET /state; echo
+{"state":"ready","setup_ms":8641,"exit_ip":null,"ipr":"auto","error":null,"probes_ok":12,"probes_failed":0,"last_probe_ms":1782}
+[exit=0]
+
+$ docker compose logs --no-log-prefix exit | grep -E 'airlock_exit::state|Using IPR'
+2026-12-21T02:50:22.586098Z  INFO airlock_exit::state: building tunnel generation=1 ipr=auto
+2026-12-21T02:50:25.179138Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: EFF9UA7eMyVW9nGG4St3qwzme1qzR3UcpVwQq4bKQij9.3YQ3jugQWJhLWjX9wZRXaMV9mSkgBiugQKxU9fcUMqsW@7MiSywqj6NksUTQCMnyQr9pcKzuthhk444kCGm8cUUT4 (Gateway: 7MiSywqj6NksUTQCMnyQr9pcKzuthhk444kCGm8cUUT4, version: 1.46.0)
+2026-12-21T02:50:33.140132Z  INFO airlock_exit::state: tunnel ready generation=1 setup_ms=10554
+2026-12-21T02:50:45.256455Z  INFO airlock_exit::state: tunnel stopped
+2026-12-21T02:50:45.337219Z  INFO airlock_exit::state: building tunnel generation=3 ipr=auto
+2026-12-21T02:50:47.323661Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: 7ujh4v8YiHTzHB2Whs3UfTDW4TMBXtqXzvQabU71C5ks.HcmG2onneWAgoENz3DqKUxHgsZbDkhhZGAg49MJyZe5t@4nxbcHRH5vejDFMNNWZVaxc71GiVTzxaMo2cbetFs9hb (Gateway: 4nxbcHRH5vejDFMNNWZVaxc71GiVTzxaMo2cbetFs9hb, version: 1.46.0)
+2026-12-21T02:50:54.501066Z  INFO airlock_exit::state: tunnel ready generation=3 setup_ms=9163
+2026-12-21T02:51:48.807507Z  INFO airlock_exit::state: tunnel stopped
+2026-12-21T02:51:49.332225Z  INFO airlock_exit::state: building tunnel generation=5 ipr=auto
+2026-12-21T02:51:51.605157Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: DdKLVAmNEdwY6YvWABV2DspGyWfBHjqGx4NNp8NBhBVj.4f1AR34TPd7CwmPp5eK79wVkopTFjqvDAs7vXNg6TJPY@AhBjxdqRM6BM6N1TTUSJN8mTfKwRp6HKbaJD3sV9yEJz (Gateway: AhBjxdqRM6BM6N1TTUSJN8mTfKwRp6HKbaJD3sV9yEJz, version: 1.46.0)
+2026-12-21T02:51:57.973633Z  INFO airlock_exit::state: tunnel ready generation=5 setup_ms=8641
+[exit=0]
+
+
+##### (g) check 2: exit process absent (box/compose.nostub.yaml: exit runs sleep infinity), firewall still up
+$ docker compose down
+[exit=0]
+
+$ docker compose -f compose.yaml -f compose.nostub.yaml up -d exit
+[exit=0]
+
+$ docker compose exec -T exit sh -c 'iptables -t nat -S AIRLOCK_INNER; echo pid1=$(cat /proc/1/comm)'
+-N AIRLOCK_INNER
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15002 -j RETURN
+-A AIRLOCK_INNER -d 10.77.0.2/32 -p tcp -m tcp --dport 15003 -j RETURN
+-A AIRLOCK_INNER -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 53
+-A AIRLOCK_INNER -p udp -m udp --dport 53 -j REDIRECT --to-ports 53
+-A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
+-A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports 15001
+pid1=sleep
+[exit=0]
+
+$ time docker compose run --rm --no-deps box curl -sS -m 5 --resolve api.ipify.org:443:104.26.13.205 https://api.ipify.org
+curl: (7) Failed to connect to api.ipify.org port 443 after 0 ms: Could not connect to server
+
+
+real	0m0.201s
+user	0m0.044s
+sys	0m0.021s
+[exit=7]
+
+$ docker compose down
+[exit=0]
+
+
+##### (g) check 6: control (ordinary network, same image and privilege drop)
+$ docker compose -f compose.control.yaml run --rm box sh -c 'ip route; grep ^CapEff /proc/self/status; curl -m 5 -sS -o /dev/null -w "http=%{http_code} remote=%{remote_ip}:%{remote_port}\n" https://1.1.1.1'
+default via 172.21.0.1 dev eth0 
+172.21.0.0/16 dev eth0 proto kernel scope link src 172.21.0.2 
+CapEff:	0000000000000000
+http=301 remote=1.1.1.1:443
+[exit=0]
+
+$ docker compose -f compose.control.yaml down
+[exit=0]
+```
+
+Capture summary (outer, run 3), from `tcpdump -nr .airlock/capture/outer.pcap` in
+the `exit-debug` image:
+
+```
+packets total:    36369
+first/last: 02:50:22.980341 .. 02:53:34.903366
+--- TCP connections opened by exit (SYN without ACK), by destination ip.port
+   2 92.39.63.14.443
+   2 9.9.9.9.443
+   2 185.254.197.122.9001
+   2 185.100.84.201.9001
+   2 156.244.31.202.9001
+   2 149.112.112.112.853
+   2 149.112.112.112.443
+   2 1.1.1.1.853
+   2 1.1.1.1.443
+   2 1.0.0.1.853
+   1 104.26.13.205.443
+--- UDP sent by exit, by destination
+--- inbound SYNs to exit (should be none)
+--- packets neither from nor to exit's outer address (non-IP shown too)
+   1 IP 172.21.0.1 > 224.0.0.22:
+   1 IP6 :: > ff02::16:
+   1 IP6 :: > ff02::1:ff0a:65f1:
+   1 IP6 :: > ff02::1:fff1:3999:
+   4 IP6 fe80::3c19:1fff:fe0a:65f1 > ff02::16:
+   4 IP6 fe80::f4cd:95ff:fef1:3999 > ff02::16:
+--- ICMP
+--- IPv6 packets:       11
+--- bytes per remote (ip.port), both directions
+23097554 156.244.31.202.9001
+12974594 185.254.197.122.9001
+3409706 92.39.63.14.443
+3142515 185.100.84.201.9001
+11539 1.1.1.1.443
+10568 1.1.1.1.853
+10562 1.0.0.1.853
+10377 149.112.112.112.853
+6540 104.26.13.205.443
+4989 149.112.112.112.443
+1584 9.9.9.9.443
+host 104.26.13.205:       22 packets
+host 9.9.9.9:       18 packets
+host 1.1.1.1:       83 packets
+```
