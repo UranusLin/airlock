@@ -1,0 +1,69 @@
+{
+  "format": "airlock-reproduce/1",
+  "run_id": "20261221-151340",
+  "started": "2026-12-21T15:13:40.313Z",
+  "finished": "2026-12-21T15:46:08.922Z",
+  "key": false,
+  "tunnel_setup": {
+    "setup_ms": 10931,
+    "first_probe_ms": 10907,
+    "total_ms": 21838,
+    "generation": 2,
+    "at": "2026-12-21T15:14:40.022Z"
+  },
+  "stages": {
+    "up": {
+      "status": "done",
+      "started": "2026-12-21T15:13:40.314Z",
+      "seq_from": 1741,
+      "note": "tunnel ready after 21838 ms (build 10931 + first probe 10907), generation 2",
+      "finished": "2026-12-21T15:14:40.022Z",
+      "seq_to": 1740
+    },
+    "escape": {
+      "status": "done",
+      "started": "2026-12-21T15:14:40.023Z",
+      "seq_from": 1741,
+      "note": "PASS; box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+      "finished": "2026-12-21T15:33:59.743Z",
+      "seq_to": 1920
+    },
+    "agent": {
+      "status": "done",
+      "started": "2026-12-21T15:33:59.744Z",
+      "seq_from": 1921,
+      "note": "PASS; ok 2, skipped 3, failed 0",
+      "finished": "2026-12-21T15:37:28.528Z",
+      "seq_to": 1958
+    },
+    "measure": {
+      "status": "done",
+      "started": "2026-12-21T15:37:28.530Z",
+      "seq_from": 1959,
+      "note": "source IP differs; 0 incomplete flow(s); identities: identity addresses differ (default 92.112.192.97; measure-a 128.127.180.191; measure-b 169.58.104.155)",
+      "finished": "2026-12-21T15:46:07.830Z",
+      "seq_to": 2008
+    },
+    "report": {
+      "status": "done",
+      "started": "2026-12-21T15:46:07.833Z",
+      "seq_from": 2009,
+      "pass": true,
+      "note": "268 flow lines; PASS, PASS, PASS, PASS",
+      "finished": "2026-12-21T15:46:08.424Z",
+      "seq_to": 2008
+    },
+    "evidence": {
+      "status": "skipped",
+      "note": "no key (AIRLOCK_AGENT_PK not set): the agent.json evidence step says the same"
+    },
+    "down": {
+      "status": "done",
+      "started": "2026-12-21T15:46:08.425Z",
+      "seq_from": 2009,
+      "note": "containers removed",
+      "finished": "2026-12-21T15:46:08.921Z",
+      "seq_to": 2008
+    }
+  }
+}

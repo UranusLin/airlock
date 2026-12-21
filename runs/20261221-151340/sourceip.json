@@ -1,0 +1,26 @@
+{
+  "format": "airlock-sourceip/1",
+  "run_id": "20261221-151340",
+  "service": "https://api.ipify.org",
+  "mixnet": "92.112.192.97",
+  "direct": "203.0.113.7",
+  "differ": true,
+  "mixnet_is_nym_node": true,
+  "tries": [
+    {
+      "path": "mixnet",
+      "service": "https://api.ipify.org",
+      "ok": true,
+      "ms": 6782,
+      "error": null
+    },
+    {
+      "path": "direct",
+      "service": "https://api.ipify.org",
+      "ok": true,
+      "ms": 258,
+      "error": null
+    }
+  ],
+  "checked_at": "2026-12-21T15:42:18.090Z"
+}
