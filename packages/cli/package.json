@@ -16,6 +16,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@airlock/escape": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "22.20.8",
     "typescript": "7.1.2",

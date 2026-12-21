@@ -1,0 +1,30 @@
+{
+  "name": "@airlock/escape",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The escape suite: the same attempts to get out, run in an ordinary container, behind Nym's in-process guard, and in the Airlock box; a packet capture decides.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.agent.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@nymproject/mix-fetch": "3.1.2",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

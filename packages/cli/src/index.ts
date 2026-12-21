@@ -7,7 +7,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseArgs, USAGE, UsageError } from './args.js';
-import { dispatch, exitCodeFor } from './commands.js';
+import { runEscape } from '@airlock/escape';
+
+import { dispatch, exitCodeFor, isExitRunning, up, waitReady } from './commands.js';
 import type { Deps } from './commands.js';
 import { chooseControl } from './control.js';
 import { realRunner, ttyFor } from './proc.js';
@@ -68,6 +70,27 @@ async function main(argv: string[]): Promise<number> {
       }
     },
   };
+  if (cmd.kind === 'escape') {
+    const { dir, out } = await runEscape(
+      {
+        root,
+        stateDir,
+        control: deps.control,
+        ensureReady: async (ms) => {
+          if (!(await isExitRunning(deps))) await up(deps, { build: false }, deps.err);
+          else await waitReady(deps, ms);
+        },
+        err: deps.err,
+        now: deps.now,
+        sleep: deps.sleep,
+      },
+      { modes: cmd.modes, out: resolve(root, cmd.out) },
+    );
+    const s = out.summary;
+    deps.err(`escape: ${out.result}; escaped: control ${s.control.escaped}/${s.control.total}, guard ${s.guard.escaped}/${s.guard.total}, box ${s.box.escaped}/${s.box.total}`);
+    deps.out(join(dir, 'escape.json'));
+    return out.result === 'PASS' ? 0 : 1;
+  }
   if (cmd.kind === 'survey') {
     const out = resolve(root, cmd.out);
     const { dir } = await survey(deps, { ...cmd, out });

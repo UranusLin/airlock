@@ -13,7 +13,7 @@ import { constants } from 'node:os';
 import { join } from 'node:path';
 
 import type { Command, Mode } from './args.js';
-import { downAll, exitRunning, runBox, runControl, upExit } from './compose.js';
+import { downAll, ESCAPE_NETWORK, escapeNetwork, exitRunning, runBox, runControl, runGuard, upExit } from './compose.js';
 import type { Invocation, Where } from './compose.js';
 import { getState, liveness } from './control.js';
 import type { Control, StateView } from './control.js';
@@ -249,9 +249,16 @@ export async function flows(d: Deps, since: number, follow: boolean): Promise<nu
 /** `airlock run`: the command's exit code. */
 export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> {
   switch (mode) {
-    case 'guard':
-      d.err('airlock run --guard: not available yet');
-      return 2;
+    case 'guard': {
+      d.err('airlock: GUARD RUN: NOT tunnelled by Airlock; an ordinary network, with Node processes started under Nym\'s in-process guard (it does not cover child processes, UDP or other threads)');
+      const net = await docker(d, { cmd: 'docker', args: ['network', 'inspect', ESCAPE_NETWORK] }, 'pipe');
+      if (net.code !== 0) {
+        const made = await docker(d, escapeNetwork(), 'pipe');
+        if (made.code !== 0) throw new DockerError(`docker network create failed: ${made.stderr.trim()}`);
+      }
+      const r = await docker(d, runGuard(where(d), argv, d.tty), 'inherit');
+      return r.code;
+    }
     case 'control': {
       d.err('airlock: CONTROL RUN: this command is NOT tunnelled; it uses the ordinary network directly');
       const r = await docker(d, runControl(where(d), argv, d.tty), 'inherit');
@@ -275,7 +282,7 @@ export async function run(d: Deps, mode: Mode, argv: string[]): Promise<number> 
   }
 }
 
-export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' }>): Promise<number> {
+export async function dispatch(d: Deps, c: Exclude<Command, { kind: 'help' } | { kind: 'survey' } | { kind: 'escape' }>): Promise<number> {
   switch (c.kind) {
     case 'up':
       await up(d, c.ipr === undefined ? { build: c.build } : { build: c.build, ipr: c.ipr }, d.out);

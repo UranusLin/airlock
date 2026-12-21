@@ -143,6 +143,9 @@ describe('argument parsing', () => {
     expect(() => parseArgs(['survey', '--builds', '0'])).toThrow(/at least 1/);
     expect(() => parseArgs(['up', '--ipr'])).toThrow(/needs a value/);
     expect(() => parseArgs(['frobnicate'])).toThrow(/unknown command/);
+    expect(parseArgs(['escape'])).toEqual({ kind: 'escape', modes: ['control', 'guard', 'box'], out: 'runs' });
+    expect(parseArgs(['escape', '--modes', 'box,guard'])).toEqual({ kind: 'escape', modes: ['guard', 'box'], out: 'runs' });
+    expect(() => parseArgs(['escape', '--modes', 'box,proxy'])).toThrow(/unknown mode proxy/);
     // Removed: it could not work as shipped (the exit listens on the inner network only).
     expect(() => parseArgs(['run', '--proxy-env', '--', 'node'])).toThrow(/unknown argument --proxy-env/);
   });
@@ -226,6 +229,17 @@ describe('airlock run', () => {
     expect(a).not.toContain('--no-deps');
     expect(r.find('up'), 'the control needs no exit').toHaveLength(0);
     expect(d.errLines.join('\n'), 'a banner says the run is not tunnelled').toMatch(/NOT tunnelled/);
+  });
+
+  it('runs --guard in the guard container with the guard preloaded into Node', async () => {
+    const r = new FakeRunner(false);
+    const d = deps({ control: new FakeControl(() => json(state())), runner: r });
+    expect(await run(d, 'guard', ['node', 'agent.js'])).toBe(0);
+    const a = r.find('run')[0]!.args;
+    expect(a.join(' ')).toContain('box/compose.escape.yaml');
+    expect(a).toEqual(expect.arrayContaining(['-e', 'AIRLOCK_RUN_MODE=guard', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard.ts']));
+    expect(a.slice(-2)).toEqual(['node', 'agent.js']);
+    expect(d.errLines.join('\n')).toMatch(/NOT tunnelled by Airlock/);
   });
 });
 

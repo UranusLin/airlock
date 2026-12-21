@@ -1,0 +1,1 @@
+{ "type": "module", "private": true, "description": "The programs the escape suite runs inside the containers (Node, type-stripped TypeScript)." }

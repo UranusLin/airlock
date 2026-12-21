@@ -1,12 +1,13 @@
 {
   "name": "airlock-box-tools",
   "private": true,
-  "description": "The BNB Chain tools preinstalled in the box image, at pinned versions, so nothing is fetched through the mixnet at run time.",
+  "description": "The tools preinstalled in the box image, at pinned versions, so nothing is fetched through the mixnet at run time: the BNB Chain tools, and @nymproject/mix-fetch for the escape suite's guard column.",
   "license": "Apache-2.0",
   "dependencies": {
     "@bnb-chain/greenfield-js-sdk": "2.2.2",
     "@bnb-chain/mcp": "1.6.0",
     "@bnbagent/sdk": "0.6.2",
+    "@nymproject/mix-fetch": "3.1.2",
     "viem": "2.58.14"
   }
 }

@@ -8,8 +8,8 @@ TCP through one Nym mixnet tunnel, answers DNS through DNS-over-HTTPS inside
 that tunnel, and logs every flow. Testnets only.
 
 Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
-exit, the box and the `airlock` command work; the escape suite, the agent and
-the routing report come next (see `docs/superpowers/plans/2026-12-21-airlock.md`).
+exit, the box, the `airlock` command and the escape suite (`airlock escape`,
+`docs/escape.md`) work; the agent and the routing report come next (see `docs/superpowers/plans/2026-12-21-airlock.md`).
 Built with AI coding assistants.
 
 ## Prerequisites
@@ -32,14 +32,15 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
 | `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
-| `airlock run --guard -- <cmd…>` | reserved for the in-process guard comparison (Task 5); not built yet |
+| `airlock run --guard -- <cmd…>` | the same image on an ordinary network, with every Node process started under Nym's in-process guard (`packages/escape/agent/guard.ts`, see `docs/escape.md`). Not tunnelled by Airlock; the banner says so |
+| `airlock escape [--modes control,guard,box]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md` and `failure-timeline.json` (see `docs/escape.md`) |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
 | `airlock down` | stops and removes the containers; the control socket is removed only if that worked |
 
-Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`)
-inside the command's environment. A command gets a TTY only when
+Every box command records its mode in `AIRLOCK_RUN_MODE` (`box`, `control`,
+`guard`) inside the command's environment. A command gets a TTY only when
 both stdin and stdout are terminals. `AIRLOCK_STATE_DIR` (default
 `.airlock`) is resolved to an absolute path once and passed to every compose
 call. The control socket is judged stale by connecting to it (nothing
@@ -53,6 +54,7 @@ Exit codes: a command run in a container passes its own code through (128+n
 if signal n ended it); 64 usage; 70 Docker failed before the command started
 (no daemon, a compose error, no `docker`); 75 exit is not ready; 128+n
 `airlock` itself was interrupted by signal n (`survey`); 1 anything else.
+`escape` exits 0 on PASS and 1 on FAIL.
 
 Examples:
 
@@ -79,7 +81,8 @@ container).
 Node 24, Python 3, curl, dig, a static Go HTTP client that ignores proxy
 variables (`goclient <url>`), and `@bnb-chain/mcp` 1.6.0, `@bnbagent/sdk`
 0.6.2, `@bnb-chain/greenfield-js-sdk` 2.2.2 and `viem` 2.58.14, installed from
-`box/tools/package-lock.json`. npm runs offline in the box.
+`box/tools/package-lock.json`, plus `@nymproject/mix-fetch` 3.1.2 for the
+escape suite's guard column. npm runs offline in the box.
 
 ## Reliability, measured
 
@@ -111,6 +114,22 @@ TLS alone with a longer limit, saw 10 to 20 % of them fail. Pinning an exit
 (`runs/survey-20261221-070611`, before the patch) did not repeat its
 result, so no exit is pinned by default (details in `docs/box-networking.md`).
 
+## Escape suite, measured
+
+`runs/20261221-102014` (`airlock escape`, one run on Docker Desktop, macOS;
+`docs/escape.md` explains each attempt and the verdict): attempts whose
+packets left towards their target outside the mixnet, by packet capture:
+
+| ordinary container | Nym's in-process guard | Airlock box |
+|---|---|---|
+| 14 of 14 (IPv6 skipped: no IPv6 route here) | 6 of 15 | 0 of 15 |
+
+Past the guard: a child `curl`, Python and Go, `ping`, a UDP DNS query and
+a QUIC-sized UDP datagram. The silent-tunnel-death sample: the watchdog
+declared the blackholed tunnel failed after 68.7 s, cut 1 open relay, and
+a request got through again 20.8 s after the blackhole was lifted
+(`failure-timeline.json`).
+
 ## Patched Nym SDK
 
 Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we
@@ -134,6 +153,7 @@ measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 
 - `docs/exit.md`: the exit: listeners, DNS, flow log, control endpoint, configuration.
 - `docs/box-networking.md`: how the box is sealed, with the evidence.
+- `docs/escape.md`: the escape suite: each attempt, the three modes, how the verdict is reached.
 - `docs/superpowers/specs/2026-12-21-airlock-design.md`: the design.
 
 ## License

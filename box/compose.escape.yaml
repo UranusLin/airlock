@@ -1,0 +1,36 @@
+# The escape suite's `control` and `guard` columns: the box image on an
+# ordinary Docker network (a direct route out), with the same privilege drop
+# as the box. Unlike compose.control.yaml, IPv6 is not switched off here, so
+# an IPv6 attempt meets whatever this machine's Docker network offers.
+#
+# The network `airlock-escape` is created by `airlock escape` with a fixed
+# bridge name (airlesc0), so the capture can listen on the containers'
+# interface from the Docker host. packages/escape/agent is mounted read-only
+# at /opt/airlock/escape: the attempts and the guard (Node resolves
+# @nymproject/mix-fetch from /opt/airlock/node_modules).
+name: airlock-escape
+
+services:
+  box:
+    image: airlock-box:dev
+    pull_policy: never
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/agent:size=64m,uid=1000,gid=1000,mode=0700
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    environment:
+      AIRLOCK_MODE: control
+    volumes:
+      - ../packages/escape/agent:/opt/airlock/escape:ro
+    networks: [escape]
+
+networks:
+  escape:
+    name: airlock-escape
+    external: true

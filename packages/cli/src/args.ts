@@ -11,6 +11,7 @@ export type Command =
   | { kind: 'status' }
   | { kind: 'flows'; since: number; follow: boolean }
   | { kind: 'run'; mode: Mode; argv: string[] }
+  | { kind: 'escape'; modes: Array<'control' | 'guard' | 'box'>; out: string }
   | {
       kind: 'survey';
       builds: number;
@@ -31,7 +32,10 @@ export const USAGE = `usage: airlock <command>
   flows [--since <seq>] [--follow]  print flow-log lines after a seq cursor
   run [--control|--guard] -- <cmd...>
                                     run a command once in the box (default), in the
-                                    control container (NOT tunnelled); --guard is not available yet
+                                    control container (NOT tunnelled), or in the guard container
+  escape [--modes control,guard,box] [--out <dir>]
+                                    run the escape suite in each mode, decided by packet capture;
+                                    writes runs/<id>/escape.json (and failure-timeline.json for the box)
   survey [--builds <n>] [--watch <s>] [--every <s>] [--ipr <address>] [--out <dir>] [--keep]
                                     build tunnels one after another and record how long each lasts
 
@@ -107,6 +111,21 @@ export function parseArgs(argv: string[]): Command {
       }
       if (modes.length > 1) throw new UsageError('run: choose one of --control, --guard');
       return { kind: 'run', mode: modes[0] ?? 'box', argv: command };
+    }
+    case 'escape': {
+      const all = ['control', 'guard', 'box'] as const;
+      let modes: Array<(typeof all)[number]> = [...all];
+      let out = 'runs';
+      for (let i = 0; i < rest.length; i++) {
+        const a = rest[i];
+        if (a === '--modes') {
+          const want = value(a, rest[++i]).split(',').map((m) => m.trim());
+          for (const m of want) if (!(all as readonly string[]).includes(m)) throw new UsageError(`escape: unknown mode ${m} (control, guard, box)`);
+          modes = all.filter((m) => want.includes(m));
+        } else if (a === '--out') out = value(a, rest[++i]);
+        else throw new UsageError(`escape: unknown argument ${a}`);
+      }
+      return { kind: 'escape', modes, out };
     }
     case 'survey': {
       let builds = 10;

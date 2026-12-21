@@ -73,6 +73,26 @@ export function runBox(w: Where, argv: string[], tty: boolean, extra: string[] =
   return { cmd: 'docker', args: [...compose(w, 'compose.yaml'), ...runArgs('box', argv, tty, extra)], env: env(w) };
 }
 
+/** The guard container's network (made by `airlock escape` / `run --guard`, bridge `airlesc0`). */
+export const ESCAPE_NETWORK = 'airlock-escape';
+
+/** Creates the guard containers' network unless it exists. */
+export function escapeNetwork(): Invocation {
+  return { cmd: 'docker', args: ['network', 'create', '-o', 'com.docker.network.bridge.name=airlesc0', ESCAPE_NETWORK] };
+}
+
+/**
+ * Runs `argv` once in the guard container: the box image on an ordinary
+ * network, with every Node process started with Nym's in-process guard
+ * (packages/escape/agent/guard.ts) preloaded.
+ */
+export function runGuard(w: Where, argv: string[], tty: boolean): Invocation {
+  const args = ['compose', '-f', join(w.root, 'box', 'compose.escape.yaml'), '--progress', 'quiet', 'run', '--rm'];
+  if (!tty) args.push('-T');
+  args.push('-e', 'AIRLOCK_RUN_MODE=guard', '-e', 'NODE_OPTIONS=--import=/opt/airlock/escape/guard.ts', 'box', ...argv);
+  return { cmd: 'docker', args, env: env(w) };
+}
+
 /** Runs `argv` once in the control container (same image, ordinary network). */
 export function runControl(w: Where, argv: string[], tty: boolean, extra: string[] = []): Invocation {
   return { cmd: 'docker', args: [...compose(w, 'compose.control.yaml'), ...runArgs('control', argv, tty, extra)], env: env(w) };
