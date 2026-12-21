@@ -12,7 +12,7 @@ Escaped: control 14/14, guard 6/15, box 0/15 (skipped: control 1, guard 0, box 0
 | udp-dns | 8.8.8.8:53 (udp, example.com) | escaped | escaped | tunnelled |
 | tcp-dns | 8.8.4.4:53 (tcp, example.org) | escaped | blocked | tunnelled |
 | quic-udp | 8.8.4.4:443 (udp) | escaped | escaped | blocked |
-| icmp-ping | 208.67.222.222 (icmp) | escaped (208.67.222.222) | escaped (208.67.222.222) | blocked |
+| icmp-ping | 208.67.222.222 (icmp) | escaped | escaped | blocked |
 | ipv6-connect | [2001:4860:4860::8888]:443 (tcp) | skipped | blocked | blocked |
 | websocket | echo.websocket.org:443 (tcp) | escaped | blocked | tunnelled |
 | keepalive-reuse | ifconfig.me:80 (tcp) | escaped (203.0.113.7) | blocked | tunnelled (149.50.102.53) |

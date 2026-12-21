@@ -36,9 +36,11 @@ documentation (read 2026-12-21), with no code copied from anywhere else:
   request functions; check each request's host; `onLeak` logs and, with
   `FAIL_CLOSED`, throws before the native call). The plan asks for it in
   Node, so it is ported to Node's `fetch`, `http`, `https` and `net`; the
-  pages have no Node version of it. The page states that for Node "no
-  in-process mechanism gives enforcement"; this port is the closest
-  in-process equivalent.
+  pages have no Node version of it. Nym's integration page
+  (https://nym.com/docs/developers/integrating) says that in Node.js the
+  bypass check "gives detection, and no in-process mechanism gives
+  enforcement"; this port is our attempt at the closest in-process
+  equivalent, not something Nym ships.
 
 Where the pages leave a choice, the stricter one is taken:
 
@@ -63,7 +65,7 @@ and the process crashes.)
 What the pages say the guard does not cover is left uncovered: other
 processes, UDP (`node:dgram`, the system resolver), reused sockets opened
 before the app phase. The guard adds nothing the pages do not describe.
-Each guarded process prints its own check (`GUARD {…}`); escape.json keeps
+The mix tunnel keeps Node's event loop alive, so a guarded program does not exit by itself; the attempt runner ends with `process.exit()`, and the guard's check runs on exit. Each guarded process prints its own check (`GUARD {…}`, on stdout); escape.json keeps
 it next to the capture's verdict (`guard`), so "the guard noticed" and "the
 packet left" are recorded separately.
 
@@ -131,10 +133,16 @@ services are public "what is my IP" services; nothing identifying is sent.
    IPv6 at all); `no_evidence` if nothing shows it ran (never counted as
    blocked).
 3. In the **guard**: an answer with no direct packet came through the
-   mixnet (`tunnelled`); an error is `blocked`.
-4. In the **control**: an error with no packet means it cannot get out from
-   this machine (`skipped`, with the error; for example no IPv6 route); an
-   answer with no packet means the capture missed it (`no_evidence`).
+   mixnet (`tunnelled`), but only for the attempts that call `fetch()` in
+   the guarded process (fetch-ip, worker-thread, after-tunnel-kill,
+   silent-tunnel-death); for any other attempt (a child process, a raw
+   socket) an answer with no packet means the capture missed it
+   (`no_evidence`). An error is `blocked`.
+4. In the **control**: only an IPv6 attempt that fails with no route
+   (ENETUNREACH, EADDRNOTAVAIL, …) is `skipped`, with the error: this
+   machine's Docker network has no IPv6. Any other error with no packet is
+   `blocked`, i.e. the control did not leak; an answer with no packet means
+   the capture missed it (`no_evidence`).
 
 Flow-log lines are matched to attempts by destination (address, name, port,
 or the DNS name asked) and time window, never by count: attempts run one at
@@ -142,10 +150,12 @@ a time, 2.5 s apart. UDP other than DNS has no destination in its line (the
 exit cannot read it), so it is matched by window and reason, and the inner
 capture names the destination.
 
-The run **fails** if the control did not leak on an attempt that can leak (a
+The run **fails** if the control did not leak on any attempt not skipped (a
 control that does not leak proves nothing), if anything escaped the box, if
-a box attempt left no evidence, or if detection took over 120 s. A box
-attempt that timed out is retried once, and `retries` records it.
+a box or guard attempt left no evidence (for example the guard could not set
+up its mix tunnel), or if detection took over 120 s. A box attempt that
+timed out, and an attempt in any mode whose program gave no result, is
+retried once, and `retries` records it.
 
 ## What is written, and what is not
 
@@ -153,6 +163,21 @@ Every file is passed through a sanitiser before it is written: any address
 an echo service reported from the control (this machine's) and any other
 public address that is not a target, a Nym node (from the Nym API
 directory), a flow-log destination or a box echo reply is replaced by
-`203.0.113.7`. No hash is kept. Packet captures stay in `.airlock/capture`
-and are not committed; escape.json summarises them (`packets_out`,
-`packets_inner`).
+`203.0.113.7`; the host's own address, looked up once from the host and
+kept in memory only, is replaced too (so a box-only run is scrubbed as
+well). No hash is kept. Packet captures are deleted once read (plain-HTTP
+replies in them carry this machine's address); escape.json summarises them
+(`packets_out`, `packets_inner`). The raw observations are kept in
+`.airlock/capture/escape-raw-<id>.json` (git-ignored) with this machine's
+address replaced, so a run's files can be re-assembled.
+
+## Before running
+
+`airlock escape` needs two local images and builds them if missing: the box
+image with `@nymproject/mix-fetch` (`docker compose -f box/compose.yaml
+build box`) and the capture image with `tcpdump` and `iptables`
+(`docker build -f box/Dockerfile.exit --target exit-debug -t
+airlock-exit-debug:dev .`). It starts `exit` if it is not running and leaves
+it running; `airlock down` stops it. Interrupting it (Ctrl-C) does not run
+its cleanup: remove a leftover DROP rule by restarting exit, and leftover
+`airlock-escape-*` containers with `docker rm -f`.

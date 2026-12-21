@@ -297,7 +297,7 @@ it arrived, so after a silence every overdue gap is skipped at once. The
 check runs when a frame arrives and on a 1 s sweep in the router loop, so a
 stream that stalls and then receives nothing is skipped too. The 2 s stays:
 no measurement yet shows a shorter wait is better. The skip has a cost: at
-least 10 of 33 skipped frames in one run arrived later and were dropped. A
+least 10 of 33 skipped frames arrived later and were dropped. A
 2 s skip restored service in a small, non-blinded comparison (about 5
 tunnels per arm). Unit tests: `cargo test -p nym-sdk --lib stream`.
 `vendor/nym-sdk/NOTICE.airlock` lists the changed files, `LICENSE` there is

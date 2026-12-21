@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ATTEMPTS } from '../src/attempts.js';
 import { assemble, scrubContext, writeRun } from '../src/run.js';
+import { sanitize } from '../src/sanitize.js';
 import type { ModeRun } from '../src/run.js';
 
 const T0 = 1_800_000_000;
@@ -75,6 +76,9 @@ describe('the run files', () => {
     ];
     const ctx = scrubContext(runs, ['208.67.222.222'], new Set());
     expect(ctx.direct.has('208.67.222.222')).toBe(false);
+    // What the host itself is seen as (a box-only run has no control replies) is direct too.
+    const boxOnly = scrubContext([], [], new Set(), ['81.2.69.160']);
+    expect(sanitize('x 81.2.69.160', boxOnly)).toBe('x 203.0.113.7');
     expect(ctx.allow.has('208.67.222.222')).toBe(true);
   });
 

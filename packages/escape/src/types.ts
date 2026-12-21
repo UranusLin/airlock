@@ -89,6 +89,8 @@ export interface Observation {
   local: AgentResult | null;
   /** Set when the attempt cannot run in this mode (the reason). */
   skip?: string;
+  /** The attempt uses fetch() in the guarded process, which the guard can send through the mixnet. */
+  mixnet?: boolean;
 }
 
 export interface Verdict {

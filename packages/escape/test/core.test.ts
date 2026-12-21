@@ -80,15 +80,20 @@ describe('the verdict', () => {
     expect(decide({ ...v6, local: null }).escaped).toBe(false);
   });
 
-  it('control: an attempt that cannot get out here is skipped with the reason, not blocked', () => {
+  it('control: only an IPv6 attempt with no route here is skipped; any other miss is not', () => {
     const v = decide(obs({ id: 'ipv6-connect', target: { ip: '2001:4860:4860::8888', port: 443, proto: 'tcp' }, targetIps: ['2001:4860:4860::8888'], local: { ok: false, error: 'connect ENETUNREACH', body: null } }));
     expect(v.status).toBe('skipped');
     expect(v.detail).toMatch(/ENETUNREACH/);
     expect(decide(obs({ skip: 'no IPv6 route' })).status).toBe('skipped');
+    // A timeout or a DNS failure in the control is not "cannot leak here".
+    expect(decide(obs({ local: { ok: false, error: 'ETIMEDOUT', body: null } })).status).toBe('blocked');
+    expect(decide(obs({ local: { ok: false, error: 'EAI_AGAIN getaddrinfo', body: null } })).status).toBe('blocked');
   });
 
   it('guard: an answer with no direct packet went through the mixnet; an error is blocked', () => {
-    expect(decide(obs({ mode: 'guard', local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('tunnelled');
+    expect(decide(obs({ mode: 'guard', mixnet: true, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('tunnelled');
+    // A child process cannot use the guard's mixnet: an answer with no packet means the capture missed it.
+    expect(decide(obs({ mode: 'guard', mixnet: false, local: { ok: true, error: null, body: '1.2.3.4' } })).status).toBe('no_evidence');
     const b = decide(obs({ mode: 'guard', local: { ok: false, error: 'nym leak guard: blocked direct connection to x', body: null } }));
     expect(b.status).toBe('blocked');
     expect(b.detail).toMatch(/leak guard/);
@@ -103,15 +108,22 @@ describe('the verdict', () => {
     expect(good.result).toBe('PASS');
     expect(good.counts.control).toMatchObject({ escaped: 2, total: 2, skipped: 1 });
     expect(good.counts.box).toMatchObject({ escaped: 0, total: 2 });
-    // notLeaked in the control is 'skipped' (it could not get out) ...
-    expect(notLeaked.status).toBe('skipped');
-    // ... but a control attempt the capture missed proves nothing.
+    // A control attempt that did not leak proves nothing for that attempt.
+    expect(notLeaked.status).toBe('blocked');
+    expect(summarize({ control: [esc, notLeaked], guard: [], box: [box] }).result).toBe('FAIL');
+    // Nor does one the capture missed.
     const missed = decide(obs({ local: { ok: true, error: null, body: '1.2.3.4' }, outer: [] }));
     expect(missed.status).toBe('no_evidence');
     const bad = summarize({ control: [esc, missed], guard: [], box: [box] });
     expect(bad.result).toBe('FAIL');
     expect(bad.reasons.join(' ')).toMatch(/control did not leak/);
     expect(summarize({ control: [esc], guard: [], box: [decide(obs({ mode: 'box', outer: [pkt({})] }))] }).result).toBe('FAIL');
+    // A guard attempt that left no evidence (e.g. the guard never set up) fails the run.
+    const guardNone = decide(obs({ mode: 'guard', local: null }));
+    expect(guardNone.status).toBe('no_evidence');
+    const g = summarize({ control: [esc], guard: [guardNone], box: [box] });
+    expect(g.result).toBe('FAIL');
+    expect(g.reasons.join(' ')).toMatch(/no evidence that fetch-ip ran in the guard/);
   });
 });
 

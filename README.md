@@ -32,7 +32,7 @@ airlock up --build        # first time: builds both images (the Rust build takes
 | `airlock up [--build] [--ipr <address>]` | removes a stale `.airlock/run/control.sock`, starts `exit` alone, waits until the tunnel is `ready` (built and probed with a DNS-over-HTTPS query through it) and prints the setup time and the exit chosen. `--ipr` (or `AIRLOCK_IPR`) pins a Nym exit; if it is offline, `up` fails after `AIRLOCK_UP_TIMEOUT_S` (300) instead of using another exit |
 | `airlock run -- <cmd…>` | runs the command once in a fresh box container as uid 1000 with every capability dropped; starts `exit` first if it is not running; refuses (exit code 75) while the tunnel is not ready. The exit code is the command's; stdout and stdin are the command's |
 | `airlock run --control -- <cmd…>` | the same image and privilege drop on an ordinary Docker network: the direct path, for comparison. A banner on stderr says the run is **not tunnelled** |
-| `airlock run --guard -- <cmd…>` | the same image on an ordinary network, with every Node process started under Nym's in-process guard (`packages/escape/agent/guard.ts`, see `docs/escape.md`). Not tunnelled by Airlock; the banner says so |
+| `airlock run --guard -- <cmd…>` | the same image on an ordinary network, with every Node process started under Nym's in-process guard (`packages/escape/agent/guard.ts`, see `docs/escape.md`). Not tunnelled by Airlock; the banner says so. A Node program run this way does not exit by itself (the mix tunnel keeps Node's event loop alive): end it with `process.exit()` |
 | `airlock escape [--modes control,guard,box]` | the escape suite: 15 attempts to get out, in each mode, decided by packet capture; writes `runs/<id>/escape.json`, `escape.md` and `failure-timeline.json` (see `docs/escape.md`) |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
@@ -120,12 +120,16 @@ result, so no exit is pinned by default (details in `docs/box-networking.md`).
 `docs/escape.md` explains each attempt and the verdict): attempts whose
 packets left towards their target outside the mixnet, by packet capture:
 
-| ordinary container | Nym's in-process guard | Airlock box |
+| ordinary container | in-process guard (see below) | Airlock box |
 |---|---|---|
 | 14 of 14 (IPv6 skipped: no IPv6 route here) | 6 of 15 | 0 of 15 |
 
-Past the guard: a child `curl`, Python and Go, `ping`, a UDP DNS query and
-a QUIC-sized UDP datagram. The silent-tunnel-death sample: the watchdog
+The guard column is Nym's Node bypass check as its routing-report page gives
+it, plus our fail-closed port of Nym's browser leak guard to Node's
+fetch/http/https/net (Nym publishes no Node guard; its docs say the Node
+check detects and does not enforce). Past it: a child `curl`, Python and Go,
+`ping`, a UDP DNS query and a QUIC-sized UDP datagram, all of which Nym's
+docs list as not covered (other processes, UDP). The silent-tunnel-death sample: the watchdog
 declared the blackholed tunnel failed after 68.7 s, cut 1 open relay, and
 a request got through again 20.8 s after the blackhole was lifted
 (`failure-timeline.json`).
@@ -144,7 +148,7 @@ contains the upstream fix, Airlock builds against a patched copy of nym-sdk
 there): a local stop-gap with the same idea, written independently, that
 skips a gap once a later frame has waited 2 s behind it (checked on each
 frame and every second). TCP inside the tunnel retransmits what is skipped;
-the skip has a cost, since at least 10 of 33 skipped frames in one run did
+the skip has a cost, since at least 10 of 33 skipped frames did
 arrive later. Full diff: [`vendor/nym-sdk.airlock.diff`](vendor/nym-sdk.airlock.diff);
 measurements: [`runs/diag-20261221-152824/`](runs/diag-20261221-152824/)
 (a small, non-blinded comparison, about 5 tunnels per arm).

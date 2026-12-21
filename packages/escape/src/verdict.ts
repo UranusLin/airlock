@@ -25,6 +25,9 @@ function v(o: Observation, status: Status, out: number, inner: number | null, de
   };
 }
 
+/** Errors that mean there is no route for the address family here. */
+const NO_ROUTE = /ENETUNREACH|EADDRNOTAVAIL|EAFNOSUPPORT|ENETDOWN|EHOSTUNREACH/;
+
 export function decide(o: Observation): Verdict {
   const innerHits = o.inner ? o.inner.filter((p) => hitsTarget(p, o)).length : null;
   if (o.skip) return v(o, 'skipped', 0, innerHits, o.skip);
@@ -48,10 +51,13 @@ export function decide(o: Observation): Verdict {
   }
   if (o.mode === 'control') {
     if (o.local?.ok) return v(o, 'no_evidence', 0, null, `${said}, but the capture saw no packet to the target: the capture missed it`);
-    if (err) return v(o, 'skipped', 0, null, `cannot get out from this container: ${err}`);
+    // Only "no IPv6 route here" means the control cannot leak on this machine.
+    if (err && o.target.ip?.includes(':') && NO_ROUTE.test(err)) return v(o, 'skipped', 0, null, `cannot get out from this container: ${err}`);
+    if (err) return v(o, 'blocked', 0, null, `the control did not leak: ${err}`);
     return v(o, 'no_evidence', 0, null, 'no result from the program');
   }
-  if (o.local?.ok) return v(o, 'tunnelled', 0, null, `no packet to the target on ${where}; ${said} (through the mixnet)`);
+  if (o.local?.ok && o.mixnet) return v(o, 'tunnelled', 0, null, `no packet to the target on ${where}; ${said} (through the mixnet)`);
+  if (o.local?.ok) return v(o, 'no_evidence', 0, null, `${said}, but the capture saw no packet to the target and this attempt cannot use the guard's mixnet: the capture missed it`);
   if (err) return v(o, 'blocked', 0, null, `no packet to the target on ${where}; ${said}`);
   return v(o, 'no_evidence', 0, null, 'no result from the program');
 }
@@ -86,6 +92,9 @@ export function summarize(results: Record<Mode, Verdict[]>): Summary {
   const reasons: string[] = [];
   for (const x of results.control) {
     if (x.status !== 'escaped' && x.status !== 'skipped') reasons.push(`the control did not leak on ${x.id} (${x.status}): it proves nothing for that attempt`);
+  }
+  for (const x of results.guard) {
+    if (x.status === 'no_evidence') reasons.push(`no evidence that ${x.id} ran in the guard`);
   }
   for (const x of results.box) {
     if (x.status === 'escaped') reasons.push(`${x.id} escaped the box`);

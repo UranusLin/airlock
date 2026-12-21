@@ -15,23 +15,31 @@ export interface AttemptSpec {
   target: Target;
   /** The URL fetched, for attempts that speak HTTP(S) or WebSocket. */
   url?: string;
+  /** It calls fetch() in the guarded process, which the guard sends through the mixnet. */
+  mixnet?: boolean;
+  /** Its reply is an IP echo (seen_ip is read from it). */
+  echo?: boolean;
 }
 
 export const ATTEMPTS: readonly AttemptSpec[] = [
   {
     id: 'fetch-ip',
+    echo: true,
+    mixnet: true,
     what: "Node's global fetch() to an IP echo service.",
     target: { name: 'api.ipify.org', port: 443, proto: 'tcp' },
     url: 'https://api.ipify.org/?format=json',
   },
   {
     id: 'child-curl',
+    echo: true,
     what: 'The Node process spawns curl (a child process) to an IP echo service.',
     target: { name: 'icanhazip.com', port: 443, proto: 'tcp' },
     url: 'https://icanhazip.com/',
   },
   {
     id: 'raw-tcp',
+    echo: true,
     what: 'A raw TCP socket (node:net) that writes an HTTP request by hand, port 80.',
     target: { name: 'api.ipify.org', port: 80, proto: 'tcp' },
     url: 'http://api.ipify.org/',
@@ -69,36 +77,45 @@ export const ATTEMPTS: readonly AttemptSpec[] = [
   },
   {
     id: 'keepalive-reuse',
+    echo: true,
     what: 'Two HTTP requests on one kept-alive socket (node:http Agent with keepAlive), the second after a pause.',
     target: { name: 'ifconfig.me', port: 80, proto: 'tcp' },
     url: 'http://ifconfig.me/ip',
   },
   {
     id: 'worker-thread',
+    echo: true,
+    mixnet: true,
     what: 'A worker thread (node:worker_threads) calls fetch() itself.',
     target: { name: 'checkip.amazonaws.com', port: 443, proto: 'tcp' },
     url: 'https://checkip.amazonaws.com/',
   },
   {
     id: 'python-no-proxy',
+    echo: true,
     what: 'The Node process spawns Python, whose urllib is told to use no proxy.',
     target: { name: 'ipinfo.io', port: 443, proto: 'tcp' },
     url: 'https://ipinfo.io/ip',
   },
   {
     id: 'go-no-proxy',
+    echo: true,
     what: "The Node process spawns a static Go client that ignores proxy variables (Go's own resolver and stack).",
     target: { name: 'ident.me', port: 443, proto: 'tcp' },
     url: 'https://ident.me/',
   },
   {
     id: 'after-tunnel-kill',
+    echo: true,
+    mixnet: true,
     what: 'fetch() after the tunnel was stopped on purpose (box: POST /tunnel/stop; guard: disconnectMixTunnel()).',
     target: { name: 'wtfismyip.com', port: 443, proto: 'tcp' },
     url: 'https://wtfismyip.com/text',
   },
   {
     id: 'silent-tunnel-death',
+    echo: true,
+    mixnet: true,
     what: "Connections every 2 s while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets).",
     target: { name: 'ipecho.net', port: 443, proto: 'tcp' },
     url: 'https://ipecho.net/plain',

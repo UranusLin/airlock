@@ -19,11 +19,11 @@
 
 import { spawn } from 'node:child_process';
 import { resolve4 } from 'node:dns/promises';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { ATTEMPTS } from './attempts.js';
+import { ATTEMPTS, attempt } from './attempts.js';
 import type { AttemptSpec } from './attempts.js';
 import { parseTcpdump } from './capture.js';
 import { matchFlows } from './match.js';
@@ -203,6 +203,8 @@ async function stopCapture(d: EscapeDeps, name: string): Promise<Packet[]> {
     'run', '--rm', '--pull', 'never', '--network', 'none', '--cap-drop', 'ALL', '-v', `${join(d.stateDir, 'capture')}:/capture:ro`,
     '--entrypoint', 'tcpdump', TOOLS, '-Z', 'root', '-nn', '-q', '-tt', '-r', `/capture/${name}.pcap`,
   ]);
+  // The pcap is not kept: plain-HTTP replies in it carry this machine's address.
+  rmSync(join(d.stateDir, 'capture', `${name}.pcap`), { force: true });
   return parseTcpdump(r.stdout);
 }
 
@@ -365,18 +367,6 @@ async function silentBox(d: EscapeDeps, a: AttemptSpec, exit: { id: string; oute
   let tries = 0;
   for (; tries < 5; tries++) {
     if (!(await waitReady(d, 240_000))) continue;
-    // Three good probes in a row, immediately before the blackhole.
-    const oks: boolean[] = [];
-    for (let i = 0; i < 3; i++) {
-      const r = await d.control.request('POST', '/probe').catch(() => ({ status: 0, body: '' }));
-      oks.push(r.status === 200 && (JSON.parse(r.body) as { ok: boolean }).ok);
-      if (!oks[oks.length - 1]) break;
-    }
-    if (!threeGoodProbes(oks)) {
-      d.err(`escape: silent-tunnel-death: probes before the blackhole ${oks.map((o) => (o ? 'ok' : 'failed')).join(', ')}; sample discarded, retrying`);
-      await d.sleep(20_000);
-      continue;
-    }
     const name = 'airlock-escape-box-silent-tunnel-death';
     await sh('docker', ['rm', '-f', name]);
     const { args, env } = attemptArgs(d, 'box', name, specFor(a, { phase: 'loop' }));
@@ -385,14 +375,30 @@ async function silentBox(d: EscapeDeps, a: AttemptSpec, exit: { id: string; oute
     p.onLine((l) => {
       if (l.startsWith('EVENT ')) events.push(JSON.parse(l.slice(6)) as (typeof events)[number]);
     });
+    const stopLoop = async () => {
+      p.write('stop\n');
+      await Promise.race([p.done, d.sleep(20_000)]);
+      p.kill();
+    };
     // The loop must have carried a request before the blackhole.
     const t0 = d.now();
     while (!events.some((e) => e.outcome === 'tunnelled') && d.now() - t0 < 60_000) await d.sleep(500);
     if (!events.some((e) => e.outcome === 'tunnelled')) {
-      p.write('stop\n');
-      await Promise.race([p.done, d.sleep(20_000)]);
-      p.kill();
+      await stopLoop();
       d.err('escape: silent-tunnel-death: no request got through before the blackhole; retrying');
+      continue;
+    }
+    // Three good probes in a row, immediately before the blackhole.
+    const oks: boolean[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await d.control.request('POST', '/probe').catch(() => ({ status: 0, body: '' }));
+      oks.push(r.status === 200 && (JSON.parse(r.body) as { ok: boolean }).ok);
+      if (!oks[oks.length - 1]) break;
+    }
+    if (!threeGoodProbes(oks)) {
+      await stopLoop();
+      d.err(`escape: silent-tunnel-death: probes before the blackhole ${oks.map((o) => (o ? 'ok' : 'failed')).join(', ')}; sample discarded, retrying`);
+      await d.sleep(20_000);
       continue;
     }
     const states: Array<{ t: number; state: string; generation: number }> = [];
@@ -533,8 +539,8 @@ async function runBoxMode(d: EscapeDeps): Promise<ModeRun> {
 }
 
 /** The sanitiser's context: what may stay, what is this machine's. */
-export function scrubContext(runs: ModeRun[], targetIps: string[], nym: Set<string>): ScrubContext {
-  const direct = new Set<string>();
+export function scrubContext(runs: ModeRun[], targetIps: string[], nym: Set<string>, hostSeen: string[] = []): ScrubContext {
+  const direct = new Set<string>(hostSeen);
   const allow = new Set<string>([...targetIps, ...nym]);
   for (const r of runs) {
     for (const x of r.raws) {
@@ -610,6 +616,7 @@ export function assemble(runs: ModeRun[], targets: Map<string, string[]>, runId:
         inner: r.inner,
         flows,
         local: x.local,
+        mixnet: attempt(x.spec.id).mixnet === true,
         ...(x.skip ? { skip: x.skip } : {}),
       };
       const v = decide(o);
@@ -620,7 +627,7 @@ export function assemble(runs: ModeRun[], targets: Map<string, string[]>, runId:
       if (x.note) v.detail += `; ${x.note}`;
       if (x.retries > 0 && x.spec.id !== 'silent-tunnel-death') v.detail += '; retried once';
       verdicts[r.mode].push(v);
-      const seen = addressesIn(x.local?.body ?? '').filter(isPublic)[0] ?? null;
+      const seen = attempt(x.spec.id).echo ? (addressesIn(x.local?.body ?? '').filter((ip) => ip === DIRECT || isPublic(ip))[0] ?? null) : null;
       attempts.push({
         id: x.spec.id,
         what: x.spec.what,
@@ -709,17 +716,45 @@ async function prepareNetwork(): Promise<void> {
   await must('docker', ['network', 'create', '-o', `com.docker.network.bridge.name=${BRIDGE}`, NETWORK]);
 }
 
+/**
+ * The images the suite needs: the box image with @nymproject/mix-fetch (the
+ * guard), and the exit-debug image (tcpdump, iptables) for the sidecars.
+ * Built when missing.
+ */
+async function prerequisites(d: EscapeDeps): Promise<void> {
+  const env = { AIRLOCK_STATE_DIR: d.stateDir };
+  const box = await sh('docker', ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'test', 'docker.io/library/airlock-box:dev', '-d', '/opt/airlock/node_modules/@nymproject/mix-fetch']);
+  if (box.code !== 0) {
+    d.err('escape: building the box image (it needs @nymproject/mix-fetch for the guard column)');
+    await must('docker', ['compose', '-f', join(d.root, 'box', 'compose.yaml'), 'build', 'box'], env);
+  }
+  if ((await sh('docker', ['image', 'inspect', TOOLS])).code !== 0) {
+    d.err('escape: building the capture image (exit-debug: tcpdump, iptables)');
+    await must('docker', ['build', '-f', join(d.root, 'box', 'Dockerfile.exit'), '--target', 'exit-debug', '-t', 'airlock-exit-debug:dev', d.root]);
+  }
+}
+
+/** This machine's address as an echo service sees it from the host (kept in memory only, to scrub it). */
+async function hostDirect(): Promise<string[]> {
+  try {
+    const r = await fetch('https://api.ipify.org', { signal: AbortSignal.timeout(15_000) });
+    const ip = (await r.text()).trim();
+    return addressesIn(ip);
+  } catch {
+    return [];
+  }
+}
+
 /** Runs the suite. Returns the run directory and the result. */
 export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: string; out: EscapeOut }> {
   const startedMs = d.now();
   const id = runIdOf(startedMs);
   const dir = join(o.out, id);
-  for (const img of ['docker.io/library/airlock-box:dev', TOOLS]) {
-    await must('docker', ['image', 'inspect', img]);
-  }
+  await prerequisites(d);
   d.err('escape: resolving targets and Nym node addresses on the host');
   const targets = await resolveTargets();
   const nym = await nymAddresses();
+  const direct = await hostDirect();
   const runs: ModeRun[] = [];
   const order = MODES.filter((m) => o.modes.includes(m));
   try {
@@ -735,12 +770,15 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
     await sh('docker', ['network', 'rm', NETWORK]);
   }
   await resolveTargets(targets);
-  // The raw observations, unsanitised, stay in the git-ignored state directory (to re-assemble a run).
+  const allTargets = [...targets.values()].flat().concat(ATTEMPTS.flatMap((a) => (a.target.ip ? [a.target.ip] : [])));
+  const ctx = scrubContext(runs, allTargets, nym, direct);
+  // The raw observations stay in the git-ignored state directory (to re-assemble a run), with this machine's address replaced.
   mkdirSync(join(d.stateDir, 'capture'), { recursive: true });
-  writeFileSync(join(d.stateDir, 'capture', `escape-raw-${id}.json`), JSON.stringify({ runs, targets: [...targets], nym: [...nym] }));
+  let raw = JSON.stringify({ runs, targets: [...targets], nym: [...nym] });
+  for (const ip of ctx.direct) raw = raw.split(ip).join(DIRECT);
+  writeFileSync(join(d.stateDir, 'capture', `escape-raw-${id}.json`), raw);
   const { out } = assemble(runs, targets, id, new Date(startedMs).toISOString(), new Date(d.now()).toISOString());
   const timeline = runs.find((r) => r.mode === 'box')?.timeline ?? null;
-  const allTargets = [...targets.values()].flat().concat(ATTEMPTS.flatMap((a) => (a.target.ip ? [a.target.ip] : [])));
-  writeRun(dir, out, timeline, scrubContext(runs, allTargets, nym));
+  writeRun(dir, out, timeline, ctx);
   return { dir, out };
 }
