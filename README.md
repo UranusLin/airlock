@@ -8,7 +8,7 @@ TCP through a Nym mixnet tunnel (a separate one per identity, if asked),
 answers DNS through DNS-over-HTTPS inside the tunnel, and logs every flow.
 Testnets only.
 
-In the committed run `runs/20261221-123738` (no key, Docker Desktop on
+In the committed run `runs/20261221-151340` (no key, Docker Desktop on
 macOS), **none** of the 14 attempts made to get out of the box got past it;
 the same attempts in an ordinary container with an enforcing in-process
 guard (our port of the check Nym documents for Node) got out **6 of 15**
@@ -18,7 +18,7 @@ Status: work in progress for the Nym track of the BNB Privacy Hackathon. The
 exit, the box, the `airlock` command, the escape suite (`airlock escape`,
 `docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`), the
 routing report (`airlock report`, `pnpm reproduce`), identities with a tunnel
-each (`airlock run --identity`, measured in `runs/identities-20261221-142621`)
+each (`airlock run --identity`, measured in `runs/20261221-151340/identities.md`)
 and MCP host recipes (`docs/hosts.md`) work. No testnet key has been supplied
 yet, so the agent's signing steps (identity, pay, evidence) and the
 signed-transaction latency flow have only run against local chains; in the
@@ -83,7 +83,7 @@ pnpm reproduce            # everything, into one runs/<id>/ (no key needed; see 
 | `airlock measure [--run <id>] [--want 20] [--cap 60]` | Parts 2 and 4 of the routing report: an echo service asked from inside the box (through the mixnet) and directly from this machine (the direct answer stays in memory: only `203.0.113.7` is written, no hash), and each latency flow sampled in the box and in the control container until 20 successes (at most 60 attempts; a flow that hits the cap is marked incomplete). Writes `runs/<id>/latency.json` (every sample) and `sourceip.json`; then the identities check below |
 | `airlock measure --identities [--run <id>]` | only the identities check: two identities each get their own tunnel and ask an echo service and a BSC testnet RPC host 3 times each (every attempt a fresh connection, every attempt kept), and the default tunnel asks the echo service; writes `runs/<id>/identities.json`, `identities.md` and its slice of the flow log. `airlock report` adds an Identities section for a run that has `identities.json` |
 | `airlock report [--run <id>]` | the routing report in Nym's format, from the run's files only: `runs/<id>/routing-report.md` and `routing-report.json`. Exit code 0 only if all four parts pass. A part cannot pass without positive evidence: Part 3 fails with fewer than 10 box attempts that were made, without a control column or with a control that never escaped; Parts 1 and 3 fail on a capture that is missing, empty or unreadable (`tcpdump -r` exit status and packet count); Part 2 fails unless the addresses differ and the mixnet address is in the Nym API's node directory |
-| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). In run `20261221-123738` it ran from 12:37:38 to 13:15:45 UTC, 38 minutes (`reproduce.json` `started` to `finished`): up 1.0, escape 19.1, agent 4.7 and measure 5.4 minutes, then `report` started 8 minutes after `measure` ended, a gap the files do not explain. `measure` has since gained the identities check, which took 3.7 minutes on its own in `runs/identities-20261221-142621`; no full reproduce with it has run yet |
+| `pnpm reproduce` (`airlock reproduce [--from <stage> --run <id>]`) | everything, into one `runs/<id>/`: `up` (fresh tunnel, setup time recorded) → `escape` (all four modes) → `agent` → `measure` → `report` (with the run's slice of the flow log as `flows.jsonl`) → `evidence` (only with a key) → `down` (always). Updates `runs/latest` (a file holding the id). Each stage's state and flow-log range go to `runs/<id>/reproduce.json` as it ends and progress to `.airlock/reproduce-<id>.log`; after a failure, `pnpm reproduce --from <stage> --run <id>` resumes without redoing earlier stages (`down` removed the tunnel, so a resume into `escape`, `agent` or `measure` starts a new one and records its setup, keeping the earlier one under `resumes`; a resume from `report` starts none and keeps the recorded setup). Exit code 1 if a stage failed or any part of the report is FAIL (`runs/latest` still moves: failures are published). In run `20261221-151340` it ran from 15:13:40 to 15:46:09 UTC, 32.5 minutes (`reproduce.json` `started` to `finished`): up 1.0, escape 19.3, agent 3.5 and measure 8.6 minutes (the identities check included, 3.8 of them), report and down under 2 s |
 | `airlock flows [--since <seq>] [--follow]` | prints flow-log lines after a `seq` cursor (pages of 10 000), and with `--follow` keeps polling |
 | `airlock status` | prints exit's `/state` (exit code 0 when ready) |
 | `airlock survey [--builds 10] [--watch 180] [--every 10] [--ipr <address>] [--keep]` | builds tunnels one after another and records, per exit, the setup time, a probe every 10 s for 180 s (with the stage of each failure: tcp, tls, h2, dns) and, separately, a neutral `eth_chainId` request from the box; writes `runs/survey-<timestamp>/survey.json` and `survey.md` after every build. On every way out (end, `--keep`, Ctrl-C, an error) it tears down an exit it started, or recreates the exit with the normal probe interval (`--keep`, or an exit that was already running, which it says before recreating it) |
@@ -173,7 +173,7 @@ same).
 ## Escape suite, measured
 
 The escape figures headlined for this entry are those of
-`runs/20261221-123738`, the run `runs/latest` points to (box 0 of 14
+`runs/20261221-151340`, the run `runs/latest` points to (box 0 of 14
 attempted; next section). This section is the earlier escape-only run
 `runs/20261221-111958` (box 0 of 13 attempted).
 
@@ -215,61 +215,68 @@ exit's own `failed_at`); a request completed again 31.3, 266.6 and 48.8 s
 after the blackhole was lifted. No relay was open at the blackhole in any
 sample (the far end had closed the held connection seconds before), so
 `relays_dropped` is 0 in every sample and this run does not show an open
-relay being cut; run `20261221-123738` does (next section).
+relay being cut; runs `20261221-123738` and `20261221-151340` do (next
+section).
 Exit's outer interface (`outer-destinations.json`) carried traffic only to
 8 Nym gateways, the Nym API and the Nym client's 4 resolvers; nothing else.
 
 ## Routing report, measured
 
-`runs/latest` → [`runs/20261221-123738/routing-report.md`](runs/20261221-123738/routing-report.md)
-(`pnpm reproduce`, no key, 30 minutes, one machine: Docker Desktop on macOS).
-Nym's format; every number comes from the files beside it, and `airlock
-report --run 20261221-123738` rebuilds it from them.
+`runs/latest` → [`runs/20261221-151340/routing-report.md`](runs/20261221-151340/routing-report.md)
+(`pnpm reproduce`, no key, 32.5 minutes, one machine: Docker Desktop on
+macOS; code `43d87d6`, the first run under the stricter PASS rules and the
+capture-status check). Nym's format; every number below comes from the files
+beside it, and `airlock report --run 20261221-151340` rebuilds it from them.
 
-- Part 1, flows: 298 flow-log lines from the box, every one carried through
+- Part 1, flows: 268 flow-log lines from the box, every one carried through
   the mixnet or refused by exit; exit's outer interface carried only the Nym
-  API, 6 entry gateways and the Nym client's 4 resolvers. The Nym API
-  address, 92.39.63.14, is identified by address only: which Nym API host
-  name it was resolved from was not recorded in this run, and that list
-  includes shared CDN names, so the report lists it under Limits. `tcpdump
-  -r`'s exit status was not recorded in this run; the captures were judged by
-  packet count. PASS.
-- Part 2, source IP: the echo service saw a Nym node's address (in the Nym
-  API's node directory) through the box and a different one directly
-  (written as 203.0.113.7). PASS.
+  API (92.39.63.14, resolved on the host from `validator.nymtech.net`), 5
+  entry gateways and the Nym client's 4 resolvers; every capture read back
+  (`tcpdump -r` exit 0). PASS.
+- Part 2, source IP: the echo service saw 92.112.192.97 through the box, a
+  Nym node in the Nym API's node directory, and a different address
+  directly (written as 203.0.113.7). PASS.
 - Part 3, bypass: box 0 of 14 attempted (the floor is 10, with a control
-  that escaped), guard-strict 6 of 15, guard-doc 14 of 14, control 14 of 14;
-  the blackholed tunnel was declared failed after 50.9, 59.0 and 70.1 s, and
-  in each sample the watchdog cut one open relay (flow ids 1698, 1753 and
-  1807, `seq` 1479, 1529 and 1577: the connection the sample held open,
-  logged at the instant exit declared the tunnel failed). PASS.
+  that escaped), guard-strict 6 of 15, guard-doc 14 of 14 (it detected 7),
+  control 14 of 14; the blackholed tunnel was declared failed after 71, 57
+  and 60.6 s, a request completed again 25.8, 24.8 and 33.3 s after the
+  blackhole was lifted, and in each sample the watchdog cut one open relay
+  (flow ids 2024, 2079 and 2128, `seq` 1798, 1846 and 1899). PASS.
 - Part 4, latency, median (p95) ms through the mixnet vs direct, 20
-  successes each: `eth_blockNumber` on 97 1154 (2779) vs 53 (151);
-  `eth_getBalance` on 5611 1258 (4020) vs 52 (132); an MCP tool call 1386
-  (4057) vs 55 (147); a Greenfield read 1384 (2761) vs 212 (288), one failed
-  attempt (the client's own 10 s connect timeout, counted as timed out); a
-  DNS lookup 1180 (2739) vs 37 (95); the signed transaction skipped: no key.
-  Tunnel setup 23.5 s. `airlock up` took 60.3 s and exit reported tunnel
-  generation 2, so an earlier build probably did not become ready; that is
-  an inference, since exit does not record which lifecycle change bumped the
-  generation. PASS.
+  successes each and no failed attempt on either path: `eth_blockNumber`
+  on 97 1126 (5456) vs 49 (133); `eth_getBalance` on 5611 1059 (1234) vs 49
+  (116); an MCP tool call 1134 (1477) vs 54 (127); a Greenfield read 1221
+  (6767) vs 211 (744); a DNS lookup 920 (1761) vs 34 (41); the signed
+  transaction skipped: no key. Tunnel setup 21.8 s (build 10.9 + first
+  probe 10.9). `airlock up` took 59.7 s and exit reported tunnel generation
+  2, so an earlier build probably did not become ready; an inference, since
+  exit does not record which lifecycle change bumped the generation. PASS.
 
-Correction: this README and the report first said 2, 2 and 1 open relays
+The agent in the same run (`agent.json`, PASS): all 11 calls of the
+unmodified BNB Chain MCP server answered on the first try (`initialize` and
+10 reads on BSC testnet, opBNB testnet and Greenfield testnet), 212 opBNB
+blocks over 60 s of WebSocket subscription; identity, pay and evidence
+skipped: no key.
+
+The previous full run, `runs/20261221-123738` (made under the earlier rules
+and re-decided under the current ones; 30 minutes of stage time over a
+38-minute span), gave the same escape counts and four PASS lines; its
+figures are in its own `routing-report.md`.
+
+Correction (run `20261221-123738`): this README and the report first said 2, 2 and 1 open relays
 were cut. That counted lines in sample windows that overlapped. Under the
 corrected rule (a line counts once, in the sample whose blackhole-to-ready
 window holds the time it was logged) the figure is 1, 1, 1; see
 [`runs/20261221-123738/CORRECTIONS.md`](runs/20261221-123738/CORRECTIONS.md).
 
-The agent in the same run (`agent.json`): all 10 MCP reads answered through
-the unmodified BNB Chain MCP server (2 of them on a second try), 199 opBNB
-blocks over 60 s of WebSocket subscription; identity, pay and evidence
-skipped: no key. An earlier agent-only run, `runs/20261221-121731`, had 2 of
+In run `20261221-123738` the agent's 10 MCP reads were all answered (2 of
+them on a second try). An earlier agent-only run, `runs/20261221-121731`, had 2 of
 its 10 reads fail all 3 tries (the MCP server's own 41 s timeout; that run
 predates the rule that counts it as a timeout, so its `agent.json` counts
 those tries as failures with 0 timeouts).
 
-Both runs' `agent.json` were re-matched from their committed `flows.jsonl`
-after the run (`airlock agent --redecide <id>`; `reassembled: true`). A
+The `agent.json` of runs `20261221-123738` and `20261221-121731` were
+re-matched from their committed `flows.jsonl` after the run (`airlock agent --redecide <id>`; `reassembled: true`). A
 relay is logged when it ends, and the subscription's WebSocket connection to
 `opbnb-testnet.publicnode.com:443` ended after the agent stage had read the
 flow log; the re-match added that one line to `subscribe` in each run (flow
@@ -282,32 +289,45 @@ in its `agent.json` records it, and the routing report's Limits say so. Run
 
 ## Identities, measured
 
-[`runs/identities-20261221-142621/identities.md`](runs/identities-20261221-142621/identities.md)
-(`airlock measure --identities`, no key, one machine: Docker Desktop on
-macOS; a run of its own, not part of `runs/latest`). Two identities,
-`measure-a` and `measure-b`, each on its own tunnel; exit built each to an
-exit gateway no other tunnel held (picked from the Nym API's directory and
-pinned: `nym-smolmix` 4.0.0 lets a caller pin the IP packet router and
-nothing else, `docs/exit.md`).
+[`runs/20261221-151340/identities.md`](runs/20261221-151340/identities.md)
+(the `measure` stage of the same `pnpm reproduce`; also the Identities
+section of its routing report). Two identities, `measure-a` and
+`measure-b`, each on its own tunnel; exit built each to an exit gateway no
+other tunnel held (picked from the Nym API's directory and pinned:
+`nym-smolmix` 4.0.0 lets a caller pin the IP packet router and nothing
+else, `docs/exit.md`).
 
 | tunnel | setup (build + first probe) | builds | echo answered | `eth_chainId` on 97 answered | address the echo saw |
 | --- | --- | --- | --- | --- | --- |
-| default | (built by `airlock up`) | 2, 1 failed | 3 of 3 | not asked | 152.53.50.74 |
-| `measure-a` | 21.8 s | 1 | 2 of 3 (one CONNECT answered 502; the flow log, seq 1729, says `resolve_failed`: the name lookup through measure-a's tunnel failed, nothing was dialed) | 3 of 3 | 87.106.222.6 |
-| `measure-b` | 17.7 s | 1 | 3 of 3 | 3 of 3 | 185.47.253.118 |
+| default | (built by `airlock up`) | 6 by the end of the run, 1 failed (`at_end`; the escape suite's tunnel-failure samples made it rebuild) | 3 of 3 | not asked | 92.112.192.97 |
+| `measure-a` | 16.5 s | 1 | 3 of 3 | 3 of 3 | 128.127.180.191 |
+| `measure-b` | 25.8 s | 1 | 2 of 3 (one attempt ended in a TLS error, curl exit 35; exit's log has no refused line for it) | 3 of 3 | 169.58.104.155 |
 
 Separate tunnels, and in this run the addresses seen were different for
 each, all three in the Nym API's node directory. That is one run: a
 different exit gateway is chosen on purpose, a different address is not
 guaranteed by it, and separate tunnels are not unlinkability (the entry
 gateways see this machine for every tunnel; `docs/limits.md`). By exit's
-own log, every TCP line of each identity's box was on its own tunnel (the
-`identity` field exit wrote, `flows.jsonl` beside it); the independent
-evidence is the three addresses and gateways above. From each identity's
-box a connection that ignored the proxy settings failed after 4 ms: no
-route. Names the box's own resolver looks up still go through the default
-tunnel. This run's outer-interface check is a recorded PASS only, with no
-destination list kept, and it predates identity-required mode
+own log every TCP line of each identity's box was on its own tunnel (the
+`identity` field exit wrote); the independent evidence is the three
+addresses and gateways. With identity-required mode on, a CONNECT that
+named no identity from each identity's box was answered 407 and logged
+`identity_required` (`flows.jsonl` seq 1995 and 2002), and a connection
+that ignored the proxy settings failed after 5 ms: no route. Exit's outer
+interface was captured for each box run and while the identity tunnels were
+built, with the destination lists kept in `identities.json`: Nym gateways,
+the Nym API and the Nym client's resolvers only, every capture read back,
+PASS each time. Names the box's own resolver looks up still go through the
+default tunnel. In `identities.json` the `noproxy` target written as
+`203.0.113.7` is `1.1.1.1` (scrubbed by mistake; the run's
+[`CORRECTIONS.md`](runs/20261221-151340/CORRECTIONS.md)).
+
+An earlier standalone run,
+[`runs/identities-20261221-142621`](runs/identities-20261221-142621/identities.md),
+measured the same before identity-required mode existed; its outer check is
+a recorded PASS only, with no destination list kept, and its one failed
+echo attempt was `resolve_failed` (the name lookup through measure-a's
+tunnel), not a failed dial
 ([`CORRECTIONS.md`](runs/identities-20261221-142621/CORRECTIONS.md)).
 
 ## MCP hosts
@@ -333,7 +353,8 @@ keyed `pnpm reproduce` deploys them and records every hash in `agent.json`.
 `apps/web` is a static page (Vite, React) that shows the run `runs/latest`
 points at: the four escape counts, a replay of every attempt with the evidence
 that decided it, the tunnel-failure samples, every flow, latency per flow,
-the agent's steps and the report's limits. It reads the run's files when it is
+the agent's steps, the identities measurement (when the run has
+`identities.json`) and the report's limits. It reads the run's files when it is
 built and copies them into the build; it has no server and no analytics. The
 one live part is a button that builds a Nym tunnel in the visitor's browser
 with `@nymproject/mix-fetch` and shows the address `api.ipify.org` sees

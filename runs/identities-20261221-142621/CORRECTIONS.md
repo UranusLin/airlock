@@ -28,3 +28,7 @@ files are unchanged.
   (for exit pinning) was not captured. Identity-required mode did not exist
   yet: an unlabelled request from an identity box would have been carried
   by the default tunnel; none was made in this run.
+- **`203.0.113.7` in the `noproxy` attempts** of `identities.json` stands
+  for `1.1.1.1`, the fixed target the box program tries without the proxy;
+  the scrubber wrote it as the placeholder because it was not on its list.
+  It is not this machine's address.

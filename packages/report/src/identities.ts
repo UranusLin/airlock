@@ -28,6 +28,8 @@ export const ID_ECHO = 'https://api.ipify.org';
 export const ID_RPC = 'https://bsc-testnet-rpc.publicnode.com';
 
 const PK = '/opt/airlock/pk';
+/** The address box/identity.ts tries without the proxy (`https://1.1.1.1`). */
+export const NOPROXY_IP = '1.1.1.1';
 
 export interface IdTry {
   kind: 'echo' | 'rpc';
@@ -462,6 +464,10 @@ export async function runIdentities(d: StageDeps & { hostEcho?: (service: string
   const union = { destinations: outers.flatMap((x) => x.destinations), other: outers.flatMap((x) => x.other) } as unknown as OuterSummary;
   const scrub = scrubber(allFlows, union, direct ? [direct] : []);
   for (const a of Object.keys(in_directory)) if (a !== direct) scrub.allow.add(a);
+  // The fixed target of the box program's NOPROXY attempt (box/identity.ts):
+  // without this the scrubber writes it as 203.0.113.7, which reads as this
+  // machine's address (runs up to 20261221-151340 did; their CORRECTIONS.md).
+  if (direct !== NOPROXY_IP) scrub.allow.add(NOPROXY_IP);
   const text = sanitize(JSON.stringify(file, null, 2), scrub);
   writeFileSync(join(dir, 'identities.json'), `${text}\n`);
   const parsed = JSON.parse(text) as IdentitiesFile;
