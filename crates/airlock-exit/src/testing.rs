@@ -21,6 +21,12 @@ pub enum Behavior {
     Hang,
     /// The far end refuses.
     Refuse,
+    /// Connects; the far end reads and discards, never writes and never
+    /// closes, not even after the client's end of stream.
+    HoldOpen,
+    /// Connects; the far end sends these bytes, ends its sending side, then
+    /// reads and discards without ever closing.
+    SendAndHalfClose(&'static [u8]),
 }
 
 #[derive(Default)]
@@ -65,6 +71,16 @@ impl Tunnel for FakeTunnel {
                     });
                     Ok(Box::new(near) as BoxStream)
                 }
+                Behavior::HoldOpen => {
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(hold_open(far, None));
+                    Ok(Box::new(near) as BoxStream)
+                }
+                Behavior::SendAndHalfClose(bytes) => {
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(hold_open(far, Some(bytes)));
+                    Ok(Box::new(near) as BoxStream)
+                }
                 Behavior::Hang => std::future::pending().await,
                 Behavior::Refuse => Err(DialError::Unreachable(
                     io::ErrorKind::ConnectionRefused.into(),
@@ -95,6 +111,26 @@ impl Tunnel for FakeTunnel {
             }
         })
     }
+}
+
+/// Far end that never closes: optionally sends `greeting` and shuts down its
+/// sending side, then reads until the near end goes away.
+async fn hold_open(far: tokio::io::DuplexStream, greeting: Option<&'static [u8]>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut r, mut w) = tokio::io::split(far);
+    if let Some(g) = greeting {
+        let _ = w.write_all(g).await;
+        let _ = w.shutdown().await;
+    }
+    let mut buf = [0u8; 1024];
+    while let Ok(n) = r.read(&mut buf).await {
+        if n == 0 {
+            break;
+        }
+    }
+    // End of stream from the near side: keep the write half open regardless.
+    std::future::pending::<()>().await;
+    drop(w);
 }
 
 /// Builds [`FakeTunnel`]s. With the gate closed, builds wait until

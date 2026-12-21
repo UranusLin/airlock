@@ -5,13 +5,11 @@
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::flowlog::{Flow, FlowLog};
@@ -30,6 +28,10 @@ pub struct Ctx {
     pub connect_timeout: Duration,
     /// Limit for reading a CONNECT head or SOCKS5 negotiation.
     pub handshake_timeout: Duration,
+    /// After one side of a relay closes, how long the other may keep sending.
+    pub linger: Duration,
+    /// A relay with no bytes in either direction for this long is closed.
+    pub idle_timeout: Duration,
 }
 
 /// Reads the destination a redirected connection was addressed to.
@@ -100,7 +102,7 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
     flow.set_ip(Some(dst.ip().to_string()));
     flow.set_port(dst.port());
     match dial(&ctx, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
-        Ok((up, lease, ms)) => relay(client, up, Vec::new(), lease, flow, ms).await,
+        Ok((up, lease, ms)) => relay(&ctx, client, up, Vec::new(), lease, flow, ms).await,
         Err(reason) => flow.refuse(reason),
     }
 }
@@ -218,7 +220,7 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
             {
                 return flow.tunnelled(Some("client_gone"), ms, 0, 0);
             }
-            relay(client, up, rest, lease, flow, ms).await
+            relay(&ctx, client, up, rest, lease, flow, ms).await
         }
         Err(reason) => {
             http_refuse(&mut client, reason).await;
@@ -327,7 +329,7 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
             if socks_reply(&mut client, 0).await.is_err() {
                 return flow.tunnelled(Some("client_gone"), ms, 0, 0);
             }
-            relay(client, up, Vec::new(), lease, flow, ms).await
+            relay(&ctx, client, up, Vec::new(), lease, flow, ms).await
         }
         Err(reason) => {
             let _ = socks_reply(&mut client, socks_rep(reason)).await;
@@ -400,45 +402,52 @@ fn static_reason(r: &str) -> &'static str {
     }
 }
 
-/// Counts bytes read through it.
-struct Counted<S> {
-    inner: S,
-    read: Arc<AtomicU64>,
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        let before = buf.filled().len();
-        let r = Pin::new(&mut self.inner).poll_read(cx, buf);
-        let n = buf.filled().len() - before;
-        self.read.fetch_add(n as u64, Ordering::Relaxed);
-        r
+/// Copies `r` to `w` until end of stream, then ends `w`'s sending side (a
+/// half-close), so the far side sees the end too. Counts bytes into `count`
+/// and stamps `last` (ms since `t0`) on every chunk.
+async fn pipe<R, W>(
+    mut r: R,
+    mut w: W,
+    count: &AtomicU64,
+    last: &AtomicU64,
+    t0: Instant,
+) -> io::Result<()>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut buf = vec![0u8; 16 * 1024];
+    loop {
+        let n = r.read(&mut buf).await?;
+        if n == 0 {
+            let _ = w.shutdown().await;
+            return Ok(());
+        }
+        w.write_all(&buf[..n]).await?;
+        count.fetch_add(n as u64, Ordering::Relaxed);
+        last.store(t0.elapsed().as_millis() as u64, Ordering::Relaxed);
     }
 }
 
-impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, buf)
-    }
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_flush(cx)
-    }
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_shutdown(cx)
+/// Resolves once no bytes have moved for `idle` (by `last`, ms since `t0`).
+async fn idle_out(last: &AtomicU64, t0: Instant, idle: Duration) {
+    loop {
+        let since = Duration::from_millis(last.load(Ordering::Relaxed));
+        let deadline = t0 + since + idle;
+        if Instant::now() >= deadline {
+            return;
+        }
+        tokio::time::sleep_until(deadline.into()).await;
     }
 }
 
-/// Relays until either side closes or the lease is cut, then logs the flow.
-/// `early` holds client bytes read past the CONNECT head.
+/// Relays until both sides have closed, the lease is cut, the relay idles out,
+/// or the linger after the first close runs out; then logs the flow at once.
+/// When one side ends its stream, the other side's sending half is closed and
+/// it may keep sending for `ctx.linger`. `early` holds client bytes read past
+/// the CONNECT head.
 async fn relay(
+    ctx: &Ctx,
     client: TcpStream,
     upstream: BoxStream,
     early: Vec<u8>,
@@ -446,35 +455,50 @@ async fn relay(
     flow: Flow,
     ms_connect: u64,
 ) {
-    let up = Arc::new(AtomicU64::new(0));
-    let down = Arc::new(AtomicU64::new(0));
-    let mut c = Counted {
-        inner: client,
-        read: up.clone(),
-    };
-    let mut u = Counted {
-        inner: upstream,
-        read: down.clone(),
-    };
-    let work = async {
+    let up = AtomicU64::new(0);
+    let down = AtomicU64::new(0);
+    let last = AtomicU64::new(0);
+    let t0 = Instant::now();
+    let (cr, cw) = tokio::io::split(client);
+    let (ur, mut uw) = tokio::io::split(upstream);
+
+    let reason = async {
         if !early.is_empty() {
-            u.inner.write_all(&early).await?;
+            if uw.write_all(&early).await.is_err() {
+                return Some("relay_error");
+            }
             up.fetch_add(early.len() as u64, Ordering::Relaxed);
         }
-        tokio::io::copy_bidirectional(&mut c, &mut u)
-            .await
-            .map(|_| ())
-    };
-    let reason = tokio::select! {
-        r = work => match r {
-            Ok(()) => None,
-            Err(_) => Some("relay_error"),
-        },
-        _ = lease.cut.cancelled() => Some(lease.cut.reason()),
-    };
-    // Dropping both streams closes the client's connection and the tunnel's.
-    drop(c);
-    drop(u);
+        let to_up = pipe(cr, uw, &up, &last, t0);
+        let to_client = pipe(ur, cw, &down, &last, t0);
+        let idle = idle_out(&last, t0, ctx.idle_timeout);
+        tokio::pin!(to_up, to_client, idle);
+        let (mut up_done, mut down_done) = (false, false);
+        let linger = tokio::time::sleep(Duration::MAX / 4);
+        tokio::pin!(linger);
+        loop {
+            tokio::select! {
+                r = &mut to_up, if !up_done => {
+                    if r.is_err() { return Some("relay_error"); }
+                    up_done = true;
+                }
+                r = &mut to_client, if !down_done => {
+                    if r.is_err() { return Some("relay_error"); }
+                    down_done = true;
+                }
+                _ = &mut linger, if up_done || down_done => return None,
+                _ = &mut idle => return Some("idle_timeout"),
+                _ = lease.cut.cancelled() => return Some(lease.cut.reason()),
+            }
+            if up_done && down_done {
+                return None;
+            }
+            linger.as_mut().reset((Instant::now() + ctx.linger).into());
+        }
+    }
+    .await;
+    // The pipes (and with them both streams) are dropped here, which closes
+    // the client's connection and the tunnel's.
     flow.tunnelled(
         reason,
         ms_connect,

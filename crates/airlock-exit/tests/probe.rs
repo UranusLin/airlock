@@ -1,0 +1,164 @@
+//! Tunnel health probe and automatic rebuild, against the fake tunnel.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use airlock_exit::state::ExitOptions;
+use airlock_exit::testing::Behavior;
+use common::{Opts, closed_within, control, http_connect, start, wait_lines};
+use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const PUBLIC: &str = "93.184.216.34:443";
+const PROBE: &str = "9.9.9.9:443";
+
+fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+fn probing(interval: u64) -> Opts {
+    Opts {
+        exit_opts: ExitOptions {
+            probe_interval: Some(ms(interval)),
+            probe_timeout: ms(200),
+            probe_target: PROBE.parse().unwrap(),
+            probe_failures: 2,
+            backoff: vec![ms(50), ms(100)],
+        },
+        ..Opts::default()
+    }
+}
+
+/// Polls `cond` on the exit's state until it holds or `within` passes.
+async fn until(
+    st: &common::Stack,
+    within: Duration,
+    cond: impl Fn(&airlock_exit::state::StateView) -> bool,
+) -> bool {
+    let deadline = Instant::now() + within;
+    while Instant::now() < deadline {
+        if cond(&st.exit.snapshot()) {
+            return true;
+        }
+        tokio::time::sleep(ms(5)).await;
+    }
+    cond(&st.exit.snapshot())
+}
+
+async fn roundtrip(s: &mut tokio::net::TcpStream) {
+    s.write_all(b"ping").await.unwrap();
+    let mut b = [0u8; 4];
+    s.read_exact(&mut b).await.unwrap();
+    assert_eq!(&b, b"ping");
+}
+
+#[tokio::test]
+async fn probes_are_counted_in_state_and_kept_out_of_the_flow_log() {
+    let st = start(probing(30)).await;
+    assert!(
+        until(&st, ms(2000), |s| s.probes_ok >= 3).await,
+        "no probes"
+    );
+    let (code, body) = control(st.control, "GET", "/state").await;
+    assert_eq!(code, 200);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["state"], "ready");
+    assert!(v["probes_ok"].as_u64().unwrap() >= 3);
+    assert_eq!(v["probes_failed"], 0);
+    assert!(v["last_probe_ms"].is_u64(), "{v}");
+    assert!(
+        st.factory
+            .dialed()
+            .iter()
+            .all(|a| *a == PROBE.parse().unwrap())
+    );
+    assert!(
+        common::read_log(&st.log_path).is_empty(),
+        "probe in flow log"
+    );
+}
+
+#[tokio::test]
+async fn one_failed_probe_is_tolerated() {
+    let st = start(probing(150)).await;
+    let (mut open, _) = http_connect(st.connect, PUBLIC).await;
+    roundtrip(&mut open).await;
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    assert!(until(&st, ms(2000), |s| s.probes_failed == 1).await);
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    let ok_before = st.exit.snapshot().probes_ok;
+    assert!(until(&st, ms(2000), |s| s.probes_ok > ok_before).await);
+    assert_eq!(st.exit.snapshot().state, "ready");
+    assert_eq!(st.exit.snapshot().probes_failed, 1);
+    roundtrip(&mut open).await;
+}
+
+#[tokio::test]
+async fn two_failed_probes_fail_the_tunnel_and_drop_open_relays() {
+    let st = start(probing(40)).await;
+    let (mut open, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.starts_with("HTTP/1.1 200"));
+    roundtrip(&mut open).await;
+
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Hang);
+    assert!(
+        closed_within(&mut open, ms(3000)).await,
+        "open relay must be dropped after two failed probes"
+    );
+    let s = st.exit.snapshot();
+    assert_eq!(s.state, "failed");
+    assert!(s.probes_failed >= 2);
+
+    let (_c, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.contains("X-Airlock-Reason: tunnel_failed"), "{head}");
+
+    let lines = wait_lines(&st.log_path, 2, ms(2000)).await;
+    assert_eq!(lines.len(), 2, "only the two box connections are logged");
+    assert_eq!(lines[0]["verdict"], "tunnelled");
+    assert_eq!(lines[0]["reason"], "tunnel_failed");
+    assert_eq!(lines[1]["verdict"], "refused");
+    assert_eq!(lines[1]["reason"], "tunnel_failed");
+}
+
+#[tokio::test]
+async fn rebuild_returns_to_ready_only_after_a_successful_probe() {
+    let st = start(probing(40)).await;
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Refuse);
+    assert!(until(&st, ms(2000), |s| s.state == "failed").await);
+    let builds_at_failure = st.factory.builds();
+
+    // Rebuilds happen, but their probes fail: still failed, still refusing.
+    tokio::time::sleep(ms(400)).await;
+    assert!(
+        st.factory.builds() > builds_at_failure,
+        "no rebuild attempted"
+    );
+    assert_eq!(st.exit.snapshot().state, "failed");
+    let (_c, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.contains("X-Airlock-Reason: tunnel_failed"), "{head}");
+
+    st.factory
+        .set_behavior(PROBE.parse().unwrap(), Behavior::Echo);
+    assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
+    let (mut s, head) = http_connect(st.connect, PUBLIC).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    roundtrip(&mut s).await;
+}
+
+#[tokio::test]
+async fn stop_is_not_followed_by_a_rebuild() {
+    let st = start(probing(40)).await;
+    let (code, _) = control(st.control, "POST", "/tunnel/stop").await;
+    assert_eq!(code, 200);
+    tokio::time::sleep(ms(400)).await;
+    assert_eq!(st.factory.builds(), 1);
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["state"], "failed");
+    assert_eq!(v["error"], "stopped");
+}

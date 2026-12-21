@@ -20,6 +20,22 @@ async fn state_reports_ready_with_schema() {
     assert!(v["setup_ms"].is_u64());
     assert!(v["exit_ip"].is_null() || v["exit_ip"].is_string());
     assert_eq!(v["ipr"], "fake");
+    let keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
+    let mut want = vec![
+        "state",
+        "setup_ms",
+        "exit_ip",
+        "ipr",
+        "error",
+        "probes_ok",
+        "probes_failed",
+        "last_probe_ms",
+    ];
+    want.sort();
+    let mut keys = keys;
+    keys.sort();
+    assert_eq!(keys, want, "documented /state fields");
+    assert!(v["exit_ip"].is_null(), "exit_ip is not known to the tunnel");
 }
 
 #[tokio::test]

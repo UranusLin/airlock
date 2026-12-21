@@ -10,12 +10,16 @@
 //! | `AIRLOCK_FLOW_RING` (lines kept for `GET /flows`) | `100000` |
 //! | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |
 //! | `AIRLOCK_CONNECT_TIMEOUT_MS` | `15000` |
+//! | `AIRLOCK_PROBE_INTERVAL_MS` (tunnel health probe; `0` disables) | `30000` |
+//! | `AIRLOCK_LINGER_MS` (after one side of a relay closes) | `10000` |
+//! | `AIRLOCK_IDLE_TIMEOUT_MS` (no bytes either way) | `300000` |
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::policy::Ipv4Net;
+use crate::state::ExitOptions;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlAddr {
@@ -34,6 +38,10 @@ pub struct Config {
     pub inner_net: Ipv4Net,
     pub ipr: Option<String>,
     pub connect_timeout: Duration,
+    /// `None`: probing disabled.
+    pub probe_interval: Option<Duration>,
+    pub linger: Duration,
+    pub idle_timeout: Duration,
 }
 
 impl Config {
@@ -96,10 +104,13 @@ impl Config {
             .parse()
             .map_err(|e| format!("AIRLOCK_INNER_SUBNET: {e}"))?;
 
-        let timeout_ms: u64 = var("AIRLOCK_CONNECT_TIMEOUT_MS").map_or(Ok(15_000), |v| {
-            v.parse()
-                .map_err(|_| format!("AIRLOCK_CONNECT_TIMEOUT_MS={v}: not a number"))
-        })?;
+        let ms = |k: &str, d: u64| -> Result<u64, String> {
+            var(k).map_or(Ok(d), |v| {
+                v.parse().map_err(|_| format!("{k}={v}: not a number"))
+            })
+        };
+        let timeout_ms = ms("AIRLOCK_CONNECT_TIMEOUT_MS", 15_000)?;
+        let probe_ms = ms("AIRLOCK_PROBE_INTERVAL_MS", 30_000)?;
 
         Ok(Config {
             transparent_listen: at(parse_port("AIRLOCK_TRANSPARENT_PORT", 15001)?),
@@ -111,7 +122,18 @@ impl Config {
             inner_net,
             ipr: var("AIRLOCK_IPR"),
             connect_timeout: Duration::from_millis(timeout_ms),
+            probe_interval: (probe_ms > 0).then(|| Duration::from_millis(probe_ms)),
+            linger: Duration::from_millis(ms("AIRLOCK_LINGER_MS", 10_000)?),
+            idle_timeout: Duration::from_millis(ms("AIRLOCK_IDLE_TIMEOUT_MS", 300_000)?),
         })
+    }
+
+    /// Probe and rebuild settings for [`crate::state::Exit::with_options`].
+    pub fn exit_options(&self) -> ExitOptions {
+        ExitOptions {
+            probe_interval: self.probe_interval,
+            ..ExitOptions::default()
+        }
     }
 }
 
@@ -145,6 +167,33 @@ mod tests {
         assert_eq!(c.connect_timeout, Duration::from_millis(15_000));
         assert_eq!(c.inner_net, "10.77.0.0/24".parse().unwrap());
         assert_eq!(c.ipr, None);
+        assert_eq!(c.probe_interval, Some(Duration::from_secs(30)));
+        assert_eq!(c.linger, Duration::from_secs(10));
+        assert_eq!(c.idle_timeout, Duration::from_secs(300));
+        let o = c.exit_options();
+        assert_eq!(o.probe_timeout, Duration::from_secs(10));
+        assert_eq!(o.probe_target, "9.9.9.9:443".parse().unwrap());
+        assert_eq!(o.probe_failures, 2);
+        assert_eq!(o.backoff, [5, 15, 60].map(Duration::from_secs).to_vec());
+    }
+
+    #[test]
+    fn probe_and_relay_timers() {
+        let c = cfg(&[
+            ("AIRLOCK_PROBE_INTERVAL_MS", "500"),
+            ("AIRLOCK_LINGER_MS", "100"),
+            ("AIRLOCK_IDLE_TIMEOUT_MS", "2000"),
+        ])
+        .unwrap();
+        assert_eq!(
+            c.exit_options().probe_interval,
+            Some(Duration::from_millis(500))
+        );
+        assert_eq!(c.linger, Duration::from_millis(100));
+        assert_eq!(c.idle_timeout, Duration::from_secs(2));
+        let c = cfg(&[("AIRLOCK_PROBE_INTERVAL_MS", "0")]).unwrap();
+        assert_eq!(c.exit_options().probe_interval, None);
+        assert!(cfg(&[("AIRLOCK_IDLE_TIMEOUT_MS", "soon")]).is_err());
     }
 
     #[test]

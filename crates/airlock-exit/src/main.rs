@@ -33,7 +33,7 @@ async fn run() -> Result<(), String> {
     let factory: Arc<dyn TunnelFactory> = Arc::new(NymFactory::new(cfg.ipr.as_deref())?);
     let log = FlowLog::open(cfg.flow_log.as_deref(), cfg.flow_ring)
         .map_err(|e| format!("flow log {:?}: {e}", cfg.flow_log))?;
-    let exit = Exit::new(factory.clone());
+    let exit = Exit::with_options(factory.clone(), cfg.exit_options());
 
     let bind = |what: &'static str, addr| async move {
         TcpListener::bind(addr)
@@ -51,6 +51,8 @@ async fn run() -> Result<(), String> {
         inner_net: cfg.inner_net,
         connect_timeout: cfg.connect_timeout,
         handshake_timeout: Duration::from_secs(10),
+        linger: cfg.linger,
+        idle_timeout: cfg.idle_timeout,
     });
     let orig: OrigDst = Arc::new(listen::original_dst);
 
