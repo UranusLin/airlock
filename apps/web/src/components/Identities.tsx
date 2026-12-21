@@ -15,7 +15,7 @@ function outerText(o: { destinations: number | null; other: number; captureOk: b
 export function Identities({ ids, known }: { ids: IdentitiesView; known: ReadonlySet<string> }) {
   const [la, lb] = ids.runs.filter((r) => r.identity).map((r) => r.label);
   return (
-    <div data-testid="identities">
+    <div className="identities" data-testid="identities">
       <p className="lede">
         Two identities, each on its own tunnel to a Nym exit no other tunnel holds, each asking {ids.echo ? <code>{ids.echo}</code> : 'an echo service'}
         {ids.rpc ? (
@@ -30,7 +30,7 @@ export function Identities({ ids, known }: { ids: IdentitiesView; known: Readonl
         An identity is a label the program in the box chooses, not access control: identities separate the flows of a cooperating agent onto different tunnels;
         they do not isolate mutually distrusting programs in one box. A request from an identity's box that names no identity is refused by exit.
       </p>
-      <table className="stack-table">
+      <table className="stack-table identities-table">
         <caption>Each tunnel and what was seen through it, in this run</caption>
         <thead>
           <tr>

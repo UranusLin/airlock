@@ -261,6 +261,20 @@ h3.sub {
   margin: 18px 0 0;
 }
 
+/* Identities: the italic note stands apart from the table caption below it, prose keeps the reading measure, labels stay whole. */
+.identities > .aside {
+  margin-bottom: 28px;
+}
+
+.identities > p,
+.identities > .limits {
+  max-width: var(--measure);
+}
+
+.identities-table th[scope='row'] code {
+  white-space: nowrap;
+}
+
 .fine {
   font-family: var(--mono);
   font-size: 12.5px;
