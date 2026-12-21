@@ -82,6 +82,7 @@ impl Phase {
 /// | `flowlog_dropped` | number | lines not written to the file because it was full |
 /// | `suppressed` | object | cheap refusals not written individually, by reason (counted in summary lines) |
 /// | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (no flow line) |
+/// | `ipr_connected` | string \| null | the exit (IPR address, `client.key@gateway`) of the current tunnel, or while none is ready of the latest build attempt, as the Nym SDK logged it; null before a build completes or if it was not seen |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -99,6 +100,7 @@ pub struct StateView {
     pub flowlog_dropped: u64,
     pub suppressed: BTreeMap<String, u64>,
     pub aaaa_empty: u64,
+    pub ipr_connected: Option<String>,
 }
 
 /// Health probing and automatic recovery.
@@ -210,6 +212,8 @@ struct Inner {
     /// The build running now (first build or a rebuild loop), aborted by a
     /// new `start` or a `stop`.
     build_task: Option<AbortHandle>,
+    /// The exit of the latest build attempt (the ready tunnel's once ready).
+    last_ipr: Option<String>,
 }
 
 pub struct Exit {
@@ -256,6 +260,7 @@ impl Exit {
                 probes_failed: 0,
                 last_probe_ms: None,
                 build_task: None,
+                last_ipr: None,
             }),
             phase_tx,
         })
@@ -287,6 +292,7 @@ impl Exit {
         inner.attempt_started = Instant::now();
         inner.setup_ms = None;
         inner.first_probe_ms = None;
+        inner.last_ipr = None;
         inner.error = None;
         self.set_phase(&mut inner, Phase::Connecting);
         let generation = inner.generation;
@@ -360,6 +366,7 @@ impl Exit {
             let current = inner.generation == generation;
             if current {
                 inner.setup_ms = Some(inner.attempt_started.elapsed().as_millis() as u64);
+                inner.last_ipr = tunnel.ipr();
             }
             current
         };
@@ -508,6 +515,7 @@ impl Exit {
                 inner.attempt_started = Instant::now();
                 inner.setup_ms = None;
                 inner.first_probe_ms = None;
+                inner.last_ipr = None;
                 generation = inner.generation;
             }
             tracing::info!(generation, attempt = attempt + 1, "rebuilding tunnel");
@@ -647,6 +655,7 @@ impl Exit {
             flowlog_dropped: 0,
             suppressed: BTreeMap::new(),
             aaaa_empty: 0,
+            ipr_connected: inner.last_ipr.clone(),
         }
     }
 

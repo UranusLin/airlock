@@ -8,10 +8,53 @@ use std::future::Future;
 use std::io;
 use std::net::{SocketAddr, SocketAddrV4};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
+
+/// The IPR address the Nym SDK most recently said it connects to.
+/// `nym_smolmix` 4.0.0 exposes no way to ask a tunnel which exit it uses;
+/// the SDK logs it (`Connecting to IP packet router at <address>`, at info,
+/// for an automatic choice and a pinned one alike), and [`IprCapture`] reads
+/// that event. Builds run one at a time, so the value read after a build is
+/// that build's exit.
+static IPR_SEEN: Mutex<Option<String>> = Mutex::new(None);
+
+const IPR_PREFIX: &str = "Connecting to IP packet router at ";
+
+/// The IPR address in the SDK's connect message, if this is that message.
+pub fn ipr_from_message(msg: &str) -> Option<String> {
+    msg.strip_prefix(IPR_PREFIX)
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .map(str::to_owned)
+}
+
+/// A `tracing` layer that records the IPR address from the Nym SDK's connect
+/// message (whatever the log filter shows). Install it in the binary.
+pub struct IprCapture;
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for IprCapture {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        if !event.metadata().target().starts_with("nym_sdk") {
+            return;
+        }
+        struct Msg(Option<String>);
+        impl tracing::field::Visit for Msg {
+            fn record_debug(&mut self, f: &tracing::field::Field, v: &dyn std::fmt::Debug) {
+                if f.name() == "message" {
+                    self.0 = Some(format!("{v:?}"));
+                }
+            }
+        }
+        let mut m = Msg(None);
+        event.record(&mut m);
+        if let Some(ipr) = m.0.as_deref().and_then(ipr_from_message) {
+            *IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(ipr);
+        }
+    }
+}
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -33,6 +76,11 @@ pub enum DialError {
 pub trait Tunnel: Send + Sync {
     /// Opens a TCP connection to `addr` through the tunnel.
     fn tcp_connect(&self, addr: SocketAddrV4) -> BoxFuture<'_, Result<BoxStream, DialError>>;
+    /// The exit (IPR address, `client.key@gateway`) this tunnel connected
+    /// to, if known.
+    fn ipr(&self) -> Option<String> {
+        None
+    }
     /// Tears the tunnel down.
     fn shutdown(&self) -> BoxFuture<'_, ()>;
     /// Resolves, with a reason, once the tunnel has died on its own.
@@ -77,9 +125,11 @@ impl TunnelFactory for NymFactory {
             if let Some(ipr) = self.ipr {
                 builder = builder.ipr_address(ipr);
             }
+            *IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()) = None;
             let inner = builder.build().await.map_err(|e| e.to_string())?;
+            let ipr = IPR_SEEN.lock().unwrap_or_else(|p| p.into_inner()).clone();
             let (dead, _) = watch::channel(None);
-            Ok(Arc::new(NymTunnel { inner, dead }) as Arc<dyn Tunnel>)
+            Ok(Arc::new(NymTunnel { inner, dead, ipr }) as Arc<dyn Tunnel>)
         })
     }
 
@@ -94,6 +144,7 @@ impl TunnelFactory for NymFactory {
 struct NymTunnel {
     inner: nym_smolmix::Tunnel,
     dead: watch::Sender<Option<String>>,
+    ipr: Option<String>,
 }
 
 impl NymTunnel {
@@ -110,6 +161,10 @@ impl NymTunnel {
 }
 
 impl Tunnel for NymTunnel {
+    fn ipr(&self) -> Option<String> {
+        self.ipr.clone()
+    }
+
     fn tcp_connect(&self, addr: SocketAddrV4) -> BoxFuture<'_, Result<BoxStream, DialError>> {
         Box::pin(async move {
             if let Some(r) = self.dead.borrow().clone() {
@@ -150,5 +205,23 @@ impl Tunnel for NymTunnel {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ipr_is_read_from_the_sdk_message() {
+        assert_eq!(
+            ipr_from_message("Connecting to IP packet router at AbC.dEf@GhI"),
+            Some("AbC.dEf@GhI".to_string())
+        );
+        assert_eq!(
+            ipr_from_message("Tunnel ready, allocated IP: 10.0.0.1"),
+            None
+        );
+        assert_eq!(ipr_from_message("Connecting to IP packet router at "), None);
     }
 }

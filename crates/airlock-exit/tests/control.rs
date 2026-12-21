@@ -37,6 +37,7 @@ async fn state_reports_ready_with_schema() {
         "flowlog_dropped",
         "suppressed",
         "aaaa_empty",
+        "ipr_connected",
     ];
     want.sort();
     let mut keys = keys;
@@ -46,6 +47,7 @@ async fn state_reports_ready_with_schema() {
     assert_eq!(v["flowlog_full"], false);
     assert!(v["suppressed"].is_object());
     assert!(v["generation"].as_u64().unwrap() >= 1);
+    assert_eq!(v["ipr_connected"], "fake.client@fakegateway");
 }
 
 #[tokio::test]

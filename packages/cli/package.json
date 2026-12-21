@@ -1,0 +1,24 @@
+{
+  "name": "@airlock/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The airlock command: start the exit, run commands in the box, read the flow log, survey Nym exits.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "airlock": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

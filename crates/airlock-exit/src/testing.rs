@@ -107,6 +107,10 @@ enum Reply {
 }
 
 impl Tunnel for FakeTunnel {
+    fn ipr(&self) -> Option<String> {
+        Some("fake.client@fakegateway".into())
+    }
+
     fn tcp_connect(&self, addr: SocketAddrV4) -> BoxFuture<'_, Result<BoxStream, DialError>> {
         Box::pin(async move {
             if let Some(r) = self.dead.borrow().clone() {

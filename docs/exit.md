@@ -272,6 +272,7 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `flowlog_dropped` | number | lines not written to the file because it was full (the ring still has them) |
 | `suppressed` | object | cheap refusals not written individually, by reason (each is in a summary line's `count`) |
 | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (they write no line) |
+| `ipr_connected` | string \| null | the Nym exit (IPR address, `client.key@gateway`; the gateway's identity is after `@`) of the current tunnel, or while none is ready of the latest build attempt; null before a build completes. `nym-smolmix` 4.0.0 has no API for it: the exit reads the Nym SDK's own log event `Connecting to IP packet router at <address>` (a `tracing` layer that sees it whatever `RUST_LOG` says) |
 
 ### Health check
 

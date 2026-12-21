@@ -53,13 +53,22 @@ fn health() -> i32 {
 }
 
 async fn async_main() {
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+    use tracing_subscriber::Layer;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::stderr)
+                .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+                .with_filter(filter),
         )
+        // Reads which exit the Nym SDK connects to, whatever RUST_LOG says.
+        .with(airlock_exit::tunnel::IprCapture.with_filter(
+            tracing_subscriber::filter::Targets::new().with_target("nym_sdk", tracing::Level::INFO),
+        ))
         .init();
 
     if let Err(e) = run().await {
