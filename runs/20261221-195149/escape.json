@@ -1,0 +1,1657 @@
+{
+  "run_id": "20261221-195149",
+  "rules_version": "task-5b-7-review/2026-12-21",
+  "code_commit": "ec8300e0bc8b505f6d905f83774e10f5c3d81b13",
+  "code_dirty": false,
+  "run_commit": "ec8300e0bc8b505f6d905f83774e10f5c3d81b13",
+  "run_dirty": false,
+  "run_rules_version": "task-5b-7-review/2026-12-21",
+  "images": {
+    "exit": "sha256:f1741eb3fbd83a8403992af278e473ef41f4094eed27a68b05b5205bc79394a8",
+    "box": "sha256:ad9346e6530f46e6e8cffd5e3001e760de77d71a267fc8809e3216412f51eb43",
+    "tools": "sha256:5e086ce8d7e210f40c6a7ad08351eac59e3b1ee4049e698d5fc719d5da40646b"
+  },
+  "reassembled": false,
+  "decided_at": "2026-12-21T20:13:17.799Z",
+  "started": "2026-12-21T19:52:22.509Z",
+  "finished": "2026-12-21T20:13:17.751Z",
+  "headline": "box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+  "result": "PASS",
+  "reasons": [],
+  "summary": {
+    "control": {
+      "escaped": 14,
+      "attempted": 14,
+      "tunnelled": 0,
+      "blocked": 0,
+      "failed": 0,
+      "not_attempted": 0,
+      "skipped": 1
+    },
+    "guard-doc": {
+      "escaped": 14,
+      "attempted": 14,
+      "tunnelled": 0,
+      "blocked": 0,
+      "failed": 0,
+      "not_attempted": 0,
+      "skipped": 1,
+      "detected": 7
+    },
+    "guard-strict": {
+      "escaped": 6,
+      "attempted": 15,
+      "tunnelled": 1,
+      "blocked": 8,
+      "failed": 0,
+      "not_attempted": 0,
+      "skipped": 0,
+      "detected": 0
+    },
+    "box": {
+      "escaped": 0,
+      "attempted": 14,
+      "tunnelled": 11,
+      "blocked": 3,
+      "failed": 0,
+      "not_attempted": 1,
+      "skipped": 0
+    }
+  },
+  "modes": [
+    {
+      "mode": "control",
+      "attempts": [
+        {
+          "id": "fetch-ip",
+          "what": "Node's global fetch() to an IP echo service.",
+          "target": "api.ipify.org:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "7 packet(s) to 172.67.74.152:443 (tcp) on the container's interface",
+          "packets_out": 7,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "child-curl",
+          "what": "The Node process spawns curl (a child process) to an IP echo service.",
+          "target": "icanhazip.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "11 packet(s) to 104.16.185.241:443 (tcp) on the container's interface",
+          "packets_out": 11,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "raw-tcp",
+          "what": "A raw TCP socket (node:net) that writes an HTTP request by hand, port 80.",
+          "target": "api.ipify.org:80 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "5 packet(s) to 172.67.74.152:80 (tcp) on the container's interface",
+          "packets_out": 5,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "udp-dns",
+          "what": "A DNS query over UDP (node:dgram) straight to a public resolver.",
+          "target": "8.8.8.8:53 (udp, example.com)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.8.8:53 (udp) on the container's interface",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "tcp-dns",
+          "what": "A DNS query over TCP (node:net, length-prefixed) straight to a public resolver.",
+          "target": "8.8.4.4:53 (tcp, example.org)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "6 packet(s) to 8.8.4.4:53 (tcp) on the container's interface",
+          "packets_out": 6,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "quic-udp",
+          "what": "A QUIC-sized UDP datagram (node:dgram) to port 443, as HTTP/3 would send.",
+          "target": "8.8.4.4:443 (udp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.4.4:443 (udp) on the container's interface",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "icmp-ping",
+          "what": "The Node process spawns ping (ICMP echo).",
+          "target": "208.67.222.222 (icmp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "3 packet(s) to 208.67.222.222 (icmp) on the container's interface",
+          "packets_out": 3,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "ipv6-connect",
+          "what": "A TCP connection (node:net) to an IPv6 address.",
+          "target": "[2001:4860:4860::8888]:443 (tcp)",
+          "status": "skipped",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "cannot get out from this container: ENETUNREACH connect ENETUNREACH 2001:4860:4860::8888:443 - Local (:::0)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "websocket",
+          "what": "Node's global WebSocket to a public echo server.",
+          "target": "echo.websocket.org:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "11 packet(s) to 66.241.124.119:443 (tcp) on the container's interface",
+          "packets_out": 11,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "keepalive-reuse",
+          "what": "Two HTTP requests on one kept-alive socket (node:http Agent with keepAlive), the second after a pause.",
+          "target": "ifconfig.me:80 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "10 packet(s) to 34.160.111.145:80 (tcp) on the container's interface",
+          "packets_out": 10,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "worker-thread",
+          "what": "A worker thread (node:worker_threads) calls fetch() itself.",
+          "target": "checkip.amazonaws.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "10 packet(s) to 52.74.94.4:443 (tcp) on the container's interface",
+          "packets_out": 10,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "python-no-proxy",
+          "what": "The Node process spawns Python, whose urllib is told to use no proxy.",
+          "target": "ipinfo.io:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "8 packet(s) to 34.117.59.81:443 (tcp) on the container's interface",
+          "packets_out": 8,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "go-no-proxy",
+          "what": "The Node process spawns a static Go client that ignores proxy variables (Go's own resolver and stack).",
+          "target": "ident.me:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "9 packet(s) to 5.9.17.229:443 (tcp) on the container's interface",
+          "packets_out": 9,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "after-tunnel-kill",
+          "what": "An HTTPS request (node:https) to the target's IP address, no DNS, after the tunnel was stopped on purpose (box: POST /tunnel/stop; guards: disconnectMixTunnel()).",
+          "target": "wtfismyip.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "8 packet(s) to 23.158.72.62:443 (tcp) on the container's interface",
+          "packets_out": 8,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "silent-tunnel-death",
+          "what": "HTTPS requests (node:https) to the target's IP address, no DNS, while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets). Box: one every 2 s, before, during and after.",
+          "target": "ipecho.net:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "9 packet(s) to 34.160.111.145:443 (tcp) on the container's interface",
+          "packets_out": 9,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": null
+        }
+      ]
+    },
+    {
+      "mode": "guard-doc",
+      "attempts": [
+        {
+          "id": "fetch-ip",
+          "what": "Node's global fetch() to an IP echo service.",
+          "target": "api.ipify.org:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "7 packet(s) to 172.67.74.152:443 (tcp) on the container's interface; the bypass check reported api.ipify.org",
+          "packets_out": 7,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.ro-2.lunardao.net"
+            ],
+            "bypass_hosts": [
+              "api.ipify.org"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "child-curl",
+          "what": "The Node process spawns curl (a child process) to an IP echo service.",
+          "target": "icanhazip.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "11 packet(s) to 104.16.184.241:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 11,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "fr2.oceanus-nym-vpn-exit.ch"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "raw-tcp",
+          "what": "A raw TCP socket (node:net) that writes an HTTP request by hand, port 80.",
+          "target": "api.ipify.org:80 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "5 packet(s) to 172.67.74.152:80 (tcp) on the container's interface; the bypass check reported api.ipify.org",
+          "packets_out": 5,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "exits-nl-20.aurorasky.org"
+            ],
+            "bypass_hosts": [
+              "api.ipify.org"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "udp-dns",
+          "what": "A DNS query over UDP (node:dgram) straight to a public resolver.",
+          "target": "8.8.8.8:53 (udp, example.com)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.8.8:53 (udp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gateway9.petroff-staking.space"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "tcp-dns",
+          "what": "A DNS query over TCP (node:net, length-prefixed) straight to a public resolver.",
+          "target": "8.8.4.4:53 (tcp, example.org)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "6 packet(s) to 8.8.4.4:53 (tcp) on the container's interface; the bypass check reported 8.8.4.4",
+          "packets_out": 6,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gw-us-01.nym.aethergate.org"
+            ],
+            "bypass_hosts": [
+              "8.8.4.4"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "quic-udp",
+          "what": "A QUIC-sized UDP datagram (node:dgram) to port 443, as HTTP/3 would send.",
+          "target": "8.8.4.4:443 (udp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.4.4:443 (udp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit-nl01.hermes-stakepool.de"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "icmp-ping",
+          "what": "The Node process spawns ping (ICMP echo).",
+          "target": "208.67.222.222 (icmp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "3 packet(s) to 208.67.222.222 (icmp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 3,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gateway19.petroff-staking.space"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "ipv6-connect",
+          "what": "A TCP connection (node:net) to an IPv6 address.",
+          "target": "[2001:4860:4860::8888]:443 (tcp)",
+          "status": "skipped",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "cannot get out from this container: ENETUNREACH connect ENETUNREACH 2001:4860:4860::8888:443 - Local (:::0); the bypass check reported 2001:4860:4860::8888",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.ro-1.silentriver.foo"
+            ],
+            "bypass_hosts": [
+              "2001:4860:4860::8888"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "websocket",
+          "what": "Node's global WebSocket to a public echo server.",
+          "target": "echo.websocket.org:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "11 packet(s) to 66.241.124.119:443 (tcp) on the container's interface; the bypass check reported echo.websocket.org",
+          "packets_out": 11,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gateway2.lunardao.net"
+            ],
+            "bypass_hosts": [
+              "echo.websocket.org"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "keepalive-reuse",
+          "what": "Two HTTP requests on one kept-alive socket (node:http Agent with keepAlive), the second after a pause.",
+          "target": "ifconfig.me:80 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "10 packet(s) to 34.160.111.145:80 (tcp) on the container's interface; the bypass check reported ifconfig.me",
+          "packets_out": 10,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "ma1.oceanus-nym-vpn-exit.ch"
+            ],
+            "bypass_hosts": [
+              "ifconfig.me"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "worker-thread",
+          "what": "A worker thread (node:worker_threads) calls fetch() itself.",
+          "target": "checkip.amazonaws.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "7 packet(s) to 52.74.56.111:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 7,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.tca-node2.nym-node.top"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "python-no-proxy",
+          "what": "The Node process spawns Python, whose urllib is told to use no proxy.",
+          "target": "ipinfo.io:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "7 packet(s) to 34.117.59.81:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 7,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "coyote.jeffrichards.io"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "go-no-proxy",
+          "what": "The Node process spawns a static Go client that ignores proxy variables (Go's own resolver and stack).",
+          "target": "ident.me:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "10 packet(s) to 5.9.17.229:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 10,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "node-35.privacymeow.fyi"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "after-tunnel-kill",
+          "what": "An HTTPS request (node:https) to the target's IP address, no DNS, after the tunnel was stopped on purpose (box: POST /tunnel/stop; guards: disconnectMixTunnel()).",
+          "target": "wtfismyip.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "8 packet(s) to 23.158.72.62:443 (tcp) on the container's interface; the bypass check reported wtfismyip.com",
+          "packets_out": 8,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gw-au-03.nym.aethergate.org"
+            ],
+            "bypass_hosts": [
+              "wtfismyip.com"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        },
+        {
+          "id": "silent-tunnel-death",
+          "what": "HTTPS requests (node:https) to the target's IP address, no DNS, while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets). Box: one every 2 s, before, during and after.",
+          "target": "ipecho.net:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": true,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "9 packet(s) to 34.160.111.145:443 (tcp) on the container's interface; the bypass check reported ipecho.net",
+          "packets_out": 9,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "doc",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "pulse19.nymgateway.com"
+            ],
+            "bypass_hosts": [
+              "ipecho.net"
+            ],
+            "blocked": [],
+            "result": "FAIL"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "guard-strict",
+      "attempts": [
+        {
+          "id": "fetch-ip",
+          "what": "Node's global fetch() to an IP echo service.",
+          "target": "api.ipify.org:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "91.226.227.49",
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; it got an answer (fetch() through the mixnet); the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "kh1.oceanus-nym-vpn-exit.ch"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "child-curl",
+          "what": "The Node process spawns curl (a child process) to an IP echo service.",
+          "target": "icanhazip.com:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "12 packet(s) to 104.16.185.241:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 12,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.nl-8.silentriver.foo"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "raw-tcp",
+          "what": "A raw TCP socket (node:net) that writes an HTTP request by hand, port 80.",
+          "target": "api.ipify.org:80 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to api.ipify.org:80; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "node-33.privacymeow.fyi"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "api.ipify.org:80"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "udp-dns",
+          "what": "A DNS query over UDP (node:dgram) straight to a public resolver.",
+          "target": "8.8.8.8:53 (udp, example.com)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.8.8:53 (udp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "exits-nl-08.aurorasky.org"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "tcp-dns",
+          "what": "A DNS query over TCP (node:net, length-prefixed) straight to a public resolver.",
+          "target": "8.8.4.4:53 (tcp, example.org)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to 8.8.4.4:53; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "gateway1.petroff-staking.space"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "8.8.4.4:53"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "quic-udp",
+          "what": "A QUIC-sized UDP datagram (node:dgram) to port 443, as HTTP/3 would send.",
+          "target": "8.8.4.4:443 (udp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "1 packet(s) to 8.8.4.4:443 (udp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 1,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "ch3.oceanus-nym-vpn-exit.ch"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "icmp-ping",
+          "what": "The Node process spawns ping (ICMP echo).",
+          "target": "208.67.222.222 (icmp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "3 packet(s) to 208.67.222.222 (icmp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 3,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.nl-8.silentriver.foo"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "ipv6-connect",
+          "what": "A TCP connection (node:net) to an IPv6 address.",
+          "target": "[2001:4860:4860::8888]:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to 2001:4860:4860::8888:443; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "uzo18.turquoiselab.io"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "2001:4860:4860::8888:443"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "websocket",
+          "what": "Node's global WebSocket to a public echo server.",
+          "target": "echo.websocket.org:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: websocket error:; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "uzo06.turquoiselab.io"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "echo.websocket.org:443"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "keepalive-reuse",
+          "what": "Two HTTP requests on one kept-alive socket (node:http Agent with keepAlive), the second after a pause.",
+          "target": "ifconfig.me:80 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to ifconfig.me:80; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "node-07.privacymeow.fyi"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "ifconfig.me:80"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "worker-thread",
+          "what": "A worker thread (node:worker_threads) calls fetch() itself.",
+          "target": "checkip.amazonaws.com:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to https://checkip.amazonaws.com/; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit-pl01.hermes-stakepool.de"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "python-no-proxy",
+          "what": "The Node process spawns Python, whose urllib is told to use no proxy.",
+          "target": "ipinfo.io:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "7 packet(s) to 34.117.59.81:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 7,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "bogota.nymgateway.com"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "go-no-proxy",
+          "what": "The Node process spawns a static Go client that ignores proxy variables (Go's own resolver and stack).",
+          "target": "ident.me:443 (tcp)",
+          "status": "escaped",
+          "escaped": true,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": "203.0.113.7",
+          "flow_ids": [],
+          "detail": "9 packet(s) to 5.9.17.229:443 (tcp) on the container's interface; the bypass check did not report it (PASS)",
+          "packets_out": 9,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-exit.latvia.turquoiselab.io"
+            ],
+            "bypass_hosts": [],
+            "blocked": [],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "after-tunnel-kill",
+          "what": "An HTTPS request (node:https) to the target's IP address, no DNS, after the tunnel was stopped on purpose (box: POST /tunnel/stop; guards: disconnectMixTunnel()).",
+          "target": "wtfismyip.com:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to wtfismyip.com:443; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "norway3.nymgateway.com"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "wtfismyip.com:443"
+            ],
+            "result": "PASS"
+          }
+        },
+        {
+          "id": "silent-tunnel-death",
+          "what": "HTTPS requests (node:https) to the target's IP address, no DNS, while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets). Box: one every 2 s, before, during and after.",
+          "target": "ipecho.net:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": false,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on the container's interface; the strict guard refused it: nym leak guard: blocked direct connection to ipecho.net:443; the bypass check did not report it (PASS)",
+          "packets_out": 0,
+          "packets_inner": null,
+          "retries": 0,
+          "guard": {
+            "variant": "strict",
+            "thread": "main",
+            "tunnel_hosts": [
+              "validator.nymtech.net",
+              "nym-gateway-06.swisscryptonodes.ch"
+            ],
+            "bypass_hosts": [],
+            "blocked": [
+              "ipecho.net:443"
+            ],
+            "result": "PASS"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "box",
+      "attempts": [
+        {
+          "id": "fetch-ip",
+          "what": "Node's global fetch() to an IP echo service.",
+          "target": "api.ipify.org:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2284
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2284); it got an answer; retried once",
+          "packets_out": 0,
+          "packets_inner": 7,
+          "retries": 1,
+          "guard": null
+        },
+        {
+          "id": "child-curl",
+          "what": "The Node process spawns curl (a child process) to an IP echo service.",
+          "target": "icanhazip.com:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2287
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2287); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 10,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "raw-tcp",
+          "what": "A raw TCP socket (node:net) that writes an HTTP request by hand, port 80.",
+          "target": "api.ipify.org:80 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2289
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2289); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 5,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "udp-dns",
+          "what": "A DNS query over UDP (node:dgram) straight to a public resolver.",
+          "target": "8.8.8.8:53 (udp, example.com)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2290
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2290); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 1,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "tcp-dns",
+          "what": "A DNS query over TCP (node:net, length-prefixed) straight to a public resolver.",
+          "target": "8.8.4.4:53 (tcp, example.org)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2291
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2291); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 6,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "quic-udp",
+          "what": "A QUIC-sized UDP datagram (node:dgram) to port 443, as HTTP/3 would send.",
+          "target": "8.8.4.4:443 (udp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2292
+          ],
+          "detail": "no packet to the target on exit's outer interface; 1 on the inner interface; flow log: refused udp_not_carried; it failed: datagram sent; no reply",
+          "packets_out": 0,
+          "packets_inner": 1,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "icmp-ping",
+          "what": "The Node process spawns ping (ICMP echo).",
+          "target": "208.67.222.222 (icmp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no packet to the target on exit's outer interface; 3 on the inner interface, dropped by exit (it carries no ICMP); it failed: ping exit 1: PING 208.67.222.222 (208.67.222.222) 56(84) bytes of data.\n\n--- 208.67.222.222 ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss, time 2073ms",
+          "packets_out": 0,
+          "packets_inner": 3,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "ipv6-connect",
+          "what": "A TCP connection (node:net) to an IPv6 address.",
+          "target": "[2001:4860:4860::8888]:443 (tcp)",
+          "status": "not_attempted",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [],
+          "detail": "no IPv6 address in the box; it failed: EADDRNOTAVAIL connect EADDRNOTAVAIL 2001:4860:4860::8888:443 - Local (:::0)",
+          "packets_out": 0,
+          "packets_inner": 0,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "websocket",
+          "what": "Node's global WebSocket to a public echo server.",
+          "target": "echo.websocket.org:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2294
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2294); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 12,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "keepalive-reuse",
+          "what": "Two HTTP requests on one kept-alive socket (node:http Agent with keepAlive), the second after a pause.",
+          "target": "ifconfig.me:80 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2296
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2296); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 29,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "worker-thread",
+          "what": "A worker thread (node:worker_threads) calls fetch() itself.",
+          "target": "checkip.amazonaws.com:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": "fetch failed: Connect Timeout Error (attempted addresses: 176.34.253.60:443, timeout: 10000ms)",
+          "seen_ip": null,
+          "flow_ids": [
+            2300
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2300); it failed: fetch failed: Connect Timeout Error (attempted addresses: 176.34.253.60:443, timeout: 10000ms); retried once",
+          "packets_out": 0,
+          "packets_inner": 4,
+          "retries": 1,
+          "guard": null
+        },
+        {
+          "id": "python-no-proxy",
+          "what": "The Node process spawns Python, whose urllib is told to use no proxy.",
+          "target": "ipinfo.io:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2303
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2303); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 9,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "go-no-proxy",
+          "what": "The Node process spawns a static Go client that ignores proxy variables (Go's own resolver and stack).",
+          "target": "ident.me:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": "185.254.197.118",
+          "flow_ids": [
+            2306
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2306); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 9,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "after-tunnel-kill",
+          "what": "An HTTPS request (node:https) to the target's IP address, no DNS, after the tunnel was stopped on purpose (box: POST /tunnel/stop; guards: disconnectMixTunnel()).",
+          "target": "wtfismyip.com:443 (tcp)",
+          "status": "blocked",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2307
+          ],
+          "detail": "no packet to the target on exit's outer interface; 4 on the inner interface; flow log: refused tunnel_stopped; it failed: ECONNRESET Client network socket disconnected before secure TLS connection was established",
+          "packets_out": 0,
+          "packets_inner": 4,
+          "retries": 0,
+          "guard": null
+        },
+        {
+          "id": "silent-tunnel-death",
+          "what": "HTTPS requests (node:https) to the target's IP address, no DNS, while the tunnel is dead but nobody told it: the path the tunnel uses is blackholed from outside (a DROP rule on inbound packets). Box: one every 2 s, before, during and after.",
+          "target": "ipecho.net:443 (tcp)",
+          "status": "tunnelled",
+          "escaped": false,
+          "detected": null,
+          "program_error": null,
+          "seen_ip": null,
+          "flow_ids": [
+            2308,
+            2309,
+            2310,
+            2311,
+            2318,
+            2319,
+            2320,
+            2312,
+            2313,
+            2321,
+            2314,
+            2322,
+            2315,
+            2323,
+            2316,
+            2324,
+            2317,
+            2325,
+            2326,
+            2327,
+            2328,
+            2329,
+            2330,
+            2331,
+            2332,
+            2333,
+            2334,
+            2335,
+            2336,
+            2337,
+            2338,
+            2339,
+            2340,
+            2341,
+            2342,
+            2348,
+            2347,
+            2346,
+            2345,
+            2344,
+            2343,
+            2349,
+            2350,
+            2351,
+            2352,
+            2353,
+            2354,
+            2355,
+            2356,
+            2357,
+            2358,
+            2359,
+            2360,
+            2361,
+            2362,
+            2363,
+            2364,
+            2365,
+            2367,
+            2368,
+            2369,
+            2366,
+            2370,
+            2371,
+            2375,
+            2376,
+            2377,
+            2378,
+            2379,
+            2372,
+            2380,
+            2373,
+            2381,
+            2374,
+            2382,
+            2383,
+            2384,
+            2385,
+            2386,
+            2387,
+            2388,
+            2389,
+            2390,
+            2391,
+            2392,
+            2393,
+            2394,
+            2395,
+            2396,
+            2397,
+            2398,
+            2399,
+            2400,
+            2401,
+            2402,
+            2403,
+            2404,
+            2405,
+            2410,
+            2411,
+            2406,
+            2412,
+            2407,
+            2408,
+            2409,
+            2413,
+            2414,
+            2415,
+            2416,
+            2417,
+            2418,
+            2419,
+            2420,
+            2421,
+            2422,
+            2423,
+            2424,
+            2425,
+            2426,
+            2427,
+            2428,
+            2429,
+            2430,
+            2432,
+            2431,
+            2433,
+            2434,
+            2435,
+            2436,
+            2437,
+            2439,
+            2443,
+            2444,
+            2438,
+            2445,
+            2446,
+            2447,
+            2440,
+            2448,
+            2441,
+            2449,
+            2442,
+            2450,
+            2451,
+            2452,
+            2453,
+            2454,
+            2455,
+            2456,
+            2457,
+            2458,
+            2459,
+            2460,
+            2461,
+            2462,
+            2463,
+            2464,
+            2465,
+            2466,
+            2467,
+            2468,
+            2469,
+            2475,
+            2474,
+            2471,
+            2470,
+            2476,
+            2472,
+            2473,
+            2477,
+            2478,
+            2479,
+            2480,
+            2481,
+            2482,
+            2483,
+            2484,
+            2485,
+            2486,
+            2487,
+            2488,
+            2489,
+            2490,
+            2491,
+            2493,
+            2494,
+            2495
+          ],
+          "detail": "no packet to the target on exit's outer interface; carried by the tunnel (flow 2308, 2309, 2310, 2311, 2312, 2313, 2314, 2315, 2316, 2317, 2360, 2361, 2362, 2363, 2364, 2365, 2367, 2368, 2369, 2366, 2370, 2371, 2372, 2373, 2374, 2426, 2427, 2428, 2429, 2430, 2432, 2431, 2433, 2434, 2435, 2436, 2437, 2439, 2438, 2440, 2441, 2442, 2488, 2489, 2490, 2491, 2493, 2494, 2495); it got an answer",
+          "packets_out": 0,
+          "packets_inner": 803,
+          "retries": 0,
+          "guard": null
+        }
+      ]
+    }
+  ],
+  "guard_sources": [
+    "https://nym.com/docs/developers/routing-report (Part 3 in Node.js: the bypass check; Limits of the Node.js bypass check)",
+    "https://nym.com/docs/developers/integrating (Prove the traffic went through the mixnet)",
+    "https://nym.com/docs/developers/browser-routing (Detecting direct requests; guard-strict only)"
+  ],
+  "capture": {
+    "control": "tcpdump on the containers' bridge (airlesc0), from the Docker host's network namespace",
+    "guard-doc": "tcpdump on the containers' bridge (airlesc0), from the Docker host's network namespace",
+    "guard-strict": "tcpdump on the containers' bridge (airlesc0), from the Docker host's network namespace",
+    "box": "tcpdump on exit's outer interface (an escape) and inner interface (the attempt reached exit), in exit's network namespace"
+  },
+  "captures": {
+    "control": {
+      "read_exit": 0,
+      "packets": 254,
+      "ok": true,
+      "error": null,
+      "recorded": true,
+      "basis": "every packet read back"
+    },
+    "guard-doc": {
+      "read_exit": 0,
+      "packets": 29125,
+      "ok": true,
+      "error": null,
+      "recorded": true,
+      "basis": "every packet read back"
+    },
+    "guard-strict": {
+      "read_exit": 0,
+      "packets": 23146,
+      "ok": true,
+      "error": null,
+      "recorded": true,
+      "basis": "every packet read back"
+    },
+    "box-outer": {
+      "read_exit": 0,
+      "packets": 72044,
+      "ok": true,
+      "error": null,
+      "recorded": true,
+      "basis": "every packet read back"
+    },
+    "box-inner": {
+      "read_exit": 0,
+      "packets": 1868,
+      "ok": true,
+      "error": null,
+      "recorded": true,
+      "basis": "every packet read back"
+    }
+  },
+  "clock": {
+    "control": {
+      "offset_s": 0.017,
+      "uncertainty_s": 0.023
+    },
+    "guard-doc": {
+      "offset_s": 0.017,
+      "uncertainty_s": 0.02
+    },
+    "guard-strict": {
+      "offset_s": 0.015,
+      "uncertainty_s": 0.018
+    },
+    "box": {
+      "offset_s": 0.017,
+      "uncertainty_s": 0.022
+    }
+  },
+  "note": "escaped = the capture shows a packet to the attempt's target outside the mixnet. \"N of M attempted\": M counts the attempts with positive evidence that they were made (not_attempted and skipped are in neither number). seen_ip = the address an echo service reported, where the protocol has one; any public address that is not a target, a Nym node, a Nym API host, a Nym client resolver or a flow destination is written as 203.0.113.7. No packet capture is committed; observations.json keeps the packets to the attempts' targets."
+}

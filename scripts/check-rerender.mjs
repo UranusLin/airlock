@@ -22,11 +22,22 @@
 //   - observations.json            → airlock escape --redecide
 //   - agent.json + flows.jsonl     → airlock agent --redecide
 //   - routing-report.json          → airlock report --run (a generated report;
-//                                     a hand-written routing-report.md alone is not)
+//                                     a hand-written routing-report.md alone is not),
+//                                     unless the report is anchored (below)
 //   - identities.json, format 2    → identities.md re-rendered, and each box
 //                                     run's outer verdict re-derived from its
 //                                     stored destinations and capture status
 // A directory with none of these is listed as skipped, with the reason.
+//
+// An anchored report is not re-rendered: when agent.json's evidence step
+// recorded the report's SHA-256 (`detail.sha256`) and an anchor transaction
+// on chain 97, routing-report.md is the file whose hash is on chain, and it
+// must stay byte for byte as it was. The check is then that its SHA-256 is
+// the anchored one (routing-report.json is compared as committed). A
+// re-render of such a run need not come out the same: agent.json can change
+// after the report (the evidence re-run is merged into it), and in run
+// 20261221-195149 that merge replaced three resolver addresses with the
+// placeholder before the merge was fixed (its CORRECTIONS.md).
 //
 //   node scripts/check-rerender.mjs [run id ...]   (default: every directory under runs/)
 //
@@ -34,6 +45,7 @@
 // difference (printed); 2: a re-decision itself failed.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -162,13 +174,22 @@ function firstRedecision(committed, copy, id) {
   }
 }
 
+/** The report SHA-256 the evidence step anchored on chain 97, or null. */
+function anchoredHash(dir) {
+  if (!existsSync(join(dir, 'agent.json'))) return null;
+  const ev = (readJ(join(dir, 'agent.json')).steps ?? []).find((s) => s.step === 'evidence');
+  const d = ev?.detail ?? {};
+  const tx = d.anchors?.['97']?.tx ?? null;
+  return typeof d.sha256 === 'string' && typeof tx === 'string' ? d.sha256 : null;
+}
+
 /** What can be re-made in `dir` (a run directory), or the reason nothing can. */
 function plan(dir) {
   const has = (f) => existsSync(join(dir, f));
   const steps = [];
   if (has('observations.json')) steps.push('escape');
   if (has('agent.json') && has('flows.jsonl')) steps.push('agent');
-  if (has('routing-report.json')) steps.push('report');
+  if (has('routing-report.json')) steps.push(anchoredHash(dir) && has('routing-report.md') ? 'anchored' : 'report');
   let idSkip = null;
   if (has('identities.json')) {
     const f = JSON.parse(readFileSync(join(dir, 'identities.json'), 'utf8'));
@@ -186,6 +207,19 @@ function check(id, steps) {
   cpSync(committed, copy, { recursive: true });
   const argsOf = { escape: ['escape', '--redecide', id], agent: ['agent', '--redecide', id], report: ['report', '--run', id] };
   for (const step of steps) {
+    if (step === 'anchored') {
+      const want = anchoredHash(committed);
+      const got = `0x${createHash('sha256')
+        .update(readFileSync(join(committed, 'routing-report.md')))
+        .digest('hex')}`;
+      if (got !== want) {
+        console.log(`DIFFERENT: runs/${id}/routing-report.md: SHA-256 ${got}, but the evidence step anchored ${want}`);
+        rmSync(scratch, { recursive: true, force: true });
+        return 1;
+      }
+      console.error(`check-rerender: ${id}: routing-report.md is the anchored file (SHA-256 ${got}); not re-rendered`);
+      continue;
+    }
     if (step === 'identities') {
       const f = JSON.parse(readFileSync(join(copy, 'identities.json'), 'utf8'));
       writeFileSync(join(copy, 'identities.md'), report.identitiesMarkdown(f));
@@ -281,7 +315,9 @@ for (const id of ids) {
     failed++;
     console.log(`check-rerender: ${d} file(s) of runs/${id} differ after re-deciding from the committed files`);
   } else
-    console.log(`check-rerender: runs/${id}: ${steps.join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`);
+    console.log(
+      `check-rerender: runs/${id}: ${steps.map((x) => (x === 'anchored' ? 'report (anchored: its SHA-256 checked, not re-rendered)' : x)).join(', ')} re-made from the committed files; no difference beyond commit, timestamps and reassembled`,
+    );
 }
 if (broken) process.exit(2);
 if (failed) process.exit(1);

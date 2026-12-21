@@ -1,0 +1,73 @@
+{
+  "format": "airlock-reproduce/1",
+  "run_id": "20261221-195149",
+  "started": "2026-12-21T19:51:49.467Z",
+  "finished": "2026-12-21T20:54:57.563Z",
+  "key": true,
+  "tunnel_setup": {
+    "setup_ms": 14187,
+    "first_probe_ms": 14997,
+    "total_ms": 29184,
+    "generation": 1,
+    "at": "2026-12-21T19:52:22.507Z"
+  },
+  "stages": {
+    "up": {
+      "status": "done",
+      "started": "2026-12-21T19:51:49.470Z",
+      "seq_from": 2017,
+      "note": "tunnel ready after 29184 ms (build 14187 + first probe 14997), generation 1",
+      "finished": "2026-12-21T19:52:22.508Z",
+      "seq_to": 2016
+    },
+    "escape": {
+      "status": "done",
+      "started": "2026-12-21T19:52:22.508Z",
+      "seq_from": 2017,
+      "note": "PASS; box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+      "finished": "2026-12-21T20:13:17.819Z",
+      "seq_to": 2228
+    },
+    "agent": {
+      "status": "done",
+      "started": "2026-12-21T20:13:17.820Z",
+      "seq_from": 2229,
+      "note": "PASS; ok 0, skipped 1, failed 4",
+      "finished": "2026-12-21T20:32:04.826Z",
+      "seq_to": 2489
+    },
+    "measure": {
+      "status": "done",
+      "started": "2026-12-21T20:32:04.829Z",
+      "seq_from": 2490,
+      "note": "source IP differs; 0 incomplete flow(s); identities: identity addresses differ (default 91.226.227.195; measure-a 94.16.119.148; measure-b 185.254.197.157)",
+      "finished": "2026-12-21T20:52:14.666Z",
+      "seq_to": 2657
+    },
+    "report": {
+      "status": "done",
+      "started": "2026-12-21T20:52:14.669Z",
+      "seq_from": 2658,
+      "pass": true,
+      "note": "641 flow lines; PASS, PASS, PASS, PASS",
+      "finished": "2026-12-21T20:52:15.047Z",
+      "seq_to": 2657
+    },
+    "evidence": {
+      "status": "done",
+      "started": "2026-12-21T20:52:15.048Z",
+      "seq_from": 2658,
+      "note": "failed",
+      "finished": "2026-12-21T20:54:57.092Z",
+      "seq_to": 2681
+    },
+    "down": {
+      "status": "done",
+      "started": "2026-12-21T20:54:57.092Z",
+      "seq_from": 2682,
+      "note": "containers removed",
+      "finished": "2026-12-21T20:54:57.562Z",
+      "seq_to": 2681
+    }
+  }
+}

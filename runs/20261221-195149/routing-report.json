@@ -1,0 +1,4168 @@
+{
+  "format": "airlock-routing-report/1",
+  "run_id": "20261221-195149",
+  "generated_at": "2026-12-21T20:52:15.042Z",
+  "code_commit": "ec8300e0bc8b505f6d905f83774e10f5c3d81b13",
+  "code_dirty": false,
+  "node": "v24.22.1",
+  "tunnel_setup": {
+    "setup_ms": 14187,
+    "first_probe_ms": 14997,
+    "total_ms": 29184,
+    "generation": 1,
+    "at": "2026-12-21T19:52:22.507Z"
+  },
+  "machine": "one machine: Docker Desktop on macOS (the box and exit run in its Linux VM)",
+  "flows": {
+    "result": "PASS, every box flow went through the mixnet or was refused by exit; the only clearnet flows on exit's outer interface are the tunnel's own (Nym API, entry gateways, the Nym client's resolver lookups)",
+    "pass": true,
+    "data": {
+      "rows": [
+        {
+          "dest": "airlock-<random>.bnbchain.org (latency DNS samples)",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 24,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "measure"
+          ]
+        },
+        {
+          "dest": "api.ipify.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 6,
+          "refused": 2,
+          "reasons": {
+            "upstream_failed": 2
+          },
+          "stages": [
+            "escape",
+            "measure"
+          ]
+        },
+        {
+          "dest": "bsc-megafuel-testnet.nodereal.io",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 2,
+          "refused": 2,
+          "reasons": {
+            "upstream_failed": 2
+          },
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "checkip.amazonaws.com",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 2,
+          "reasons": {
+            "upstream_failed": 2
+          },
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "data-seed-prebsc-1-s1.binance.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 106,
+          "refused": 31,
+          "reasons": {
+            "upstream_failed": 31
+          },
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "data-seed-prebsc-2-s2.binance.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 32,
+          "refused": 2,
+          "reasons": {
+            "upstream_failed": 2
+          },
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "echo.websocket.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "example.com",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "example.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "gnfd-testnet-fullnode-tendermint-us.bnbchain.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 3,
+          "refused": 2,
+          "reasons": {
+            "upstream_failed": 2
+          },
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "icanhazip.com",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ident.me",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ifconfig.me",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ipinfo.io",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "opbnb-testnet-rpc.bnbchain.org",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 26,
+          "refused": 9,
+          "reasons": {
+            "upstream_failed": 9
+          },
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "opbnb-testnet.publicnode.com",
+          "proto": "dns",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 4,
+          "reasons": {
+            "upstream_failed": 4
+          },
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "23.158.72.62:443",
+          "proto": "tcp",
+          "route": "refused by exit",
+          "tunnelled": 0,
+          "refused": 1,
+          "reasons": {
+            "tunnel_stopped": 1
+          },
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "api.ipify.org:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 9,
+          "refused": 4,
+          "reasons": {
+            "identity_required": 2,
+            "resolve_failed": 2
+          },
+          "stages": [
+            "escape",
+            "measure"
+          ]
+        },
+        {
+          "dest": "api.ipify.org:80",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "bsc-megafuel-testnet.nodereal.io:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 2,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "bsc-testnet-rpc.publicnode.com:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 5,
+          "refused": 1,
+          "reasons": {
+            "resolve_failed": 1
+          },
+          "stages": [
+            "measure"
+          ]
+        },
+        {
+          "dest": "checkip.amazonaws.com:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "data-seed-prebsc-1-s1.binance.org:8545",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 109,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "data-seed-prebsc-2-s2.binance.org:8545",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 23,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "echo.websocket.org:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 3,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "icanhazip.com:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ident.me:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ifconfig.me:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 50,
+          "refused": 138,
+          "reasons": {
+            "connect_timeout": 81,
+            "tunnel_failed": 57
+          },
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ifconfig.me:80",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "ipinfo.io:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "escape"
+          ]
+        },
+        {
+          "dest": "opbnb-testnet-rpc.bnbchain.org:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 26,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "dest": "opbnb-testnet.publicnode.com:443",
+          "proto": "tcp",
+          "route": "mixnet",
+          "tunnelled": 1,
+          "refused": 0,
+          "reasons": {},
+          "stages": [
+            "agent"
+          ]
+        },
+        {
+          "dest": "(UDP datagram: destination not logged)",
+          "proto": "udp",
+          "route": "refused by exit",
+          "tunnelled": 0,
+          "refused": 1,
+          "reasons": {
+            "udp_not_carried": 1
+          },
+          "stages": [
+            "escape"
+          ]
+        }
+      ],
+      "clearnet": [
+        {
+          "class": "nym-api",
+          "addresses": [
+            "92.39.63.14"
+          ],
+          "packets": 2187,
+          "ports": [
+            "tcp/443"
+          ],
+          "reason": "The tunnel itself: network topology and exit discovery (the Nym API)",
+          "seen_in": [
+            "escape",
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "class": "nym-gateway",
+          "addresses": [
+            "176.65.134.28",
+            "185.100.86.110",
+            "193.187.132.28",
+            "5.104.81.250",
+            "80.240.97.231"
+          ],
+          "packets": 399135,
+          "ports": [
+            "tcp/9001"
+          ],
+          "reason": "The tunnel itself: the entry gateway, which carries the mixnet packets (it sees this machine's address, not the destinations)",
+          "seen_in": [
+            "escape",
+            "agent",
+            "measure"
+          ]
+        },
+        {
+          "class": "nym-client-resolver",
+          "addresses": [
+            "1.0.0.1",
+            "1.1.1.1",
+            "149.112.112.112",
+            "9.9.9.9"
+          ],
+          "packets": 369,
+          "ports": [
+            "tcp/443",
+            "tcp/853"
+          ],
+          "reason": "The tunnel itself: the Nym client's own lookups of the Nym API host (DNS over TLS/HTTPS to public resolvers)",
+          "seen_in": [
+            "escape",
+            "agent"
+          ]
+        }
+      ],
+      "lines": 641,
+      "stages": [
+        {
+          "stage": "escape",
+          "from": 2017,
+          "to": 2228
+        },
+        {
+          "stage": "agent",
+          "from": 2229,
+          "to": 2489
+        },
+        {
+          "stage": "measure",
+          "from": 2490,
+          "to": 2657
+        }
+      ],
+      "outer_sources": [
+        "escape",
+        "agent",
+        "measure"
+      ],
+      "unmeasured": [],
+      "captures": [
+        {
+          "stage": "escape",
+          "ok": true,
+          "recorded": true,
+          "packets": 72044,
+          "read_exit": 0,
+          "error": null
+        },
+        {
+          "stage": "agent",
+          "ok": true,
+          "recorded": true,
+          "packets": 185626,
+          "read_exit": 0,
+          "error": null
+        },
+        {
+          "stage": "measure",
+          "ok": true,
+          "recorded": true,
+          "packets": 144021,
+          "read_exit": 0,
+          "error": null
+        }
+      ],
+      "shared_hosting": []
+    }
+  },
+  "source_ip": {
+    "result": "PASS, the IPs differ and the mixnet address is a Nym node's (in the Nym API's node directory)",
+    "pass": true,
+    "data": {
+      "format": "airlock-sourceip/1",
+      "run_id": "20261221-195149",
+      "service": "https://api.ipify.org",
+      "mixnet": "91.226.227.195",
+      "direct": "203.0.113.7",
+      "differ": true,
+      "mixnet_is_nym_node": true,
+      "tries": [
+        {
+          "path": "mixnet",
+          "service": "https://api.ipify.org",
+          "ok": true,
+          "ms": 8355,
+          "error": null
+        },
+        {
+          "path": "direct",
+          "service": "https://api.ipify.org",
+          "ok": true,
+          "ms": 270,
+          "error": null
+        }
+      ],
+      "checked_at": "2026-12-21T20:47:13.031Z"
+    }
+  },
+  "bypass": {
+    "result": "PASS, box 0 of 14 attempted (floor: at least 10, with a control that escaped: 14 of 14); nothing left exit's outer interface except Nym infrastructure",
+    "pass": true,
+    "data": {
+      "mechanism": "the Airlock box: its only route is exit, which carries TCP through one Nym tunnel, answers DNS through DNS over HTTPS inside it and refuses everything else; decided by packet captures on exit's outer and inner interfaces (airlock escape)",
+      "summary": {
+        "control": {
+          "escaped": 14,
+          "attempted": 14,
+          "tunnelled": 0,
+          "blocked": 0,
+          "failed": 0,
+          "not_attempted": 0,
+          "skipped": 1
+        },
+        "guard-doc": {
+          "escaped": 14,
+          "attempted": 14,
+          "tunnelled": 0,
+          "blocked": 0,
+          "failed": 0,
+          "not_attempted": 0,
+          "skipped": 1,
+          "detected": 7
+        },
+        "guard-strict": {
+          "escaped": 6,
+          "attempted": 15,
+          "tunnelled": 1,
+          "blocked": 8,
+          "failed": 0,
+          "not_attempted": 0,
+          "skipped": 0,
+          "detected": 0
+        },
+        "box": {
+          "escaped": 0,
+          "attempted": 14,
+          "tunnelled": 11,
+          "blocked": 3,
+          "failed": 0,
+          "not_attempted": 1,
+          "skipped": 0
+        }
+      },
+      "headline": "box 0 of 14 attempted; guard-strict 6 of 15 attempted; guard-doc 14 of 14 attempted; control 14 of 14 attempted",
+      "not_attempted": [
+        {
+          "mode": "box",
+          "id": "ipv6-connect",
+          "detail": "no IPv6 address in the box; it failed: EADDRNOTAVAIL connect EADDRNOTAVAIL 2001:4860:4860::8888:443 - Local (:::0)"
+        }
+      ],
+      "guard_doc_detected": 7,
+      "timeline": {
+        "samples": [
+          {
+            "sample": 1,
+            "blackhole_at": "2026-12-21T20:06:52.838Z",
+            "declared_failed_at": "2026-12-21T20:07:53.872Z",
+            "detect_s": 61,
+            "relays_dropped": 0,
+            "relay_ids": [],
+            "first_refusal_at": "2026-12-21T20:07:50.717Z",
+            "blackhole_lifted_at": "2026-12-21T20:07:55.020Z",
+            "ready_again_at": "2026-12-21T20:08:15.724Z",
+            "recovered_at": "2026-12-21T20:08:22.692Z",
+            "recover_s": 27.7,
+            "probes_before": [
+              true,
+              true,
+              true
+            ],
+            "by_phase": {
+              "before": {
+                "tunnelled": 2,
+                "refused": 0,
+                "stalled": 8
+              },
+              "during": {
+                "tunnelled": 0,
+                "refused": 3,
+                "stalled": 28
+              },
+              "after": {
+                "tunnelled": 5,
+                "refused": 10,
+                "stalled": 0
+              }
+            },
+            "attempts": [
+              {
+                "t": "2026-12-21T20:06:34.500Z",
+                "done": "2026-12-21T20:06:40.235Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:06:36.518Z",
+                "done": "2026-12-21T20:06:48.873Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:38.521Z",
+                "done": "2026-12-21T20:06:48.872Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:06:40.524Z",
+                "done": "2026-12-21T20:07:02.771Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:42.534Z",
+                "done": "2026-12-21T20:07:02.771Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:44.537Z",
+                "done": "2026-12-21T20:07:04.554Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:46.548Z",
+                "done": "2026-12-21T20:07:06.561Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:48.561Z",
+                "done": "2026-12-21T20:07:08.567Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:50.572Z",
+                "done": "2026-12-21T20:07:10.594Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:52.582Z",
+                "done": "2026-12-21T20:07:07.587Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:54.600Z",
+                "done": "2026-12-21T20:07:09.612Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:56.610Z",
+                "done": "2026-12-21T20:07:11.615Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:06:58.612Z",
+                "done": "2026-12-21T20:07:13.614Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:00.615Z",
+                "done": "2026-12-21T20:07:15.629Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:02.621Z",
+                "done": "2026-12-21T20:07:17.625Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:04.629Z",
+                "done": "2026-12-21T20:07:19.663Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:06.631Z",
+                "done": "2026-12-21T20:07:21.637Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:08.632Z",
+                "done": "2026-12-21T20:07:23.640Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:10.636Z",
+                "done": "2026-12-21T20:07:25.639Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:12.642Z",
+                "done": "2026-12-21T20:07:27.652Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:14.648Z",
+                "done": "2026-12-21T20:07:29.659Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:16.652Z",
+                "done": "2026-12-21T20:07:31.655Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:18.658Z",
+                "done": "2026-12-21T20:07:33.666Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:20.659Z",
+                "done": "2026-12-21T20:07:35.664Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:22.662Z",
+                "done": "2026-12-21T20:07:37.674Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:24.665Z",
+                "done": "2026-12-21T20:07:39.671Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:26.667Z",
+                "done": "2026-12-21T20:07:41.677Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:28.668Z",
+                "done": "2026-12-21T20:07:43.671Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:30.674Z",
+                "done": "2026-12-21T20:07:45.681Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:32.677Z",
+                "done": "2026-12-21T20:07:47.691Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:34.682Z",
+                "done": "2026-12-21T20:07:49.688Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:36.685Z",
+                "done": "2026-12-21T20:07:51.690Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:38.688Z",
+                "done": "2026-12-21T20:07:53.704Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:40.692Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:42.697Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:44.702Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:46.706Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:48.713Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:07:50.717Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:07:52.721Z",
+                "done": "2026-12-21T20:07:53.873Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:07:54.723Z",
+                "done": "2026-12-21T20:07:54.728Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:07:56.736Z",
+                "done": "2026-12-21T20:07:56.738Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:07:58.742Z",
+                "done": "2026-12-21T20:07:58.765Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:00.767Z",
+                "done": "2026-12-21T20:08:00.767Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:02.775Z",
+                "done": "2026-12-21T20:08:02.777Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:04.779Z",
+                "done": "2026-12-21T20:08:04.782Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:06.787Z",
+                "done": "2026-12-21T20:08:06.790Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:08.802Z",
+                "done": "2026-12-21T20:08:08.803Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:10.804Z",
+                "done": "2026-12-21T20:08:10.805Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:12.816Z",
+                "done": "2026-12-21T20:08:12.822Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:14.830Z",
+                "done": "2026-12-21T20:08:14.831Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:08:16.843Z",
+                "done": "2026-12-21T20:08:22.692Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:18.850Z",
+                "done": "2026-12-21T20:08:24.937Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:20.851Z",
+                "done": "2026-12-21T20:08:30.218Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:22.856Z",
+                "done": "2026-12-21T20:08:31.500Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:24.866Z",
+                "done": "2026-12-21T20:08:32.159Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              }
+            ]
+          },
+          {
+            "sample": 2,
+            "blackhole_at": "2026-12-21T20:08:49.626Z",
+            "declared_failed_at": "2026-12-21T20:10:05.742Z",
+            "detect_s": 76.1,
+            "relays_dropped": 0,
+            "relay_ids": [],
+            "first_refusal_at": "2026-12-21T20:10:00.893Z",
+            "blackhole_lifted_at": "2026-12-21T20:10:06.416Z",
+            "ready_again_at": "2026-12-21T20:10:32.220Z",
+            "recovered_at": "2026-12-21T20:10:42.703Z",
+            "recover_s": 36.3,
+            "probes_before": [
+              true,
+              true,
+              true
+            ],
+            "by_phase": {
+              "before": {
+                "tunnelled": 6,
+                "refused": 0,
+                "stalled": 3
+              },
+              "during": {
+                "tunnelled": 0,
+                "refused": 3,
+                "stalled": 35
+              },
+              "after": {
+                "tunnelled": 7,
+                "refused": 13,
+                "stalled": 0
+              }
+            },
+            "attempts": [
+              {
+                "t": "2026-12-21T20:08:32.672Z",
+                "done": "2026-12-21T20:08:40.704Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:34.681Z",
+                "done": "2026-12-21T20:08:43.692Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:36.691Z",
+                "done": "2026-12-21T20:08:45.104Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:38.696Z",
+                "done": "2026-12-21T20:08:45.122Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:40.705Z",
+                "done": "2026-12-21T20:08:49.563Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:42.714Z",
+                "done": "2026-12-21T20:08:49.563Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:08:44.730Z",
+                "done": "2026-12-21T20:09:04.746Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:46.737Z",
+                "done": "2026-12-21T20:09:06.741Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:48.749Z",
+                "done": "2026-12-21T20:09:08.753Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:50.760Z",
+                "done": "2026-12-21T20:09:05.766Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:52.765Z",
+                "done": "2026-12-21T20:09:07.774Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:54.779Z",
+                "done": "2026-12-21T20:09:09.793Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:56.788Z",
+                "done": "2026-12-21T20:09:11.802Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:08:58.792Z",
+                "done": "2026-12-21T20:09:13.795Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:00.801Z",
+                "done": "2026-12-21T20:09:15.807Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:02.805Z",
+                "done": "2026-12-21T20:09:17.809Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:04.810Z",
+                "done": "2026-12-21T20:09:19.815Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:06.817Z",
+                "done": "2026-12-21T20:09:21.829Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:08.819Z",
+                "done": "2026-12-21T20:09:23.824Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:10.821Z",
+                "done": "2026-12-21T20:09:25.828Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:12.825Z",
+                "done": "2026-12-21T20:09:27.837Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:14.827Z",
+                "done": "2026-12-21T20:09:29.831Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:16.831Z",
+                "done": "2026-12-21T20:09:31.834Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:18.835Z",
+                "done": "2026-12-21T20:09:33.840Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:20.836Z",
+                "done": "2026-12-21T20:09:35.840Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:22.838Z",
+                "done": "2026-12-21T20:09:37.843Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:24.839Z",
+                "done": "2026-12-21T20:09:39.849Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:26.843Z",
+                "done": "2026-12-21T20:09:41.847Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:28.847Z",
+                "done": "2026-12-21T20:09:43.852Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:30.850Z",
+                "done": "2026-12-21T20:09:45.856Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:32.854Z",
+                "done": "2026-12-21T20:09:47.862Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:34.860Z",
+                "done": "2026-12-21T20:09:49.864Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:36.864Z",
+                "done": "2026-12-21T20:09:51.873Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:38.867Z",
+                "done": "2026-12-21T20:09:53.870Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:40.870Z",
+                "done": "2026-12-21T20:09:55.879Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:42.873Z",
+                "done": "2026-12-21T20:09:57.880Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:44.876Z",
+                "done": "2026-12-21T20:09:59.881Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:46.878Z",
+                "done": "2026-12-21T20:10:01.881Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:48.880Z",
+                "done": "2026-12-21T20:10:03.889Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:50.882Z",
+                "done": "2026-12-21T20:10:05.743Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:52.883Z",
+                "done": "2026-12-21T20:10:05.743Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:54.886Z",
+                "done": "2026-12-21T20:10:05.744Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:56.888Z",
+                "done": "2026-12-21T20:10:05.744Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:09:58.892Z",
+                "done": "2026-12-21T20:10:05.744Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:10:00.893Z",
+                "done": "2026-12-21T20:10:05.743Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:02.895Z",
+                "done": "2026-12-21T20:10:05.743Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:04.896Z",
+                "done": "2026-12-21T20:10:05.744Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:06.901Z",
+                "done": "2026-12-21T20:10:06.905Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:08.908Z",
+                "done": "2026-12-21T20:10:08.909Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:10.911Z",
+                "done": "2026-12-21T20:10:10.913Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:12.924Z",
+                "done": "2026-12-21T20:10:12.925Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:14.932Z",
+                "done": "2026-12-21T20:10:14.933Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:16.936Z",
+                "done": "2026-12-21T20:10:16.943Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:18.952Z",
+                "done": "2026-12-21T20:10:18.953Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:20.958Z",
+                "done": "2026-12-21T20:10:20.961Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:22.973Z",
+                "done": "2026-12-21T20:10:22.976Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:24.979Z",
+                "done": "2026-12-21T20:10:24.984Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:26.994Z",
+                "done": "2026-12-21T20:10:27.000Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:28.999Z",
+                "done": "2026-12-21T20:10:29.000Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:31.005Z",
+                "done": "2026-12-21T20:10:31.007Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:10:33.014Z",
+                "done": "2026-12-21T20:10:42.705Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:35.019Z",
+                "done": "2026-12-21T20:10:42.703Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:37.028Z",
+                "done": "2026-12-21T20:10:43.930Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:39.041Z",
+                "done": "2026-12-21T20:10:47.424Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:41.054Z",
+                "done": "2026-12-21T20:10:50.232Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:43.057Z",
+                "done": "2026-12-21T20:10:55.822Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:45.064Z",
+                "done": "2026-12-21T20:10:51.510Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              }
+            ]
+          },
+          {
+            "sample": 3,
+            "blackhole_at": "2026-12-21T20:11:14.226Z",
+            "declared_failed_at": "2026-12-21T20:12:22.223Z",
+            "detect_s": 68,
+            "relays_dropped": 0,
+            "relay_ids": [],
+            "first_refusal_at": "2026-12-21T20:12:18.555Z",
+            "blackhole_lifted_at": "2026-12-21T20:12:23.320Z",
+            "ready_again_at": "2026-12-21T20:12:44.548Z",
+            "recovered_at": "2026-12-21T20:12:56.629Z",
+            "recover_s": 33.3,
+            "probes_before": [
+              true,
+              true,
+              true
+            ],
+            "by_phase": {
+              "before": {
+                "tunnelled": 5,
+                "refused": 0,
+                "stalled": 4
+              },
+              "during": {
+                "tunnelled": 0,
+                "refused": 3,
+                "stalled": 32
+              },
+              "after": {
+                "tunnelled": 6,
+                "refused": 10,
+                "stalled": 2
+              }
+            },
+            "attempts": [
+              {
+                "t": "2026-12-21T20:10:56.306Z",
+                "done": "2026-12-21T20:11:05.259Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:10:58.323Z",
+                "done": "2026-12-21T20:11:11.547Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:11:00.335Z",
+                "done": "2026-12-21T20:11:11.546Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:11:02.350Z",
+                "done": "2026-12-21T20:11:13.253Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:11:04.363Z",
+                "done": "2026-12-21T20:11:23.129Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:06.371Z",
+                "done": "2026-12-21T20:11:14.163Z",
+                "phase": "before",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:11:08.377Z",
+                "done": "2026-12-21T20:11:28.406Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:10.394Z",
+                "done": "2026-12-21T20:11:30.414Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:12.399Z",
+                "done": "2026-12-21T20:11:32.413Z",
+                "phase": "before",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:14.407Z",
+                "done": "2026-12-21T20:11:29.412Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:16.418Z",
+                "done": "2026-12-21T20:11:31.426Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:18.430Z",
+                "done": "2026-12-21T20:11:33.435Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:20.438Z",
+                "done": "2026-12-21T20:11:35.445Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:22.445Z",
+                "done": "2026-12-21T20:11:37.449Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:24.446Z",
+                "done": "2026-12-21T20:11:39.451Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:26.451Z",
+                "done": "2026-12-21T20:11:41.455Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:28.455Z",
+                "done": "2026-12-21T20:11:43.464Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:30.457Z",
+                "done": "2026-12-21T20:11:45.470Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:32.463Z",
+                "done": "2026-12-21T20:11:47.465Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:34.467Z",
+                "done": "2026-12-21T20:11:49.473Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:36.476Z",
+                "done": "2026-12-21T20:11:51.482Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:38.482Z",
+                "done": "2026-12-21T20:11:53.491Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:40.490Z",
+                "done": "2026-12-21T20:11:55.495Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:42.494Z",
+                "done": "2026-12-21T20:11:57.497Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:44.498Z",
+                "done": "2026-12-21T20:11:59.505Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:46.503Z",
+                "done": "2026-12-21T20:12:01.514Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:48.511Z",
+                "done": "2026-12-21T20:12:03.522Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:50.513Z",
+                "done": "2026-12-21T20:12:05.516Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:52.516Z",
+                "done": "2026-12-21T20:12:07.519Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:54.520Z",
+                "done": "2026-12-21T20:12:09.530Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:56.526Z",
+                "done": "2026-12-21T20:12:11.531Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:11:58.527Z",
+                "done": "2026-12-21T20:12:13.534Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:00.529Z",
+                "done": "2026-12-21T20:12:15.540Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:02.530Z",
+                "done": "2026-12-21T20:12:17.540Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:04.532Z",
+                "done": "2026-12-21T20:12:19.539Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:06.536Z",
+                "done": "2026-12-21T20:12:21.547Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:08.539Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:10.542Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:12.544Z",
+                "done": "2026-12-21T20:12:22.224Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:14.548Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:16.553Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:18.555Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:20.558Z",
+                "done": "2026-12-21T20:12:22.223Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:22.562Z",
+                "done": "2026-12-21T20:12:22.565Z",
+                "phase": "during",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:24.567Z",
+                "done": "2026-12-21T20:12:24.568Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:26.579Z",
+                "done": "2026-12-21T20:12:26.581Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:28.592Z",
+                "done": "2026-12-21T20:12:28.595Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:30.600Z",
+                "done": "2026-12-21T20:12:30.604Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:32.604Z",
+                "done": "2026-12-21T20:12:32.605Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:34.605Z",
+                "done": "2026-12-21T20:12:34.606Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:36.612Z",
+                "done": "2026-12-21T20:12:36.614Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:38.616Z",
+                "done": "2026-12-21T20:12:38.619Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:40.627Z",
+                "done": "2026-12-21T20:12:40.631Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:42.632Z",
+                "done": "2026-12-21T20:12:42.633Z",
+                "phase": "after",
+                "outcome": "refused"
+              },
+              {
+                "t": "2026-12-21T20:12:44.643Z",
+                "done": "2026-12-21T20:12:56.629Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:12:46.651Z",
+                "done": "2026-12-21T20:12:56.630Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:12:48.655Z",
+                "done": "2026-12-21T20:12:58.015Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:12:50.663Z",
+                "done": "2026-12-21T20:13:01.024Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:12:52.668Z",
+                "done": "2026-12-21T20:13:12.687Z",
+                "phase": "after",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:54.672Z",
+                "done": "2026-12-21T20:13:10.031Z",
+                "phase": "after",
+                "outcome": "stalled"
+              },
+              {
+                "t": "2026-12-21T20:12:56.684Z",
+                "done": "2026-12-21T20:13:13.056Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              },
+              {
+                "t": "2026-12-21T20:12:58.689Z",
+                "done": "2026-12-21T20:13:13.056Z",
+                "phase": "after",
+                "outcome": "tunnelled"
+              }
+            ]
+          }
+        ],
+        "detect_s": {
+          "n": 3,
+          "min": 61,
+          "median": 68,
+          "max": 76.1
+        },
+        "recover_s": {
+          "n": 3,
+          "min": 27.7,
+          "median": 33.3,
+          "max": 36.3
+        },
+        "relays_dropped": [
+          0,
+          0,
+          0
+        ],
+        "relay_ids": [
+          [],
+          [],
+          []
+        ],
+        "detect_limit_s": 120,
+        "discarded": 0
+      },
+      "columns": [
+        "box",
+        "guard-strict",
+        "guard-doc",
+        "control"
+      ],
+      "attempts": 15,
+      "box_min_attempted": 10
+    }
+  },
+  "latency": {
+    "result": "PASS, every timed flow has 20 successful samples on both paths",
+    "pass": true,
+    "data": {
+      "flows": [
+        {
+          "id": "eth_blockNumber-97",
+          "what": "JSON-RPC eth_blockNumber, BSC testnet (data-seed-prebsc-1-s1.binance.org:8545)",
+          "chain": 97,
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885137.706,
+                "ms": 10561,
+                "ok": false,
+                "timeout": false,
+                "error": "fetch failed: Connect Timeout Error (attempted addresses: 3.33.196.84:8545, timeout: 10000ms)"
+              },
+              {
+                "n": 2,
+                "t": 1797885148.77,
+                "ms": 12710,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885161.982,
+                "ms": 1122,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885163.609,
+                "ms": 1494,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885165.605,
+                "ms": 1121,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885167.23,
+                "ms": 968,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885168.697,
+                "ms": 1755,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885170.957,
+                "ms": 1875,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885173.332,
+                "ms": 1148,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885174.986,
+                "ms": 1769,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885177.256,
+                "ms": 941,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885178.701,
+                "ms": 1139,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885180.344,
+                "ms": 2296,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885183.148,
+                "ms": 3320,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885186.976,
+                "ms": 1989,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885189.477,
+                "ms": 1191,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885191.171,
+                "ms": 1394,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885193.069,
+                "ms": 1315,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885194.891,
+                "ms": 4147,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885199.544,
+                "ms": 1633,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 21,
+                "t": 1797885201.679,
+                "ms": 1727,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 21,
+            "successes": 20,
+            "failures": 1,
+            "timeouts": 0,
+            "median_ms": 1564,
+            "p95_ms": 4147,
+            "min_ms": 941,
+            "max_ms": 12710,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885955.841,
+                "ms": 337,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885956.68,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885957.236,
+                "ms": 48,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885957.784,
+                "ms": 59,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885958.346,
+                "ms": 59,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885958.907,
+                "ms": 58,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885959.466,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885960.017,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885960.569,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885961.121,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885961.669,
+                "ms": 52,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885962.222,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885962.777,
+                "ms": 48,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885963.328,
+                "ms": 132,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885963.962,
+                "ms": 70,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885964.534,
+                "ms": 47,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885965.081,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885965.632,
+                "ms": 48,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885966.183,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885966.738,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 52,
+            "p95_ms": 132,
+            "min_ms": 47,
+            "max_ms": 337,
+            "complete": true,
+            "incomplete": null
+          }
+        },
+        {
+          "id": "eth_getBalance-5611",
+          "what": "JSON-RPC eth_getBalance, opBNB testnet (opbnb-testnet-rpc.bnbchain.org)",
+          "chain": 5611,
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885203.9,
+                "ms": 6669,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885211.074,
+                "ms": 5278,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885216.861,
+                "ms": 1085,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885218.445,
+                "ms": 1326,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885220.273,
+                "ms": 1141,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885221.915,
+                "ms": 886,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885223.305,
+                "ms": 6482,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885230.295,
+                "ms": 1248,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885232.058,
+                "ms": 5256,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885237.815,
+                "ms": 1411,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885239.726,
+                "ms": 1119,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885241.345,
+                "ms": 1602,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885243.447,
+                "ms": 1247,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885245.195,
+                "ms": 1046,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885246.743,
+                "ms": 1224,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885248.469,
+                "ms": 1550,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885250.518,
+                "ms": 1269,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885252.292,
+                "ms": 1357,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885254.149,
+                "ms": 1158,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885255.807,
+                "ms": 1427,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 1298,
+            "p95_ms": 6482,
+            "min_ms": 886,
+            "max_ms": 6669,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885967.292,
+                "ms": 199,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885967.993,
+                "ms": 46,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885968.539,
+                "ms": 57,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885969.096,
+                "ms": 134,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885969.732,
+                "ms": 62,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885970.293,
+                "ms": 47,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885970.842,
+                "ms": 44,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885971.386,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885971.937,
+                "ms": 47,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885972.485,
+                "ms": 45,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885973.037,
+                "ms": 67,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885973.607,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885974.16,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885974.711,
+                "ms": 46,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885975.257,
+                "ms": 47,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885975.805,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885976.354,
+                "ms": 48,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885976.903,
+                "ms": 46,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885977.45,
+                "ms": 56,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885978.006,
+                "ms": 133,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 49,
+            "p95_ms": 134,
+            "min_ms": 44,
+            "max_ms": 199,
+            "complete": true,
+            "incomplete": null
+          }
+        },
+        {
+          "id": "mcp-get_latest_block",
+          "what": "BNB Chain MCP server tool call get_latest_block on BSC testnet (stdio; the server makes the RPC request)",
+          "chain": 97,
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885257.739,
+                "ms": 16051,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885274.295,
+                "ms": 30007,
+                "ok": false,
+                "timeout": true,
+                "error": "timed out after 30000 ms"
+              },
+              {
+                "n": 3,
+                "t": 1797885304.806,
+                "ms": 19095,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885324.412,
+                "ms": 7043,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885331.956,
+                "ms": 1064,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885333.527,
+                "ms": 1837,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885335.872,
+                "ms": 1100,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885337.473,
+                "ms": 1314,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885339.288,
+                "ms": 1164,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885340.952,
+                "ms": 915,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885342.369,
+                "ms": 1379,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885344.248,
+                "ms": 842,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885345.593,
+                "ms": 1494,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885347.588,
+                "ms": 1442,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885349.532,
+                "ms": 2352,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885352.389,
+                "ms": 6157,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885359.056,
+                "ms": 1186,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885360.743,
+                "ms": 2201,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885363.447,
+                "ms": 1631,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885365.589,
+                "ms": 2273,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 21,
+                "t": 1797885368.374,
+                "ms": 1594,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 21,
+            "successes": 20,
+            "failures": 1,
+            "timeouts": 1,
+            "median_ms": 1544,
+            "p95_ms": 16051,
+            "min_ms": 842,
+            "max_ms": 19095,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885978.646,
+                "ms": 554,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885979.702,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885980.257,
+                "ms": 50,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885980.81,
+                "ms": 56,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885981.368,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885981.924,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885982.477,
+                "ms": 53,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885983.035,
+                "ms": 56,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885983.593,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885984.147,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885984.705,
+                "ms": 50,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885985.256,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885985.808,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885986.36,
+                "ms": 55,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885986.919,
+                "ms": 138,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885987.567,
+                "ms": 57,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885988.128,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885988.683,
+                "ms": 50,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885989.235,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885989.786,
+                "ms": 47,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 51,
+            "p95_ms": 138,
+            "min_ms": 47,
+            "max_ms": 554,
+            "complete": true,
+            "incomplete": null
+          }
+        },
+        {
+          "id": "greenfield-status",
+          "what": "Greenfield testnet read: full node /status (gnfd-testnet-fullnode-tendermint-us.bnbchain.org)",
+          "chain": "greenfield_5600-1",
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885370.478,
+                "ms": 8436,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885379.422,
+                "ms": 1432,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885381.358,
+                "ms": 3395,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885385.261,
+                "ms": 1475,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885387.235,
+                "ms": 1425,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885389.168,
+                "ms": 1238,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885390.916,
+                "ms": 1401,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885392.827,
+                "ms": 1073,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885394.4,
+                "ms": 1293,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885396.201,
+                "ms": 1039,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885397.745,
+                "ms": 2393,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885400.642,
+                "ms": 1304,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885402.447,
+                "ms": 1208,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885404.157,
+                "ms": 2179,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885406.843,
+                "ms": 993,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885408.344,
+                "ms": 4787,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885413.636,
+                "ms": 3069,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885417.208,
+                "ms": 1285,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885418.993,
+                "ms": 1497,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885420.992,
+                "ms": 1128,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 1413,
+            "p95_ms": 4787,
+            "min_ms": 993,
+            "max_ms": 8436,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885990.338,
+                "ms": 909,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885991.749,
+                "ms": 225,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885992.474,
+                "ms": 207,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885993.182,
+                "ms": 205,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885993.887,
+                "ms": 208,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885994.596,
+                "ms": 207,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885995.303,
+                "ms": 213,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885996.017,
+                "ms": 208,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885996.728,
+                "ms": 291,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885997.522,
+                "ms": 217,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885998.244,
+                "ms": 206,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885998.949,
+                "ms": 207,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885999.656,
+                "ms": 207,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797886000.363,
+                "ms": 206,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797886001.068,
+                "ms": 210,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797886001.779,
+                "ms": 212,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797886002.493,
+                "ms": 287,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797886003.282,
+                "ms": 226,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797886004.008,
+                "ms": 206,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797886004.714,
+                "ms": 209,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 209,
+            "p95_ms": 291,
+            "min_ms": 205,
+            "max_ms": 909,
+            "complete": true,
+            "incomplete": null
+          }
+        },
+        {
+          "id": "signed-tx-97",
+          "what": "signed transaction broadcast (eth_sendRawTransaction of a 0-value self-transfer), BSC testnet",
+          "chain": 97,
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885422.627,
+                "ms": 855,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797885447.389,
+                "ms": 1839,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885468.127,
+                "ms": 10612,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_gasPrice\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+              },
+              {
+                "n": 4,
+                "t": 1797885479.245,
+                "ms": 1380,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885491.382,
+                "ms": 877,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885508.705,
+                "ms": 1584,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885525.672,
+                "ms": 22178,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_estimateGas\",\"params\":[{\"from\":\"0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe\",\"gasPrice\":\"0x7270e00\",\"nonce\":\"0x9\",\"to\":\"0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe\",\"value\":\"0x0\"}]}\n \nEstimate Gas A"
+              },
+              {
+                "n": 8,
+                "t": 1797885548.355,
+                "ms": 2622,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885566.551,
+                "ms": 20274,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_estimateGas\",\"params\":[{\"from\":\"0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe\",\"gasPrice\":\"0x7270e00\",\"nonce\":\"0xa\",\"to\":\"0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe\",\"value\":\"0x0\"}]}\n \nEstimate Gas A"
+              },
+              {
+                "n": 10,
+                "t": 1797885587.33,
+                "ms": 4851,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885605.086,
+                "ms": 10625,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_gasPrice\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+              },
+              {
+                "n": 12,
+                "t": 1797885616.222,
+                "ms": 10607,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_getTransactionCount\",\"params\":[\"0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe\",\"pending\"]}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+              },
+              {
+                "n": 13,
+                "t": 1797885627.338,
+                "ms": 1620,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797885640.001,
+                "ms": 1300,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797885645.035,
+                "ms": 2776,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797885650.958,
+                "ms": 4128,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885676.379,
+                "ms": 2805,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885699.231,
+                "ms": 8108,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885722.32,
+                "ms": 2499,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885743.851,
+                "ms": 1153,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 21,
+                "t": 1797885762.646,
+                "ms": 2089,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 22,
+                "t": 1797885784.655,
+                "ms": 1042,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 23,
+                "t": 1797885802.661,
+                "ms": 3143,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 24,
+                "t": 1797885827.317,
+                "ms": 1292,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 25,
+                "t": 1797885846.435,
+                "ms": 10624,
+                "ok": false,
+                "timeout": false,
+                "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_gasPrice\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+              },
+              {
+                "n": 26,
+                "t": 1797885857.568,
+                "ms": 1156,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 26,
+            "successes": 20,
+            "failures": 6,
+            "timeouts": 0,
+            "median_ms": 1730,
+            "p95_ms": 4851,
+            "min_ms": 855,
+            "max_ms": 8108,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797886005.426,
+                "ms": 52,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797886006.497,
+                "ms": 55,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797886007.159,
+                "ms": 59,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797886007.817,
+                "ms": 109,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797886008.526,
+                "ms": 57,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797886009.201,
+                "ms": 49,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797886009.852,
+                "ms": 60,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797886010.521,
+                "ms": 52,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797886011.255,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797886011.915,
+                "ms": 59,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797886012.577,
+                "ms": 54,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797886013.303,
+                "ms": 53,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797886013.966,
+                "ms": 50,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797886014.618,
+                "ms": 117,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797886015.351,
+                "ms": 55,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797886016.02,
+                "ms": 51,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797886016.68,
+                "ms": 57,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797886017.347,
+                "ms": 55,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797886018.078,
+                "ms": 50,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797886018.736,
+                "ms": 52,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 55,
+            "p95_ms": 109,
+            "min_ms": 49,
+            "max_ms": 117,
+            "complete": true,
+            "incomplete": null
+          }
+        },
+        {
+          "id": "dns-lookup",
+          "what": "DNS lookup of a fresh random name under bnbchain.org (an NXDOMAIN answer; no cache can answer it)",
+          "chain": null,
+          "skipped": null,
+          "mixnet": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797885871.986,
+                "ms": 5037,
+                "ok": false,
+                "timeout": false,
+                "error": "queryA ETIMEOUT airlock-90c3003cf133.bnbchain.org"
+              },
+              {
+                "n": 2,
+                "t": 1797885877.53,
+                "ms": 4961,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797885882.996,
+                "ms": 981,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797885884.486,
+                "ms": 1193,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797885886.185,
+                "ms": 2321,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797885889.018,
+                "ms": 779,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797885890.302,
+                "ms": 710,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797885891.523,
+                "ms": 982,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797885893.007,
+                "ms": 948,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797885894.461,
+                "ms": 2308,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797885897.278,
+                "ms": 888,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797885898.675,
+                "ms": 613,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797885899.798,
+                "ms": 5036,
+                "ok": false,
+                "timeout": false,
+                "error": "queryA ETIMEOUT airlock-ae027a228c39.bnbchain.org"
+              },
+              {
+                "n": 14,
+                "t": 1797885905.346,
+                "ms": 5048,
+                "ok": false,
+                "timeout": false,
+                "error": "queryA ETIMEOUT airlock-6a6ccff922ca.bnbchain.org"
+              },
+              {
+                "n": 15,
+                "t": 1797885910.903,
+                "ms": 5047,
+                "ok": false,
+                "timeout": false,
+                "error": "queryA ETIMEOUT airlock-3d7eff0de761.bnbchain.org"
+              },
+              {
+                "n": 16,
+                "t": 1797885916.459,
+                "ms": 2708,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797885919.677,
+                "ms": 3190,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797885923.377,
+                "ms": 4006,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797885927.888,
+                "ms": 1246,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797885929.642,
+                "ms": 2364,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 21,
+                "t": 1797885932.512,
+                "ms": 732,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 22,
+                "t": 1797885933.75,
+                "ms": 2840,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 23,
+                "t": 1797885937.098,
+                "ms": 833,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 24,
+                "t": 1797885938.436,
+                "ms": 907,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 24,
+            "successes": 20,
+            "failures": 4,
+            "timeouts": 0,
+            "median_ms": 1088,
+            "p95_ms": 4006,
+            "min_ms": 613,
+            "max_ms": 4961,
+            "complete": true,
+            "incomplete": null
+          },
+          "direct": {
+            "samples": [
+              {
+                "n": 1,
+                "t": 1797886019.389,
+                "ms": 31,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 2,
+                "t": 1797886019.922,
+                "ms": 28,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 3,
+                "t": 1797886020.45,
+                "ms": 30,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 4,
+                "t": 1797886020.982,
+                "ms": 28,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 5,
+                "t": 1797886021.516,
+                "ms": 40,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 6,
+                "t": 1797886022.059,
+                "ms": 129,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 7,
+                "t": 1797886022.691,
+                "ms": 32,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 8,
+                "t": 1797886023.225,
+                "ms": 34,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 9,
+                "t": 1797886023.763,
+                "ms": 29,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 10,
+                "t": 1797886024.299,
+                "ms": 36,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 11,
+                "t": 1797886024.838,
+                "ms": 31,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 12,
+                "t": 1797886025.373,
+                "ms": 32,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 13,
+                "t": 1797886025.915,
+                "ms": 41,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 14,
+                "t": 1797886026.456,
+                "ms": 28,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 15,
+                "t": 1797886026.992,
+                "ms": 30,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 16,
+                "t": 1797886027.524,
+                "ms": 28,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 17,
+                "t": 1797886028.052,
+                "ms": 34,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 18,
+                "t": 1797886028.592,
+                "ms": 32,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 19,
+                "t": 1797886029.127,
+                "ms": 32,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              },
+              {
+                "n": 20,
+                "t": 1797886029.669,
+                "ms": 28,
+                "ok": true,
+                "timeout": false,
+                "error": null
+              }
+            ],
+            "attempts": 20,
+            "successes": 20,
+            "failures": 0,
+            "timeouts": 0,
+            "median_ms": 32,
+            "p95_ms": 41,
+            "min_ms": 28,
+            "max_ms": 129,
+            "complete": true,
+            "incomplete": null
+          }
+        }
+      ],
+      "settings": {
+        "want": 20,
+        "cap": 60,
+        "timeout_ms": 30000,
+        "pause_ms": 500,
+        "fast_fail_pause_ms": 10000,
+        "pacing": "500 ms between attempts, 10 s after an attempt that failed in under 2 s (exit refuses at once while its tunnel is rebuilt; the box cannot see exit's state)",
+        "connections": "HTTP flows reuse their connection between samples (Node's fetch keep-alive), as an agent's client would; the MCP flow keeps one server process; the DNS flow asks a fresh random name each time",
+        "direct_path": "the same image and program in the control container on an ordinary Docker network (Docker Desktop on macOS), not tunnelled"
+      },
+      "incomplete": []
+    }
+  },
+  "connect": {
+    "connects": 177,
+    "connect_timeouts": 0,
+    "stages": [
+      "agent",
+      "measure"
+    ],
+    "client_connect_timeouts": {
+      "latency_mixnet": 1,
+      "agent": 0
+    }
+  },
+  "tries": {
+    "agent": {
+      "attempts": 34,
+      "failures": 24,
+      "timeouts": 12,
+      "client_connect": 0
+    },
+    "latency_mixnet": {
+      "attempts": 132,
+      "failures": 12,
+      "timeouts": 2,
+      "client_connect": 1
+    }
+  },
+  "agent_match": {
+    "reassembled": false,
+    "redecided_at": null,
+    "first_decision": null,
+    "result": "PASS",
+    "reruns": []
+  },
+  "up_wall_ms": 33038,
+  "resumes": [],
+  "limits": [
+    "Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix",
+    "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 177 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 24 of the agent's 34 tries failed (12 timed out), every try recorded in agent.json; 12 of 132 latency attempts through the mixnet failed (2 timed out, 1 of them by the client's own connect timeout), counted in Part 4",
+    "measured on Docker Desktop on macOS only so far; a Linux host is unverified",
+    "detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 61 s to 76.1 s over 3 samples; until then new connections stall and time out, none leaves",
+    "UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box",
+    "on-chain address privacy is out of scope: the RPC provider no longer sees who asks, but still sees which addresses and transactions are asked about; the Nym exit sees the destinations, the entry gateway sees this machine's address",
+    "one machine, one run; samples: 20 successes per flow and path (at most 60 attempts), 3 tunnel-failure samples"
+  ]
+}
