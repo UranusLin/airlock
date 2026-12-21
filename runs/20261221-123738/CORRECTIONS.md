@@ -20,8 +20,12 @@ was counted in samples 1 and 2, and line 1807 in samples 2 and 3. The sum was
 is `tunnelled` with reason `tunnel_failed` and was logged between that
 sample's blackhole and its `ready_at`. A line counts in one sample at most,
 and sample windows must not overlap. A flow-log line is written when its flow
-ends, so the time it was logged is `t + ms_total`; the `seq` order of
-neighbouring lines confirms this.
+ends, so the time it was logged is `t + ms_total`. `t` is "when the
+connection was accepted" (`crates/airlock-exit/src/flowlog.rs`,
+`FlowRecord.t`), and `seq` is assigned when a line is written
+(`docs/exit.md`, Flow log). Here the `seq` order of neighbouring lines
+follows `t + ms_total`: for example, seq 1478, 1479 and 1480 were logged at
+12:52:55.779, 12:52:55.779 and 12:52:55.778.
 
 **What the files say now** (re-decided from the committed
 `observations.json` with `airlock escape --redecide`, commit `c80b916`;

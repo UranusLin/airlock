@@ -107,6 +107,17 @@ describe('reproduce', () => {
     expect(manifest(first.out, 'r6').resumes?.[0]?.previous_tunnel_setup?.total_ms).toBe(12000);
   });
 
+  it('resuming from report starts no tunnel, adds no resume entry and keeps the earlier tunnel_setup', async () => {
+    const first = setup({ report: async () => Promise.reject(new Error('report bug')) });
+    await expect(reproduce(first.d, { id: 'r9' })).rejects.toThrow();
+    const again = setup({ up: async () => ({ setup_ms: 1, first_probe_ms: 1, total_ms: 2, generation: 9, at: 'z' }) });
+    again.d.out = first.out;
+    const m = await reproduce(again.d, { id: 'r9', from: 'report' });
+    expect(again.ran).toEqual(['report 1-0', 'down']); // to = this fake log's seq now
+    expect(m.tunnel_setup?.total_ms).toBe(12000);
+    expect(m.resumes).toBeUndefined();
+  });
+
   it('exits non-zero when a part of the report is FAIL (the stage itself is done, and runs/latest still moves: failures are published)', async () => {
     const { d, out } = setup({ report: async () => ({ note: 'PASS, PASS, FAIL, PASS', pass: false }) });
     const m = await reproduce(d, { id: 'r7' });

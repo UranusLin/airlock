@@ -5,9 +5,9 @@
 // runs/<id>/reproduce.json as it ends, and progress to a log under the state
 // directory, so a run that fails late resumes with
 // `pnpm reproduce --from <stage> --run <id>` without redoing earlier stages.
-// `down` runs at the end whatever happened; so a resume first starts a new
-// tunnel (`up`) and records its setup, keeping the earlier one under
-// `resumes`. The exit status is non-zero when a stage failed or any part of
+// `down` runs at the end whatever happened; so a resume into escape, agent
+// or measure first starts a new tunnel (`up`) and records its setup, keeping
+// the earlier one under `resumes`. The exit status is non-zero when a stage failed or any part of
 // the report is FAIL.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -92,8 +92,10 @@ export async function reproduce(d: ReproduceDeps, o: ReproduceOpts): Promise<Man
   const save = () => writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
   save();
   const start = o.from ? STAGES.indexOf(o.from) : 0;
-  // `down` ended the earlier tunnel: a resume after `up` starts a new one, and the report states its setup.
-  const restart = start > STAGES.indexOf('up');
+  // `down` ended the earlier tunnel: a resume into a stage that measures through the tunnel (escape, agent,
+  // measure) starts a new one, and the report states its setup. From report or down nothing is measured, so
+  // no tunnel is started and tunnel_setup stays; evidence starts exit itself, if needed, without replacing it.
+  const restart = o.from === 'escape' || o.from === 'agent' || o.from === 'measure';
   if (restart && o.from) {
     m.resumes = [...(m.resumes ?? []), { from: o.from, at: iso(), previous_tunnel_setup: m.tunnel_setup }];
     save();

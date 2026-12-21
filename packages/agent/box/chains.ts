@@ -1,6 +1,8 @@
 // The three testnets the agent may touch, and nothing else. The list is an
-// allow list: any other chain id (mainnet or not) stops the agent before it
-// starts. Hosts are the ones the official tools use by default
+// allow list. The guard that counts is in tx.ts (`checkChain`): before
+// anything is signed, the chain id the RPC itself reports must be 97 or 5611
+// and the one expected. `assertTestnets` at start only checks this file's
+// own constants. Hosts are the ones the official tools use by default
 // (`@bnb-chain/mcp` 1.6.0 hardcodes its RPC endpoints; see docs/bnb-stack.md).
 
 export interface EvmChain {

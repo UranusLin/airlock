@@ -62,9 +62,11 @@ const iso = (s: number) => new Date(Math.round(s * 1000)).toISOString();
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /**
- * When exit wrote a flow line: `t` is when the flow opened, and a relay is
- * logged when it ends, `ms_total` later (docs/exit.md; the line's `seq`
- * follows this order).
+ * When exit wrote a flow line: `t` is when the connection was accepted
+ * (crates/airlock-exit/src/flowlog.rs, `FlowRecord.t`), and a line is written
+ * when its flow ends, `ms_total` later; `seq` is assigned when the line is
+ * written (docs/exit.md, Flow log), and the committed lines' `seq` order
+ * follows `t + ms_total`.
  */
 export function loggedAt(f: FlowLine): number {
   return Date.parse(f.t) / 1000 + (f.ms_total ?? 0) / 1000;
