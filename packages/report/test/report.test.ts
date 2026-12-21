@@ -24,8 +24,9 @@ import { sourceIpRecord } from '../src/sourceip.js';
 const RUN = join(__dirname, '..', '..', '..', 'runs', '20261221-111958');
 const escapeFile = JSON.parse(readFileSync(join(RUN, 'escape.json'), 'utf8')) as EscapeOut;
 const okCap = (packets: number) => ({ read_exit: 0, packets, ok: true, error: null, recorded: true, basis: 'every packet read back' });
-// The fixture's captures, as a run decided under the capture check records them.
-const escape: EscapeOut = { ...escapeFile, captures: escapeFile.captures ?? { control: okCap(500), 'guard-doc': okCap(500), 'guard-strict': okCap(200), 'box-outer': okCap(90_000), 'box-inner': okCap(700) } };
+// The fixture's captures as a run made under the capture check records them (tests here set the capture
+// status themselves; the committed run predates the check and records none).
+const escape: EscapeOut = { ...escapeFile, captures: { control: okCap(500), 'guard-doc': okCap(500), 'guard-strict': okCap(200), 'box-outer': okCap(90_000), 'box-inner': okCap(700) } };
 const timeline = JSON.parse(readFileSync(join(RUN, 'failure-timeline.json'), 'utf8')) as TimelineFile;
 const escapeOuter = JSON.parse(readFileSync(join(RUN, 'outer-destinations.json'), 'utf8')) as OuterFile;
 
