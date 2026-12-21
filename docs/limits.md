@@ -65,6 +65,12 @@ is.
   never became ready is released when its build fails; live slots last
   until `airlock down`. Labels need no authentication, so a program in the
   box can hold the four live slots with labels of its own until `down`.
+  When a slot is released, `airlock run --identity` and `airlock measure`
+  ask for the label again on their next poll (every 2 s) until their wait
+  runs out, with no growing delay: a build that fails fast (the directory
+  unreachable, no free exit) is retried about every 2 s, each try one
+  clearnet read of the Nym API's directory. Before slots were released,
+  exit's own backoff (5, 15, 60 s) spaced those retries.
 - **DNS and identities.** Names the box's own resolver is asked (port 53,
   for example by a program that looks a name up before connecting) always
   go through the default tunnel's DNS over HTTPS, whatever identity the
