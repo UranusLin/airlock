@@ -6,17 +6,36 @@ import { join, resolve } from 'node:path';
 import { App } from './App.tsx';
 import { loadLatest, loadRunDir, resolveRunDir } from './data/load.ts';
 import { MODES, RUN_FILES } from './data/types.ts';
+import type { RunData } from './data/types.ts';
 import { PLACEHOLDER_IP } from './data/ip.ts';
 
 const RUNS = resolve(import.meta.dirname, '../../../runs');
 const latest = resolveRunDir(RUNS);
 
-/** A copy of the latest run that a test may change. */
-function fixture(mutate: (dir: string) => void): string {
+const FIXTURES = resolve(import.meta.dirname, 'test/fixtures');
+type AgentFixture = 'nokey' | 'keyed' | 'keyed-first';
+
+/**
+ * A copy of the latest run that a test may change. Tests that read the real
+ * runs/latest assert only what holds for every valid run; a test about
+ * particular agent step states names an agent.json fixture (src/test/fixtures).
+ */
+function fixture(mutate: (dir: string) => void, agent?: AgentFixture): string {
   const dir = mkdtempSync(join(tmpdir(), 'airlock-web-'));
   cpSync(latest.dir, dir, { recursive: true });
+  if (agent) cpSync(join(FIXTURES, `agent-${agent}.json`), join(dir, 'agent.json'));
   mutate(dir);
   return dir;
+}
+
+/** The latest run's files with the given agent.json fixture, loaded. */
+function withAgent(agent: AgentFixture): RunData {
+  const dir = fixture(() => {}, agent);
+  try {
+    return loadRunDir('fixture', dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 function editJson(dir: string, file: string, f: (j: any) => void): void {
   const p = join(dir, file);
@@ -231,10 +250,9 @@ function noTx(j: any): void {
   walk(j.steps);
 }
 
-const KEYED = '20261221-195149';
-const keyed = () => loadRunDir(KEYED, join(RUNS, KEYED));
+const keyed = () => withAgent('keyed-first');
 
-describe('agent, keyed run', () => {
+describe('agent, the first keyed run (all steps failed, agent.json fixture)', () => {
   it("says the agent's PASS is a routing verdict, with the step counts beside it", () => {
     const data = keyed();
     render(<App data={data} />);
@@ -282,39 +300,41 @@ describe('agent, keyed run', () => {
     const anchorTx = '0x' + '11'.repeat(32);
     const deployTx = '0x' + '22'.repeat(32);
     const regTx = '0x' + '33'.repeat(32);
-    const dir = fixture((d) =>
-      editJson(d, 'agent.json', (j) => {
-        const ev = j.steps.find((s: any) => s.step === 'evidence');
-        ev.status = 'ok';
-        ev.reason =
-          'anchor on chain 97 done; extras: opBNB anchor not done: no balance on chain 5611; Greenfield upload not done: no balance on Greenfield testnet';
-        ev.tx = anchorTx;
-        ev.calls = [];
-        ev.detail = {
-          sha256: '0x' + 'ab'.repeat(32),
-          bytes: 10,
-          required: 'the anchor on chain 97',
-          anchors: {
-            '97': { done: true, contract: '0x' + 'cd'.repeat(20), tx: anchorTx, deploy_tx: deployTx, reason: null },
-            '5611': { done: false, contract: null, tx: null, deploy_tx: null, reason: 'no balance on chain 5611' },
-          },
-          greenfield: { attempted: false, bucket: 'b', object: 'routing-report.md', uploaded: false, reason: 'no balance on Greenfield testnet' },
-          extras_not_done: ['opBNB anchor not done: no balance on chain 5611'],
-        };
-        const id = j.steps.find((s: any) => s.step === 'identity');
-        id.status = 'ok';
-        id.reason = 'already registered: the registry shows 1 identity for the agent address; no new registration';
-        id.calls = [];
-        id.detail = {
-          registry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
-          agent_url: 'https://airlock-nym.vercel.app',
-          balance: '1',
-          agent_id: 3326,
-          owner_checked: true,
-          token_uri: 'data:application/json;base64,' + 'A'.repeat(600),
-          registered_tx: regTx,
-        };
-      }),
+    const dir = fixture(
+      (d) =>
+        editJson(d, 'agent.json', (j) => {
+          const ev = j.steps.find((s: any) => s.step === 'evidence');
+          ev.status = 'ok';
+          ev.reason =
+            'anchor on chain 97 done; extras: opBNB anchor not done: no balance on chain 5611; Greenfield upload not done: no balance on Greenfield testnet';
+          ev.tx = anchorTx;
+          ev.calls = [];
+          ev.detail = {
+            sha256: '0x' + 'ab'.repeat(32),
+            bytes: 10,
+            required: 'the anchor on chain 97',
+            anchors: {
+              '97': { done: true, contract: '0x' + 'cd'.repeat(20), tx: anchorTx, deploy_tx: deployTx, reason: null },
+              '5611': { done: false, contract: null, tx: null, deploy_tx: null, reason: 'no balance on chain 5611' },
+            },
+            greenfield: { attempted: false, bucket: 'b', object: 'routing-report.md', uploaded: false, reason: 'no balance on Greenfield testnet' },
+            extras_not_done: ['opBNB anchor not done: no balance on chain 5611'],
+          };
+          const id = j.steps.find((s: any) => s.step === 'identity');
+          id.status = 'ok';
+          id.reason = 'already registered: the registry shows 1 identity for the agent address; no new registration';
+          id.calls = [];
+          id.detail = {
+            registry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
+            agent_url: 'https://airlock-nym.vercel.app',
+            balance: '1',
+            agent_id: 3326,
+            owner_checked: true,
+            token_uri: 'data:application/json;base64,' + 'A'.repeat(600),
+            registered_tx: regTx,
+          };
+        }),
+      'keyed',
     );
     try {
       render(<App data={loadRunDir('fixture', dir)} />);
@@ -344,37 +364,52 @@ describe('agent, keyed run', () => {
   });
 });
 
-describe('agent', () => {
-  it('renders skipped steps as skipped with the reason', () => {
-    // forced in a fixture, so the test holds for a run made with a key too
-    const dir = fixture((d) =>
-      editJson(d, 'agent.json', (j) => {
-        j.steps[0] = { ...j.steps[0], status: 'skipped', reason: 'no key', skipped: 'no key', tx: null };
-      }),
-    );
-    try {
-      const data = loadRunDir('fixture', dir);
-      render(<App data={data} />);
-      const skipped = data.agent!.steps.filter((s) => s.status === 'skipped');
-      expect(skipped.length).toBeGreaterThan(0);
-      for (const s of skipped) {
-        const el = screen.getByTestId(`agent-${s.step}`);
-        expect(el.textContent).toMatch(/skipped/i);
-        expect(el.textContent).toContain(s.reason!);
-        expect(el.querySelector('a[href*="/tx/"]')).toBeNull();
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+describe('agent, without a key (agent.json fixture)', () => {
+  it('renders the signing steps as skipped with their reason, and links no transaction', () => {
+    const data = withAgent('nokey');
+    render(<App data={data} />);
+    const skipped = data.agent!.steps.filter((s) => s.status === 'skipped');
+    expect(skipped.map((s) => s.step)).toEqual(['identity', 'pay', 'evidence']);
+    for (const s of skipped) {
+      const el = screen.getByTestId(`agent-${s.step}`);
+      expect(el.textContent).toMatch(/skipped/i);
+      expect(el.textContent).toContain('no key');
+      expect(el.querySelector('a')).toBeNull();
     }
+    expect(screen.getByTestId('agent').textContent).toMatch(/no testnet key/);
+    expect(document.querySelectorAll('#agent a[href*="/tx/"]')).toHaveLength(0);
+  });
+});
+
+describe('agent, with a key (agent.json fixture)', () => {
+  it('renders every step ok with its transactions and addresses linked, and the extras not done with their reasons', () => {
+    const data = withAgent('keyed');
+    render(<App data={data} />);
+    expect(data.agent!.steps.map((s) => s.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+    expect(screen.getByTestId('agent-result').textContent).toContain('5 ok, 0 failed, 0 skipped');
+    const id = screen.getByTestId('agent-identity');
+    expect(id.textContent).toContain('already registered');
+    expect(id.textContent).toContain('3326');
+    const ev = screen.getByTestId('agent-evidence');
+    expect(within(ev).getByTestId('extra-anchor-97').textContent).toMatch(/required: done/);
+    expect(within(ev).getByTestId('extra-anchor-5611').textContent).toMatch(/not done/);
+    expect(within(ev).getByTestId('extra-greenfield').textContent).toMatch(/not done/);
+    const pay = screen.getByTestId('agent-pay');
+    expect(pay.querySelector('a[href^="https://testnet.bscscan.com/tx/0x"]')).not.toBeNull();
+    for (const a of document.querySelectorAll('#agent a'))
+      expect(a.getAttribute('href')).toMatch(/^https:\/\/testnet\.(bscscan|opbnbscan)\.com\/(tx|address)\/0x[0-9a-fA-F]+$/);
   });
 
   it('renders when agent.json has no transactions, and links a tx only when a hash is present', () => {
     const hash = '0x' + 'ab'.repeat(32);
-    const dir = fixture((d) =>
-      editJson(d, 'agent.json', (j) => {
-        noTx(j);
-        j.steps.push({ step: 'pay-fixture', status: 'ok', reason: null, tx: hash, chain: 97, ms: 10, flow_ids: [] });
-      }),
+    const dir = fixture(
+      (d) =>
+        editJson(d, 'agent.json', (j) => {
+          noTx(j);
+          for (const s of j.steps) s.detail = {};
+          j.steps.push({ step: 'pay-fixture', status: 'ok', reason: null, tx: hash, chain: 97, ms: 10, flow_ids: [] });
+        }),
+      'keyed',
     );
     try {
       render(<App data={loadRunDir('fixture', dir)} />);
@@ -385,13 +420,22 @@ describe('agent', () => {
       rmSync(dir, { recursive: true, force: true });
     }
     cleanup();
-    const empty = fixture((d) => editJson(d, 'agent.json', noTx));
+    const empty = fixture((d) => editJson(d, 'agent.json', noTx), 'keyed');
     try {
       render(<App data={loadRunDir('fixture', empty)} />);
       expect(screen.getByTestId('agent')).toBeTruthy();
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }
+  });
+});
+
+describe('agent, any run (runs/latest)', () => {
+  it('renders every step of agent.json with its status, and labels the result as a routing verdict', () => {
+    const data = loadLatest(RUNS);
+    render(<App data={data} />);
+    for (const s of data.agent?.steps ?? []) expect(screen.getByTestId(`agent-${s.step}`).textContent).toContain(s.step);
+    if (data.agent) expect(screen.getByTestId('agent-result').textContent).toMatch(/does not say whether the steps succeeded/);
   });
 });
 

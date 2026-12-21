@@ -1,0 +1,1221 @@
+{
+  "format": "airlock-agent/1",
+  "run_id": "20261221-195149",
+  "code_commit": "ec8300e0bc8b505f6d905f83774e10f5c3d81b13",
+  "code_dirty": false,
+  "images": {
+    "exit": "sha256:f1741eb3fbd83a8403992af278e473ef41f4094eed27a68b05b5205bc79394a8",
+    "box": "sha256:ad9346e6530f46e6e8cffd5e3001e760de77d71a267fc8809e3216412f51eb43"
+  },
+  "started": "2026-12-21T20:13:17.858Z",
+  "finished": "2026-12-21T20:32:04.821Z",
+  "mode": "box",
+  "node": "v24.22.1",
+  "key": true,
+  "chains": [97, 5611, "greenfield_5600-1"],
+  "result": "PASS",
+  "reasons": [],
+  "summary": {
+    "ok": 0,
+    "skipped": 0,
+    "failed": 5,
+    "attempts": 48,
+    "failures": 28,
+    "timeouts": 12
+  },
+  "steps": [
+    {
+      "step": "identity",
+      "t": 1797884002.988,
+      "destinations": ["data-seed-prebsc-2-s2.binance.org:8545", "bsc-megafuel-testnet.nodereal.io:443"],
+      "status": "failed",
+      "reason": "registration failed (sent once; not retried, to avoid a second identity)",
+      "tx": null,
+      "chain": null,
+      "ms": 217161,
+      "done": 1797884220.149,
+      "attempts": 5,
+      "failures": 3,
+      "timeouts": 1,
+      "calls": [
+        {
+          "name": "eth_chainId",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884002.989,
+              "done": 1797884013.618,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-2-s2.binance.org:8545/\nRequest body: {\"method\":\"eth_chainId\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+            },
+            {
+              "n": 2,
+              "t": 1797884015.626,
+              "done": 1797884026.248,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-2-s2.binance.org:8545/\nRequest body: {\"method\":\"eth_chainId\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+            },
+            {
+              "n": 3,
+              "t": 1797884028.254,
+              "done": 1797884035.883,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "ERC8004Agent.create",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884035.925,
+              "done": 1797884040.137,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "registerAgent",
+          "chain": 97,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884040.137,
+              "done": 1797884220.149,
+              "ok": false,
+              "timeout": true,
+              "error": "timed out after 180000 ms"
+            }
+          ],
+          "tx": null
+        }
+      ],
+      "detail": {
+        "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e"
+      },
+      "flow_ids": [
+        2498, 2500, 2499, 2502, 2501, 2504, 2503, 2506, 2510, 2505, 2511, 2509, 2507, 2513, 2512, 2515, 2514, 2517, 2516, 2519, 2523, 2518, 2520, 2524, 2528,
+        2522, 2529, 2525, 2527, 2531, 2537, 2530, 2534, 2538, 2532, 2536, 2542, 2541, 2543, 2547, 2540, 2548, 2546, 2544, 2550, 2549, 2551, 2554, 2555
+      ],
+      "refused": [
+        {
+          "id": 2496,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-2-s2.binance.org (dns)"
+        },
+        {
+          "id": 2497,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-2-s2.binance.org (dns)"
+        },
+        {
+          "id": 2553,
+          "reason": "upstream_failed",
+          "dest": "bsc-megafuel-testnet.nodereal.io (dns)"
+        },
+        {
+          "id": 2552,
+          "reason": "upstream_failed",
+          "dest": "bsc-megafuel-testnet.nodereal.io (dns)"
+        }
+      ],
+      "other_flow_ids": [],
+      "dests": [
+        "data-seed-prebsc-2-s2.binance.org (dns)",
+        "data-seed-prebsc-2-s2.binance.org:8545",
+        "bsc-megafuel-testnet.nodereal.io (dns)",
+        "bsc-megafuel-testnet.nodereal.io:443"
+      ]
+    },
+    {
+      "step": "mcp-reads",
+      "t": 1797884220.15,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545", "opbnb-testnet-rpc.bnbchain.org:443", "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"],
+      "status": "failed",
+      "reason": "3 of 11 calls failed after their attempts: get_native_balance (5611), read_contract ERC-8004 registry name() (97), gnfd_get_all_sps (greenfield_5600-1)",
+      "tx": null,
+      "chain": null,
+      "ms": 795733,
+      "done": 1797885015.883,
+      "attempts": 23,
+      "failures": 15,
+      "timeouts": 10,
+      "calls": [
+        {
+          "name": "initialize",
+          "chain": null,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884220.157,
+              "done": 1797884220.385,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "get_chain_info",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884220.385,
+              "done": 1797884261.203,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching chain info: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 2,
+              "t": 1797884263.205,
+              "done": 1797884305.989,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "network": "bsc-testnet",
+            "chainId": 97,
+            "blockNumber": "149831056",
+            "rpcUrl": "https://data-seed-prebsc-1-s1.binance.org:8545"
+          }
+        },
+        {
+          "name": "get_chain_info",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884305.989,
+              "done": 1797884362.134,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "network": "opbnb-testnet",
+            "chainId": 5611,
+            "blockNumber": "236300139",
+            "rpcUrl": "https://opbnb-testnet-rpc.bnbchain.org"
+          }
+        },
+        {
+          "name": "get_latest_block",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884362.134,
+              "done": 1797884402.635,
+              "ok": false,
+              "timeout": false,
+              "error": "Error fetching latest block: HTTP request failed.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 2,
+              "t": 1797884404.642,
+              "done": 1797884445.748,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching latest block: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 3,
+              "t": 1797884447.749,
+              "done": 1797884490.749,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "number": "149831462",
+            "hash": "0x7d05690d0b188c66bc3747827dc82b4e21c4506ad43c62c4be9c80c3f92cdd04",
+            "timestamp": "1797884485",
+            "gasUsed": "0",
+            "gasLimit": "100000000",
+            "transactionCount": 0
+          }
+        },
+        {
+          "name": "get_latest_block",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884490.749,
+              "done": 1797884509.82,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "number": "236300729",
+            "hash": "0xff86c7533a2dc5346d5fd1ab312266ce514bf86fe3f9506c3a173ad9d772551e",
+            "timestamp": "1797884508",
+            "gasUsed": "71007",
+            "gasLimit": "100000000",
+            "transactionCount": 2
+          }
+        },
+        {
+          "name": "get_native_balance",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884509.82,
+              "done": 1797884550.928,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching native token balance: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 2,
+              "t": 1797884552.932,
+              "done": 1797884593.364,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "raw": "27413320920000000",
+            "formatted": "0.02741332092",
+            "network": "bsc-testnet",
+            "symbol": "tBNB",
+            "decimals": 18
+          }
+        },
+        {
+          "name": "get_native_balance",
+          "chain": 5611,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884593.364,
+              "done": 1797884634.47,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching native token balance: The request took too long to respond.  URL: https://opbnb-testnet-rpc.bnbchain.org"
+            },
+            {
+              "n": 2,
+              "t": 1797884636.481,
+              "done": 1797884677.592,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching native token balance: The request took too long to respond.  URL: https://opbnb-testnet-rpc.bnbchain.org"
+            },
+            {
+              "n": 3,
+              "t": 1797884679.602,
+              "done": 1797884720.696,
+              "ok": false,
+              "timeout": true,
+              "error": "Error fetching native token balance: The request took too long to respond.  URL: https://opbnb-testnet-rpc.bnbchain.org"
+            }
+          ]
+        },
+        {
+          "name": "read_contract ERC-8004 registry name()",
+          "chain": 97,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884720.696,
+              "done": 1797884761.788,
+              "ok": false,
+              "timeout": true,
+              "error": "Error reading contract: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 2,
+              "t": 1797884763.8,
+              "done": 1797884804.752,
+              "ok": false,
+              "timeout": true,
+              "error": "Error reading contract: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 3,
+              "t": 1797884806.759,
+              "done": 1797884847.87,
+              "ok": false,
+              "timeout": true,
+              "error": "Error reading contract: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            }
+          ]
+        },
+        {
+          "name": "read_contract WBNB symbol()",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884847.87,
+              "done": 1797884888.378,
+              "ok": false,
+              "timeout": false,
+              "error": "Error reading contract: HTTP request failed.  URL: https://opbnb-testnet-rpc.bnbchain.org"
+            },
+            {
+              "n": 2,
+              "t": 1797884890.382,
+              "done": 1797884918.096,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": "WBNB"
+        },
+        {
+          "name": "get_erc8004_agent 1",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884918.096,
+              "done": 1797884959.202,
+              "ok": false,
+              "timeout": true,
+              "error": "Error getting ERC-8004 agent: The request took too long to respond.  URL: https://data-seed-prebsc-1-s1.binance.org:8545"
+            },
+            {
+              "n": 2,
+              "t": 1797884961.204,
+              "done": 1797884980.418,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "agentId": "1",
+            "owner": "0x80dE10E23B7A4C424D0AF8ecbCf9D460a073967C",
+            "tokenURI": "data:application/json;base64,eyJkZXNjcmlwdGlvbiI6IkEgdGVzdCBhZ2VudCBydW5uaW5nIG9uIEJTQyBUZXN0bmV0IiwiZW5kcG9pbnRzIjpbeyJlbmRwb2ludCI6Imh0dHBzOi8vYWdlbnQuZXhhbXBsZS8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJuYW1lIjoiQTJBIiwidmVyc2lvbiI6IjAuMy4wIn1dLCJpbWFnZSI6IiIsIm5hbWUiOiJNeSBUZXN0bmV0IEFnZW50IDAyIiwicmVnaXN0cmF0aW9ucyI6W10sInR5cGUiOiJodHRwczovL2VpcHMuZXRoZXJldW0ub3JnL0VJUFMvZWlwLTgwMDQjcmVnaXN0cmF0aW9uLXYxIn0=",
+            "network": "bsc-testnet"
+          }
+        },
+        {
+          "name": "gnfd_get_all_sps",
+          "chain": "greenfield_5600-1",
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797884980.418,
+              "done": 1797884990.553,
+              "ok": false,
+              "timeout": false,
+              "error": "Error fetching storage providers: fetch failed"
+            },
+            {
+              "n": 2,
+              "t": 1797884992.564,
+              "done": 1797885003.204,
+              "ok": false,
+              "timeout": false,
+              "error": "Error fetching storage providers: fetch failed"
+            },
+            {
+              "n": 3,
+              "t": 1797885005.23,
+              "done": 1797885015.882,
+              "ok": false,
+              "timeout": false,
+              "error": "Error fetching storage providers: fetch failed"
+            }
+          ]
+        }
+      ],
+      "detail": {
+        "server": {
+          "name": "BNBChain MCP Server",
+          "version": "1.0.0"
+        },
+        "package": "@bnb-chain/mcp 1.6.0",
+        "key_given_to_server": false,
+        "balance_of": "the agent address"
+      },
+      "flow_ids": [
+        2556, 2557, 2559, 2561, 2566, 2570, 2574, 2579, 2576, 2578, 2580, 2582, 2584, 2587, 2586, 2590, 2592, 2591, 2594, 2589, 2593, 2596, 2595, 2598, 2597,
+        2600, 2599, 2602, 2601, 2604, 2603, 2605, 2606, 2607, 2615, 2617, 2616, 2619, 2618, 2620, 2621, 2622, 2623, 2625, 2624, 2627, 2626, 2629, 2628, 2631,
+        2630, 2633, 2632, 2634, 2635, 2637, 2636, 2638, 2641, 2643, 2642, 2644, 2645, 2647, 2646, 2649, 2648, 2651, 2650, 2653, 2652, 2655, 2654, 2659, 2656,
+        2658, 2660, 2662, 2661, 2664, 2663, 2666, 2665, 2668, 2667, 2670, 2669, 2671, 2676, 2678, 2677, 2679, 2680, 2682, 2681, 2684, 2685, 2683, 2687, 2686,
+        2697, 2698, 2700, 2699, 2701, 2704, 2706, 2705, 2707, 2713, 2715, 2714, 2717, 2716, 2718, 2719, 2720, 2721, 2722, 2724, 2723, 2726, 2725, 2728, 2729,
+        2730, 2731, 2727, 2733, 2734, 2736, 2735, 2732, 2738, 2737, 2740, 2739, 2741, 2742, 2743, 2744, 2745, 2746, 2749, 2748, 2747, 2751, 2750, 2752
+      ],
+      "refused": [
+        {
+          "id": 2567,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2564,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2562,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2571,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2568,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2575,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2572,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2608,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2610,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2609,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2611,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2612,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2613,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2614,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2640,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2639,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2672,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2674,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2673,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2675,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2689,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2688,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2690,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2691,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2692,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2693,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2694,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2695,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2696,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2702,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2703,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2710,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2709,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2708,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2712,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2711,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet-rpc.bnbchain.org (dns)"
+        },
+        {
+          "id": 2754,
+          "reason": "upstream_failed",
+          "dest": "gnfd-testnet-fullnode-tendermint-us.bnbchain.org (dns)"
+        },
+        {
+          "id": 2753,
+          "reason": "upstream_failed",
+          "dest": "gnfd-testnet-fullnode-tendermint-us.bnbchain.org (dns)"
+        }
+      ],
+      "other_flow_ids": [2558, 2563, 2565, 2569, 2573, 2577, 2581, 2585, 2588],
+      "dests": [
+        "data-seed-prebsc-1-s1.binance.org (dns)",
+        "data-seed-prebsc-2-s2.binance.org (dns)",
+        "data-seed-prebsc-1-s1.binance.org:8545",
+        "opbnb-testnet-rpc.bnbchain.org (dns)",
+        "opbnb-testnet-rpc.bnbchain.org:443",
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org (dns)",
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"
+      ]
+    },
+    {
+      "step": "subscribe",
+      "t": 1797885015.883,
+      "destinations": ["opbnb-testnet.publicnode.com:443"],
+      "status": "failed",
+      "reason": "the subscription was not held to the end of the 60 s window",
+      "tx": null,
+      "chain": 5611,
+      "ms": 57257,
+      "done": 1797885073.14,
+      "attempts": 3,
+      "failures": 3,
+      "timeouts": 1,
+      "calls": [
+        {
+          "name": "eth_subscribe newHeads",
+          "chain": 5611,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797885015.884,
+              "done": 1797885026.47,
+              "ok": false,
+              "timeout": false,
+              "error": "socket error"
+            },
+            {
+              "n": 2,
+              "t": 1797885028.471,
+              "done": 1797885039.102,
+              "ok": false,
+              "timeout": false,
+              "error": "socket error"
+            },
+            {
+              "n": 3,
+              "t": 1797885041.106,
+              "done": 1797885071.13,
+              "ok": false,
+              "timeout": true,
+              "error": "no block within 30000 ms of opening"
+            }
+          ],
+          "result": {
+            "blocks": 0
+          }
+        }
+      ],
+      "detail": {
+        "url": "wss://opbnb-testnet.publicnode.com",
+        "window_s": 60,
+        "blocks": 0,
+        "first_block": null,
+        "last_block": null,
+        "provider": "PublicNode (the BNB Chain opBNB testnet endpoint has no WebSocket)"
+      },
+      "flow_ids": [2759, 2760],
+      "refused": [
+        {
+          "id": 2756,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet.publicnode.com (dns)"
+        },
+        {
+          "id": 2755,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet.publicnode.com (dns)"
+        },
+        {
+          "id": 2757,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet.publicnode.com (dns)"
+        },
+        {
+          "id": 2758,
+          "reason": "upstream_failed",
+          "dest": "opbnb-testnet.publicnode.com (dns)"
+        }
+      ],
+      "other_flow_ids": [],
+      "dests": ["opbnb-testnet.publicnode.com (dns)", "opbnb-testnet.publicnode.com:443"]
+    },
+    {
+      "step": "pay",
+      "t": 1797885073.141,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545"],
+      "status": "failed",
+      "reason": "could not confirm the chain id",
+      "tx": null,
+      "chain": null,
+      "ms": 35883,
+      "done": 1797885109.024,
+      "attempts": 3,
+      "failures": 3,
+      "timeouts": 0,
+      "calls": [
+        {
+          "name": "eth_chainId",
+          "chain": 97,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797885073.142,
+              "done": 1797885083.77,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_chainId\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+            },
+            {
+              "n": 2,
+              "t": 1797885085.772,
+              "done": 1797885096.393,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_chainId\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+            },
+            {
+              "n": 3,
+              "t": 1797885098.403,
+              "done": 1797885109.024,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://data-seed-prebsc-1-s1.binance.org:8545/\nRequest body: {\"method\":\"eth_chainId\"}\n\nDetails: fetch failed\nVersion: viem@2.58.14: fetch failed"
+            }
+          ]
+        }
+      ],
+      "detail": {},
+      "flow_ids": [2765, 2766],
+      "refused": [
+        {
+          "id": 2762,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2761,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2764,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        },
+        {
+          "id": 2763,
+          "reason": "upstream_failed",
+          "dest": "data-seed-prebsc-1-s1.binance.org (dns)"
+        }
+      ],
+      "other_flow_ids": [],
+      "dests": ["data-seed-prebsc-1-s1.binance.org (dns)", "data-seed-prebsc-1-s1.binance.org:8545"]
+    },
+    {
+      "step": "evidence",
+      "t": 1797886339.243,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545", "opbnb-testnet-rpc.bnbchain.org:443", "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"],
+      "status": "failed",
+      "reason": "not done: deploy EvidenceAnchor (5611)",
+      "tx": "0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df",
+      "chain": 97,
+      "ms": 140466,
+      "done": 1797886479.709,
+      "attempts": 14,
+      "failures": 4,
+      "timeouts": 0,
+      "calls": [
+        {
+          "name": "initialize",
+          "chain": null,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886339.246,
+              "done": 1797886339.452,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "gnfd_create_bucket",
+          "chain": "greenfield_5600-1",
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886339.453,
+              "done": 1797886351.667,
+              "ok": false,
+              "timeout": false,
+              "error": "Error creating bucket: Query failed with (22): rpc error: code = NotFound desc = account 0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe not found: key not found"
+            }
+          ]
+        },
+        {
+          "name": "gnfd_create_file",
+          "chain": "greenfield_5600-1",
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886351.667,
+              "done": 1797886351.689,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "status": "error",
+            "message": "Create file operation failed: Error: Cannot find module '/home/runner/work/bnbchain-mcp/bnbchain-mcp/node_modules/@bnb-chain/reed-solomon/dist/sub-worker.js'"
+          }
+        },
+        {
+          "name": "eth_chainId",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886351.69,
+              "done": 1797886362.09,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "deploy EvidenceAnchor",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886362.09,
+              "done": 1797886383.421,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            },
+            {
+              "n": 2,
+              "t": 1797886383.426,
+              "done": 1797886385.367,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            },
+            {
+              "n": 3,
+              "t": 1797886385.367,
+              "done": 1797886388.137,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "tx": "0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e",
+          "result": {
+            "status": "success",
+            "block": 149835678,
+            "gas_used": 104703
+          }
+        },
+        {
+          "name": "anchor sha256 on 97",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886388.138,
+              "done": 1797886395.478,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            },
+            {
+              "n": 2,
+              "t": 1797886395.48,
+              "done": 1797886396.34,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            },
+            {
+              "n": 3,
+              "t": 1797886396.34,
+              "done": 1797886398.91,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "tx": "0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df",
+          "result": {
+            "status": "success",
+            "block": 149835703,
+            "gas_used": 45898
+          }
+        },
+        {
+          "name": "eth_chainId",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886398.91,
+              "done": 1797886405.436,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "deploy EvidenceAnchor",
+          "chain": 5611,
+          "ok": false,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797886405.436,
+              "done": 1797886426.718,
+              "ok": false,
+              "timeout": false,
+              "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nEstimate Gas Arguments:\n  fr"
+            },
+            {
+              "n": 2,
+              "t": 1797886428.722,
+              "done": 1797886454.211,
+              "ok": false,
+              "timeout": false,
+              "error": "The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account.\n\nThis error could arise when the account does not have enough funds to:\n - pay for the total gas fee,\n - pay for the value to send.\n \nThe cost of the transaction is calculated as `gas * gas fee + value`, where:\n - `gas` is the amount of gas needed for transaction to execute,\n - `gas fee` is the gas fee,\n - `value` is the amount of ether to send to the recipient.\n \nEstimate Gas Arguments:\n  fr"
+            },
+            {
+              "n": 3,
+              "t": 1797886456.222,
+              "done": 1797886479.709,
+              "ok": false,
+              "timeout": false,
+              "error": "HTTP request failed.\n\nURL: https://opbnb-testnet-rpc.bnbchain.org/\nRequest body: {\"method\":\"eth_estimateGas\",\"params\":[{\"data\":\"0x6080604052348015600e575f5ffd5b5060ed8061001b5f395ff3fe6080604052348015600e575f5ffd5b50600436106030575f3560e01c80639591a610146034578063eecdf927146062575b5f5ffd5b6050603f36600460d7565b5f6020819052908152604090205481565b60405190815260200160405180910390f35b6071606d36600460d7565b6073565b005b5f8181526020819052604081205490819003609c57505f81815260208190526040902042908190555b60"
+            }
+          ],
+          "tx": null
+        }
+      ],
+      "detail": {
+        "sha256": "0xa85a79161b4b2860cef04a2ca891229c65a5f9e6ab84f4f205e86f8546926f3e",
+        "bytes": 17092,
+        "greenfield": {
+          "bucket": "airlock-evidence-a6f88e3c",
+          "object": "routing-report.md",
+          "uploaded": true
+        },
+        "anchors": {
+          "97": {
+            "contract": "0xfcf1aa287b0e1b964f4c292554feda435d50c073",
+            "tx": "0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df"
+          },
+          "5611": {
+            "contract": null,
+            "tx": null
+          }
+        }
+      },
+      "flow_ids": [
+        2938, 2940, 2939, 2942, 2941, 2944, 2943, 2946, 2947, 2948, 2945, 2950, 2949, 2952, 2951, 2954, 2953, 2956, 2955, 2958, 2957, 2960, 2959, 2961
+      ],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": [
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org (dns)",
+        "data-seed-prebsc-1-s1.binance.org (dns)",
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443",
+        "data-seed-prebsc-1-s1.binance.org:8545",
+        "opbnb-testnet-rpc.bnbchain.org (dns)",
+        "opbnb-testnet-rpc.bnbchain.org:443"
+      ]
+    }
+  ],
+  "flows": {
+    "total": 261,
+    "tunnelled": 211,
+    "refused": 50,
+    "unattributed": [],
+    "seq_from": 2229,
+    "seq_to": 2489
+  },
+  "outer_destinations": {
+    "destinations": [
+      {
+        "address": "5.104.81.250",
+        "class": "nym-gateway",
+        "packets": 185245,
+        "ports": ["tcp/9001"],
+        "identified_by": "an address in the Nym API's node directory; port 9001",
+        "shared_hosting": false
+      },
+      {
+        "address": "92.39.63.14",
+        "class": "nym-api",
+        "packets": 330,
+        "ports": ["tcp/443"],
+        "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "203.0.113.7",
+        "class": "nym-client-resolver",
+        "packets": 22,
+        "ports": ["tcp/443"],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "203.0.113.7",
+        "class": "nym-client-resolver",
+        "packets": 19,
+        "ports": ["tcp/853"],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 853",
+        "shared_hosting": false
+      },
+      {
+        "address": "203.0.113.7",
+        "class": "nym-client-resolver",
+        "packets": 10,
+        "ports": ["tcp/443"],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      }
+    ],
+    "by_class": {
+      "nym-gateway": 1,
+      "nym-api": 1,
+      "nym-client-resolver": 3,
+      "other": 0
+    },
+    "other": [],
+    "shared_hosting": [],
+    "capture": {
+      "read_exit": 0,
+      "packets": 185626,
+      "ok": true,
+      "error": null
+    },
+    "result": "PASS",
+    "interface": "exit's outer interface, for the whole run",
+    "classes": {
+      "nym-gateway": "an address in the Nym API's node directory (/api/v1/nym-nodes/described): the entry gateway the Nym client connects to",
+      "nym-api": "an address of a Nym API host (nym-network-defaults 4.0.0 NYM_APIS and their front hosts): topology and exit discovery",
+      "nym-client-resolver": "a public resolver the Nym client's own HTTP client uses to look up the Nym API (hickory QUAD9/CLOUDFLARE, ports 443/853)",
+      "other": "anything else: fails the run"
+    }
+  },
+  "note": "Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step's expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step's window to other destinations. Step times are the box's clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit's outer interface during the run. Skipped steps were not run (\"no key\": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server's own (\"took too long to respond\").",
+  "reruns": [
+    {
+      "steps": ["evidence"],
+      "started": "2026-12-21T20:52:15.078Z",
+      "finished": "2026-12-21T20:54:57.090Z",
+      "code_commit": "ec8300e0bc8b505f6d905f83774e10f5c3d81b13",
+      "code_dirty": false,
+      "flows": {
+        "total": 24,
+        "tunnelled": 24,
+        "refused": 0,
+        "unattributed": [],
+        "seq_from": 2658,
+        "seq_to": 2681
+      },
+      "outer_destinations": {
+        "destinations": [
+          {
+            "address": "109.192.182.163",
+            "class": "nym-gateway",
+            "packets": 30416,
+            "ports": ["tcp/9001"],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "217.178.53.49",
+            "class": "nym-gateway",
+            "packets": 29541,
+            "ports": ["tcp/9001"],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "5.104.81.250",
+            "class": "nym-gateway",
+            "packets": 24914,
+            "ports": ["tcp/9001"],
+            "identified_by": "an address in the Nym API's node directory; port 9001",
+            "shared_hosting": false
+          },
+          {
+            "address": "92.39.63.14",
+            "class": "nym-api",
+            "packets": 169,
+            "ports": ["tcp/443"],
+            "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+            "shared_hosting": false
+          }
+        ],
+        "by_class": {
+          "nym-gateway": 3,
+          "nym-api": 1,
+          "nym-client-resolver": 0,
+          "other": 0
+        },
+        "other": [],
+        "shared_hosting": [],
+        "capture": {
+          "read_exit": 0,
+          "packets": 85040,
+          "ok": true,
+          "error": null
+        },
+        "result": "PASS",
+        "interface": "exit's outer interface, for the whole run",
+        "classes": {
+          "nym-gateway": "an address in the Nym API's node directory (/api/v1/nym-nodes/described): the entry gateway the Nym client connects to",
+          "nym-api": "an address of a Nym API host (nym-network-defaults 4.0.0 NYM_APIS and their front hosts): topology and exit discovery",
+          "nym-client-resolver": "a public resolver the Nym client's own HTTP client uses to look up the Nym API (hickory QUAD9/CLOUDFLARE, ports 443/853)",
+          "other": "anything else: fails the run"
+        }
+      },
+      "result": "PASS",
+      "reasons": []
+    }
+  ]
+}

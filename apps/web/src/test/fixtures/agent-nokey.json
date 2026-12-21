@@ -1,0 +1,454 @@
+{
+  "format": "airlock-agent/1",
+  "run_id": "20261221-151340",
+  "code_commit": "43d87d669d2ab69f031d25b8f442e7bfed7c557c",
+  "code_dirty": false,
+  "images": {
+    "exit": "sha256:f1741eb3fbd83a8403992af278e473ef41f4094eed27a68b05b5205bc79394a8",
+    "box": "sha256:ad9346e6530f46e6e8cffd5e3001e760de77d71a267fc8809e3216412f51eb43"
+  },
+  "started": "2026-12-21T15:33:59.784Z",
+  "finished": "2026-12-21T15:37:28.523Z",
+  "mode": "box",
+  "node": "v24.22.1",
+  "key": false,
+  "chains": [97, 5611, "greenfield_5600-1"],
+  "result": "PASS",
+  "reasons": [],
+  "summary": {
+    "ok": 2,
+    "skipped": 3,
+    "failed": 0,
+    "attempts": 12,
+    "failures": 0,
+    "timeouts": 0
+  },
+  "steps": [
+    {
+      "step": "identity",
+      "t": 1797867247.457,
+      "destinations": ["data-seed-prebsc-2-s2.binance.org:8545", "bsc-megafuel-testnet.nodereal.io:443"],
+      "status": "skipped",
+      "reason": "no key",
+      "skipped": "no key",
+      "tx": null,
+      "chain": null,
+      "ms": 0,
+      "done": 1797867247.457,
+      "attempts": 0,
+      "failures": 0,
+      "timeouts": 0,
+      "calls": [],
+      "detail": {},
+      "flow_ids": [],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": []
+    },
+    {
+      "step": "mcp-reads",
+      "t": 1797867247.457,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545", "opbnb-testnet-rpc.bnbchain.org:443", "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"],
+      "status": "ok",
+      "reason": null,
+      "tx": null,
+      "chain": null,
+      "ms": 125644,
+      "done": 1797867373.101,
+      "attempts": 11,
+      "failures": 0,
+      "timeouts": 0,
+      "calls": [
+        {
+          "name": "initialize",
+          "chain": null,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867247.461,
+              "done": 1797867247.682,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ]
+        },
+        {
+          "name": "get_chain_info",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867247.683,
+              "done": 1797867269.145,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "network": "bsc-testnet",
+            "chainId": 97,
+            "blockNumber": "149793257",
+            "rpcUrl": "https://data-seed-prebsc-1-s1.binance.org:8545"
+          }
+        },
+        {
+          "name": "get_chain_info",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867269.146,
+              "done": 1797867277.492,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "network": "opbnb-testnet",
+            "chainId": 5611,
+            "blockNumber": "236231800",
+            "rpcUrl": "https://opbnb-testnet-rpc.bnbchain.org"
+          }
+        },
+        {
+          "name": "get_latest_block",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867277.492,
+              "done": 1797867283.456,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "number": "149793286",
+            "hash": "0x7c4ad7ba7ccc9ecfd685f68f4e1559de3a10504384bd18b671f1fa7b7c0a6e1c",
+            "timestamp": "1797867281",
+            "gasUsed": "0",
+            "gasLimit": "99318416",
+            "transactionCount": 0
+          }
+        },
+        {
+          "name": "get_latest_block",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867283.456,
+              "done": 1797867291.443,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "number": "236231852",
+            "hash": "0xd3839029e2e5361d73f274a1c219394fa39661bd400ae6d45551223ddb3c3edb",
+            "timestamp": "1797867289",
+            "gasUsed": "65419",
+            "gasLimit": "100000000",
+            "transactionCount": 2
+          }
+        },
+        {
+          "name": "get_native_balance",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867291.444,
+              "done": 1797867297.383,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "raw": "0",
+            "formatted": "0",
+            "network": "bsc-testnet",
+            "symbol": "tBNB",
+            "decimals": 18
+          }
+        },
+        {
+          "name": "get_native_balance",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867297.383,
+              "done": 1797867337.551,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "raw": "0",
+            "formatted": "0",
+            "network": "opbnb-testnet",
+            "symbol": "tBNB",
+            "decimals": 18
+          }
+        },
+        {
+          "name": "read_contract ERC-8004 registry name()",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867337.552,
+              "done": 1797867343.84,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": "AgentIdentity"
+        },
+        {
+          "name": "read_contract WBNB symbol()",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867343.84,
+              "done": 1797867353.499,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": "WBNB"
+        },
+        {
+          "name": "get_erc8004_agent 1",
+          "chain": 97,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867353.5,
+              "done": 1797867361.555,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "agentId": "1",
+            "owner": "0x80dE10E23B7A4C424D0AF8ecbCf9D460a073967C",
+            "tokenURI": "data:application/json;base64,eyJkZXNjcmlwdGlvbiI6IkEgdGVzdCBhZ2VudCBydW5uaW5nIG9uIEJTQyBUZXN0bmV0IiwiZW5kcG9pbnRzIjpbeyJlbmRwb2ludCI6Imh0dHBzOi8vYWdlbnQuZXhhbXBsZS8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJuYW1lIjoiQTJBIiwidmVyc2lvbiI6IjAuMy4wIn1dLCJpbWFnZSI6IiIsIm5hbWUiOiJNeSBUZXN0bmV0IEFnZW50IDAyIiwicmVnaXN0cmF0aW9ucyI6W10sInR5cGUiOiJodHRwczovL2VpcHMuZXRoZXJldW0ub3JnL0VJUFMvZWlwLTgwMDQjcmVnaXN0cmF0aW9uLXYxIn0=",
+            "network": "bsc-testnet"
+          }
+        },
+        {
+          "name": "gnfd_get_all_sps",
+          "chain": "greenfield_5600-1",
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867361.555,
+              "done": 1797867373.1,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "items": 11,
+            "first": "{\"address\":\"0x2a15da875b1bA0F82eb3A67ae027f5844915bA5a\",\"endpoint\":\"https://gnfd-testnet-sp2.nodereal.io\",\"name\":\"nodereal-sp2\",\"status\":0}"
+          }
+        }
+      ],
+      "detail": {
+        "server": {
+          "name": "BNBChain MCP Server",
+          "version": "1.0.0"
+        },
+        "package": "@bnb-chain/mcp 1.6.0",
+        "key_given_to_server": false,
+        "balance_of": "the ERC-8004 registry 0x8004A818BFB912233c491871b3d84c89A494BD9e (no key, so no agent address)"
+      },
+      "flow_ids": [
+        2183, 2181, 2182, 2185, 2184, 2187, 2186, 2189, 2188, 2191, 2190, 2193, 2192, 2195, 2194, 2197, 2196, 2199, 2200, 2198, 2203, 2207, 2202, 2201, 2204,
+        2208, 2206, 2210, 2209, 2212, 2213, 2211, 2216, 2215, 2214, 2217
+      ],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": [
+        "data-seed-prebsc-1-s1.binance.org (dns)",
+        "data-seed-prebsc-1-s1.binance.org:8545",
+        "opbnb-testnet-rpc.bnbchain.org (dns)",
+        "opbnb-testnet-rpc.bnbchain.org:443",
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org (dns)",
+        "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"
+      ]
+    },
+    {
+      "step": "subscribe",
+      "t": 1797867373.101,
+      "destinations": ["opbnb-testnet.publicnode.com:443"],
+      "status": "ok",
+      "reason": null,
+      "tx": null,
+      "chain": 5611,
+      "ms": 60027,
+      "done": 1797867433.128,
+      "attempts": 1,
+      "failures": 0,
+      "timeouts": 0,
+      "calls": [
+        {
+          "name": "eth_subscribe newHeads",
+          "chain": 5611,
+          "ok": true,
+          "attempts": [
+            {
+              "n": 1,
+              "t": 1797867373.119,
+              "done": 1797867433.128,
+              "ok": true,
+              "timeout": false,
+              "error": null
+            }
+          ],
+          "result": {
+            "blocks": 212
+          }
+        }
+      ],
+      "detail": {
+        "url": "wss://opbnb-testnet.publicnode.com",
+        "window_s": 60,
+        "blocks": 212,
+        "first_block": 236232211,
+        "last_block": 236232422,
+        "provider": "PublicNode (the BNB Chain opBNB testnet endpoint has no WebSocket)"
+      },
+      "flow_ids": [2218, 2219],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": ["opbnb-testnet.publicnode.com (dns)", "opbnb-testnet.publicnode.com:443"]
+    },
+    {
+      "step": "pay",
+      "t": 1797867433.128,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545"],
+      "status": "skipped",
+      "reason": "no key",
+      "skipped": "no key",
+      "tx": null,
+      "chain": null,
+      "ms": 0,
+      "done": 1797867433.128,
+      "attempts": 0,
+      "failures": 0,
+      "timeouts": 0,
+      "calls": [],
+      "detail": {},
+      "flow_ids": [],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": []
+    },
+    {
+      "step": "evidence",
+      "t": 1797867433.128,
+      "destinations": ["data-seed-prebsc-1-s1.binance.org:8545", "opbnb-testnet-rpc.bnbchain.org:443", "gnfd-testnet-fullnode-tendermint-us.bnbchain.org:443"],
+      "status": "skipped",
+      "reason": "no key",
+      "skipped": "no key",
+      "tx": null,
+      "chain": null,
+      "ms": 0,
+      "done": 1797867433.128,
+      "attempts": 0,
+      "failures": 0,
+      "timeouts": 0,
+      "calls": [],
+      "detail": {},
+      "flow_ids": [],
+      "refused": [],
+      "other_flow_ids": [],
+      "dests": []
+    }
+  ],
+  "flows": {
+    "total": 38,
+    "tunnelled": 38,
+    "refused": 0,
+    "unattributed": [],
+    "seq_from": 1921,
+    "seq_to": 1958
+  },
+  "outer_destinations": {
+    "destinations": [
+      {
+        "address": "77.37.124.168",
+        "class": "nym-gateway",
+        "packets": 39018,
+        "ports": ["tcp/9001"],
+        "identified_by": "an address in the Nym API's node directory; port 9001",
+        "shared_hosting": false
+      },
+      {
+        "address": "92.39.63.14",
+        "class": "nym-api",
+        "packets": 24,
+        "ports": ["tcp/443"],
+        "identified_by": "resolved on the host from the Nym API host name validator.nymtech.net; port 443",
+        "shared_hosting": false
+      },
+      {
+        "address": "1.0.0.1",
+        "class": "nym-client-resolver",
+        "packets": 9,
+        "ports": ["tcp/443"],
+        "identified_by": "in the Nym client's own resolver list, on its ports 443/853; port 443",
+        "shared_hosting": false
+      }
+    ],
+    "by_class": {
+      "nym-gateway": 1,
+      "nym-api": 1,
+      "nym-client-resolver": 1,
+      "other": 0
+    },
+    "other": [],
+    "shared_hosting": [],
+    "capture": {
+      "read_exit": 0,
+      "packets": 39051,
+      "ok": true,
+      "error": null
+    },
+    "result": "PASS",
+    "interface": "exit's outer interface, for the whole run",
+    "classes": {
+      "nym-gateway": "an address in the Nym API's node directory (/api/v1/nym-nodes/described): the entry gateway the Nym client connects to",
+      "nym-api": "an address of a Nym API host (nym-network-defaults 4.0.0 NYM_APIS and their front hosts): topology and exit discovery",
+      "nym-client-resolver": "a public resolver the Nym client's own HTTP client uses to look up the Nym API (hickory QUAD9/CLOUDFLARE, ports 443/853)",
+      "other": "anything else: fails the run"
+    }
+  },
+  "note": "Steps ran inside the Airlock box (mode box). flow_ids: flow-log lines to the step's expected destinations that exit carried through the mixnet; refused: lines exit refused (they never left); other_flow_ids: lines in the step's window to other destinations. Step times are the box's clock, the same Docker VM clock as the flow log. outer_destinations: every remote address on exit's outer interface during the run. Skipped steps were not run (\"no key\": no AIRLOCK_AGENT_PK). attempts/failures/timeouts count every try of every call; a try is a timeout when it ran out of time, ours or the MCP server's own (\"took too long to respond\")."
+}
