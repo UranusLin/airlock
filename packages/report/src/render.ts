@@ -443,7 +443,7 @@ function agentLimits(r: ReportJson): string[] {
   ];
   if (a.key)
     out.push(
-      'the evidence step runs after this report and anchors its SHA-256 on BSC testnet (97), so its outcome is in agent.json, not here; it requires only that anchor; the opBNB anchor (attempted only when the agent address has a balance on chain 5611) and the Greenfield upload are extras, recorded as not done when they are not; the Greenfield upload is not done: the unmodified @bnb-chain/mcp 1.6.0 fails in gnfd_create_file before any network use (it looks for a module at a path from its own build machine; docs/bnb-stack.md)',
+      'the evidence step runs after this report and anchors its SHA-256 on BSC testnet (97), so its outcome is in agent.json, not here; it requires only that anchor; the opBNB anchor (attempted only when the agent address has a balance on chain 5611) and the Greenfield upload are extras, recorded as not done when they are not; the Greenfield upload is not done: the unmodified @bnb-chain/mcp 1.6.0 fails in gnfd_create_file before any network use (it looks for a module at a path from its own build machine; docs/bnb-stack.md), so while that version is pinned the upload is not attempted',
     );
   return out;
 }

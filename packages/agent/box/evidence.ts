@@ -9,9 +9,10 @@
 //     MCP server's gnfd tools (the key in that server's environment as
 //     PRIVATE_KEY, never in a tool argument), only when the address has a
 //     balance on Greenfield, and create_file only after create_bucket made the
-//     bucket (or it existed). @bnb-chain/mcp 1.6.0's gnfd_create_file fails
-//     before any network use (docs/bnb-stack.md), so with a funded account the
-//     upload is attempted and recorded as not done.
+//     bucket (or it existed). While @bnb-chain/mcp 1.6.0 is pinned it is not
+//     attempted at all: its gnfd_create_file fails before any network use
+//     (docs/bnb-stack.md). The balance is still read (a read, without the key)
+//     and kept in `detail`; the packaging reason is the one given.
 // The step is ok when the chain-97 anchor succeeded; its reason then names
 // every extra not done and why.
 
@@ -24,8 +25,8 @@ import type { Abi, Hex } from 'viem';
 import { stoppedNote, tryAttempts } from './attempts.ts';
 import type { EvmChain } from './chains.ts';
 import { childEnv } from './key.ts';
-import { MCP_DEFAULT, McpClient } from './mcp.ts';
-import { mcpCall } from './reads.ts';
+import { MCP_DEFAULT, MCP_PACKAGE, McpClient, UPLOAD_BROKEN, UPLOAD_BROKEN_REASON } from './mcp.ts';
+import { MCP_ATTEMPTS, mcpCall } from './reads.ts';
 import { hostOf } from './steps.ts';
 import type { AgentCtx, Call, StepOutcome } from './steps.ts';
 import { checkChain, clientFor, ensureDeployed, readOpts, RPC_ATTEMPTS, sendOnce } from './tx.ts';
@@ -55,6 +56,8 @@ export interface GreenfieldOutcome {
   /** True only when gnfd_create_file answered without an error. */
   uploaded: boolean;
   reason: string | null;
+  /** The address's BNB balance on Greenfield testnet (smallest unit), when it could be read. */
+  balance?: string | null;
 }
 
 const lastError = (c: Call | undefined): string => (c?.attempts[c.attempts.length - 1]?.error ?? 'no answer').slice(0, 300);
@@ -98,32 +101,37 @@ async function anchorOn(ctx: AgentCtx, chain: EvmChain, hash: Hex, opts: { needB
   };
 }
 
-async function greenfield(ctx: AgentCtx, reportPath: string): Promise<{ calls: Call[]; out: GreenfieldOutcome }> {
+async function greenfield(ctx: AgentCtx, reportPath: string, uploadWorks: boolean): Promise<{ calls: Call[]; out: GreenfieldOutcome }> {
   const signer = ctx.signer!;
   const bucket = `airlock-evidence-${signer.address.slice(2, 10).toLowerCase()}`;
   const object = reportPath.split('/').pop() ?? null;
   const calls: Call[] = [];
+  let balance: string | null = null;
   const out = (attempted: boolean, uploaded: boolean, reason: string | null): { calls: Call[]; out: GreenfieldOutcome } => ({
     calls,
-    out: { attempted, bucket, object, uploaded, reason },
+    out: { attempted, bucket, object, uploaded, reason, balance },
   });
   const net = ctx.chains.greenfield.mcpNetwork;
   const gid = ctx.chains.greenfield.id;
-  const mcp = new McpClient(ctx.mcp ?? MCP_DEFAULT, { ...childEnv(ctx.env ?? {}), PRIVATE_KEY: signer.secret() });
+  // The key goes to the server only when it may be used to upload.
+  const mcp = new McpClient(ctx.mcp ?? MCP_DEFAULT, uploadWorks ? { ...childEnv(ctx.env ?? {}), PRIVATE_KEY: signer.secret() } : childEnv(ctx.env ?? {}));
   try {
     const init = await tryAttempts((s) => mcp.initialize(s), { max: 1, timeoutMs: 30_000, clock: ctx.clock, redact: signer.redact });
     calls.push({ name: 'initialize', chain: null, ok: init.ok, attempts: init.attempts });
     if (!init.ok) return out(false, false, 'the MCP server did not start');
     // A read: tried like every read. Without BNB on Greenfield the account does not exist there and nothing can be stored.
-    const bal = await mcpCall(ctx, mcp, {
-      name: 'gnfd_get_account_balance',
-      tool: 'gnfd_get_account_balance',
-      chain: gid,
-      args: { network: net, address: signer.address, privateKey: '' },
-    });
+    // With the upload not attempted, the balance is only a fact for `detail`: one try.
+    const bal = await mcpCall(
+      ctx,
+      mcp,
+      { name: 'gnfd_get_account_balance', tool: 'gnfd_get_account_balance', chain: gid, args: { network: net, address: signer.address, privateKey: '' } },
+      uploadWorks ? MCP_ATTEMPTS : 1,
+    );
     calls.push(bal);
-    if (!bal.ok) return out(false, false, `could not read the balance on Greenfield testnet: ${lastError(bal)}`);
-    const amount = /"amount"\s*:\s*"?(\d+)/.exec(JSON.stringify(bal.result ?? ''))?.[1] ?? '0';
+    const amount = bal.ok ? (/"amount"\s*:\s*"?(\d+)/.exec(JSON.stringify(bal.result ?? ''))?.[1] ?? '0') : null;
+    balance = amount;
+    if (!uploadWorks) return out(false, false, UPLOAD_BROKEN_REASON);
+    if (amount === null) return out(false, false, `could not read the balance on Greenfield testnet: ${lastError(bal)}`);
     if (BigInt(amount) === 0n) return out(false, false, 'no balance on Greenfield testnet');
     // Writes: one try each.
     const b = await mcpCall(ctx, mcp, { name: 'gnfd_create_bucket', tool: 'gnfd_create_bucket', chain: gid, args: { network: net, bucketName: bucket } }, 1);
@@ -142,7 +150,7 @@ async function greenfield(ctx: AgentCtx, reportPath: string): Promise<{ calls: C
   }
 }
 
-export async function evidence(ctx: AgentCtx, opts: { greenfield?: boolean } = {}): Promise<StepOutcome> {
+export async function evidence(ctx: AgentCtx, opts: { greenfield?: boolean; uploadWorks?: boolean } = {}): Promise<StepOutcome> {
   const signer = ctx.signer;
   if (!signer) return { status: 'skipped', reason: 'no key', calls: [], detail: {} };
   if (!ctx.reportPath) return { status: 'skipped', reason: 'no routing report yet (evidence runs after `airlock report`)', calls: [], detail: {} };
@@ -158,7 +166,7 @@ export async function evidence(ctx: AgentCtx, opts: { greenfield?: boolean } = {
   if (opts.greenfield === false) {
     gf = { attempted: false, bucket: '', object: null, uploaded: false, reason: 'not asked for' };
   } else {
-    const g = await greenfield(ctx, ctx.reportPath);
+    const g = await greenfield(ctx, ctx.reportPath, opts.uploadWorks ?? !UPLOAD_BROKEN.has(MCP_PACKAGE.version));
     calls.push(...g.calls);
     gf = g.out;
   }

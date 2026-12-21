@@ -10,7 +10,7 @@
 import { READ_PAUSES_MS, stoppedNote, tryAttempts } from './attempts.ts';
 import type { Attempted } from './attempts.ts';
 import { childEnv } from './key.ts';
-import { MCP_DEFAULT, McpClient } from './mcp.ts';
+import { MCP_DEFAULT, MCP_PACKAGE, McpClient } from './mcp.ts';
 import type { ToolResult } from './mcp.ts';
 import { hostOf } from './steps.ts';
 import type { AgentCtx, Call, StepOutcome } from './steps.ts';
@@ -155,7 +155,7 @@ export async function mcpReads(ctx: AgentCtx): Promise<StepOutcome> {
     calls,
     detail: {
       server,
-      package: '@bnb-chain/mcp 1.6.0',
+      package: `${MCP_PACKAGE.name} ${MCP_PACKAGE.version}`,
       key_given_to_server: false,
       balance_of: ctx.signer ? 'the agent address' : `the ERC-8004 registry ${IDENTITY_REGISTRY_97} (no key, so no agent address)`,
     },

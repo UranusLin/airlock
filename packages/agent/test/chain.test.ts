@@ -21,6 +21,7 @@ import { REAL_CLOCK } from '../box/attempts.ts';
 import { CHAINS } from '../box/chains.ts';
 import type { Chains } from '../box/chains.ts';
 import { evidence, sha256Hex } from '../box/evidence.ts';
+import { MCP_PACKAGE } from '../box/mcp.ts';
 import { identity } from '../box/identity.ts';
 import type { RegisterFn, SdkNetwork } from '../box/identity.ts';
 import { loadKey } from '../box/key.ts';
@@ -319,7 +320,10 @@ describe('signing on local chains', () => {
     const run = async (env: Record<string, string>) => {
       const log = join(mkdtempSync(join(tmpdir(), 'airlock-mcp-')), 'calls');
       writeFileSync(log, '');
-      const o = await evidence(ctx({ reportPath: reportFile(), mcp: FAKE_MCP, env: { PATH: process.env['PATH'] ?? '', FAKE_CALLS_FILE: log, ...env } }));
+      // As if a release without the packaging fault were pinned: the upload path itself.
+      const o = await evidence(ctx({ reportPath: reportFile(), mcp: FAKE_MCP, env: { PATH: process.env['PATH'] ?? '', FAKE_CALLS_FILE: log, ...env } }), {
+        uploadWorks: true,
+      });
       return { o, tools: readFileSync(log, 'utf8').split('\n').filter(Boolean), g: o.detail['greenfield'] as Record<string, unknown> };
     };
     const none = await run({ FAKE_GNFD_BALANCE: '0' });
@@ -342,6 +346,22 @@ describe('signing on local chains', () => {
 
     const fine = await run({ FAKE_GNFD_BALANCE: '1000' });
     expect(fine.g).toMatchObject({ attempted: true, uploaded: true, reason: null });
+  }, 120_000);
+
+  it('evidence: while @bnb-chain/mcp 1.6.0 is pinned the Greenfield upload is not attempted (no bucket, no file, whatever the balance); the packaging reason comes first, the balance is kept in detail', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'airlock-mcp-')), 'calls');
+    writeFileSync(log, '');
+    const o = await evidence(
+      ctx({ reportPath: reportFile(), mcp: FAKE_MCP, env: { PATH: process.env['PATH'] ?? '', FAKE_CALLS_FILE: log, FAKE_GNFD_BALANCE: '5000' } }),
+    );
+    expect(MCP_PACKAGE.version).toBe('1.6.0');
+    expect(readFileSync(log, 'utf8').split('\n').filter(Boolean)).toEqual(['gnfd_get_account_balance']);
+    const g = o.detail['greenfield'] as Record<string, unknown>;
+    expect(g).toMatchObject({ attempted: false, uploaded: false, balance: '5000' });
+    expect(String(g['reason'])).toMatch(/^not attempted: @bnb-chain\/mcp 1\.6\.0 cannot upload a file/);
+    expect(o.status).toBe('ok');
+    expect(o.reason).toMatch(/Greenfield upload not done: not attempted: @bnb-chain\/mcp 1\.6\.0/);
+    expect(o.calls.map((c) => c.name)).not.toContain('gnfd_create_bucket');
   }, 120_000);
 
   it('evidence: without the anchor on chain 97 the step fails, whatever the extras did', async () => {

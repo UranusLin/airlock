@@ -9,6 +9,17 @@ import { createInterface } from 'node:readline';
 
 export const MCP_DEFAULT = { cmd: 'node', args: ['/opt/airlock/node_modules/@bnb-chain/mcp/dist/index.js'] };
 
+/** The server the box image pins (box/tools/package-lock.json). */
+export const MCP_PACKAGE = { name: '@bnb-chain/mcp', version: '1.6.0' } as const;
+
+/**
+ * Versions whose gnfd_create_file cannot work anywhere but on the package's
+ * build machine (docs/bnb-stack.md): with one of these pinned, the Greenfield
+ * upload is not attempted at all.
+ */
+export const UPLOAD_BROKEN: ReadonlySet<string> = new Set(['1.6.0']);
+export const UPLOAD_BROKEN_REASON = `not attempted: ${MCP_PACKAGE.name} ${MCP_PACKAGE.version} cannot upload a file (its gnfd_create_file looks for a module at a path from the machine that built the package; docs/bnb-stack.md)`;
+
 export interface ToolResult {
   /** The text content, joined. */
   text: string;
