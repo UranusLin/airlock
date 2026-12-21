@@ -1,0 +1,102 @@
+# Airlock CI. Everything here runs without the Nym mixnet and without keys.
+#
+# NOT run in CI (each needs the live mixnet, so it runs by hand and its
+# results are committed under runs/): airlock up / run / escape / agent /
+# measure / reproduce / survey, crates/airlock-exit/tests/live.rs (marked
+# #[ignore]), the web page's live check (LIVE=1 pnpm --filter @airlock/web
+# test:e2e), and examples/mcp-check.mjs (needs a ready tunnel).
+#
+# This workflow has not run yet: the repository is not on GitHub. Its
+# commands were run by hand on macOS (and the Rust tests in the Linux test
+# image); see docs/limits.md.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  rust:
+    name: Rust (airlock-exit, vendored nym-sdk stream tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+          components: rustfmt, clippy
+      # The Nym dependency tree builds C code (aws-lc-sys, ring, zstd, sqlite).
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake g++ make perl pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt -p airlock-exit --check
+      - run: cargo clippy --locked -p airlock-exit --all-targets -- -D warnings
+      - run: cargo test --locked -p airlock-exit
+      - run: cargo test --locked -p nym-sdk --lib stream
+
+  typescript:
+    name: TypeScript (tests, typecheck, page build) and contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      # The agent's signing paths are tested against local chains (anvil);
+      # contracts/ builds with solc 0.8.28.
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - run: pnpm -r run typecheck
+      - run: pnpm -r run test
+      - run: forge test
+        working-directory: contracts
+      - run: pnpm --filter @airlock/web build
+
+  rerender:
+    name: Re-decide and re-render runs/latest from its committed files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      # Fails on any difference other than commit, timestamps and
+      # `reassembled` (scripts/check-rerender.mjs says which fields).
+      - run: node scripts/check-rerender.mjs
+
+  linux-box:
+    name: Linux host, both images, fail-closed smoke check (no mixnet)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exit, box and the capture image
+        run: |
+          docker compose -f box/compose.yaml build exit box
+          docker compose -f box/compose.yaml -f box/compose.debug.yaml build capture
+      # Starts exit, stops its tunnel at once, captures exit's outer
+      # interface while a box tries TCP, DNS, UDP, ICMP, CONNECT and SOCKS5
+      # out; passes only if no packet reaches a target and every attempt
+      # has a refused flow line. Exercises macvlan (internal), the
+      # firewall, the bind mounts with AIRLOCK_UID = the runner's uid, and
+      # the control socket on a Linux host.
+      - run: sh scripts/fail-closed-smoke.sh
