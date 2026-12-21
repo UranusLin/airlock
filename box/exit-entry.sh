@@ -16,6 +16,9 @@ SOCKS_PORT=${AIRLOCK_SOCKS_PORT:-15003}
 # redirected here: airlock-exit's resolver, an unprivileged port, so no
 # capability is needed to bind it.
 DNS_PORT=${AIRLOCK_DNS_PORT:-15053}
+# Every other UDP datagram from the box is redirected here: airlock-exit
+# logs it (refused, udp_not_carried) and drops it.
+UDP_SINK_PORT=${AIRLOCK_UDP_SINK_PORT:-15054}
 RUN_UID=${AIRLOCK_UID:-10001}
 RUN_GID=${AIRLOCK_GID:-$RUN_UID}
 STATE_DIRS="/var/log/airlock /run/airlock"
@@ -56,6 +59,7 @@ ip6tables -P OUTPUT DROP
 # --- IPv4 nat: what the box's packets are redirected to
 #   TCP to exit's CONNECT/SOCKS5 ports: delivered as addressed
 #   DNS (TCP and UDP port 53) to any address: exit's own DNS port
+#   all other UDP, to any address: the UDP sink (logged, dropped)
 #   anything else addressed to exit itself (inner or outer address): not
 #     redirected, so the filter below drops it
 #   all other TCP: the transparent listener
@@ -65,6 +69,7 @@ iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$CONNECT_PORT"
 iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$SOCKS_PORT" -j RETURN
 iptables -t nat -A AIRLOCK_INNER -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
 iptables -t nat -A AIRLOCK_INNER -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
+iptables -t nat -A AIRLOCK_INNER -p udp -j REDIRECT --to-ports "$UDP_SINK_PORT"
 iptables -t nat -A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
 iptables -t nat -A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports "$TRANSPARENT_PORT"
 iptables -t nat -C PREROUTING -i "$inner_if" -j AIRLOCK_INNER 2>/dev/null \
@@ -80,6 +85,7 @@ for port in "$TRANSPARENT_PORT" "$CONNECT_PORT" "$SOCKS_PORT" "$DNS_PORT"; do
   iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p tcp --dport "$port" -j ACCEPT
 done
 iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p udp --dport "$DNS_PORT" -j ACCEPT
+iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p udp --dport "$UDP_SINK_PORT" -j ACCEPT
 iptables -A AIRLOCK_INNER_IN -j DROP
 iptables -C INPUT -i "$inner_if" -j AIRLOCK_INNER_IN 2>/dev/null \
   || iptables -I INPUT 1 -i "$inner_if" -j AIRLOCK_INNER_IN
@@ -117,8 +123,8 @@ for d in $STATE_DIRS; do
 done
 
 echo "exit-entry: inner=$inner_if ($INNER_ADDR) ip_forward=0 ipv6=off FORWARD=DROP" \
-  "inner-in=tcp:$TRANSPARENT_PORT,$CONNECT_PORT,$SOCKS_PORT,$DNS_PORT udp:$DNS_PORT" \
-  "tcp->:$TRANSPARENT_PORT dns->:$DNS_PORT uid=$RUN_UID"
+  "inner-in=tcp:$TRANSPARENT_PORT,$CONNECT_PORT,$SOCKS_PORT,$DNS_PORT udp:$DNS_PORT,$UDP_SINK_PORT" \
+  "tcp->:$TRANSPARENT_PORT dns->:$DNS_PORT udp->:$UDP_SINK_PORT uid=$RUN_UID"
 
 # Drop to the unprivileged user: no capabilities, none inheritable, an empty
 # bounding set, and no way to gain any (no_new_privs).

@@ -7,13 +7,22 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# DNS-over-HTTPS through the tunnel: HTTP/2 framing (protocol only, no
+# sockets) inside TLS (rustls with the aws-lc-rs provider, already in the Nym tree;
+# Mozilla's roots).
+bytes = "=1.12.2"
+h2 = "=0.4.21"
+http = "=1.6.0"
 nym-smolmix = "=4.0.0"
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+tokio-rustls = { version = "=0.26.6", default-features = false }
 tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+webpki-roots = "=1.0.12"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

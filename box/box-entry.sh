@@ -17,7 +17,7 @@ case "$MODE" in
     # compose mounts a fixed resolv.conf (the root filesystem is read-only).
     # Without that mount, overwrite Docker's bind-mounted file in place.
     if ! grep -qx "nameserver $EXIT_ADDR" /etc/resolv.conf; then
-      printf 'nameserver %s\noptions ndots:0\n' "$EXIT_ADDR" > /etc/resolv.conf
+      printf 'nameserver %s\noptions ndots:0 timeout:8 attempts:2\n' "$EXIT_ADDR" > /etc/resolv.conf
     fi
     ;;
   control)

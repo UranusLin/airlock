@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use airlock_exit::config::{Config, ControlAddr};
+use airlock_exit::dns::{self, ResolverOptions, TunnelResolver};
+use airlock_exit::doh::{DohClient, DohOptions, TlsWrap};
 use airlock_exit::flowlog::FlowLog;
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
-use airlock_exit::resolver::NoResolver;
 use airlock_exit::state::Exit;
 use airlock_exit::tunnel::NymFactory;
 use airlock_exit::{control, tunnel::TunnelFactory};
@@ -86,11 +87,38 @@ async fn run() -> Result<(), String> {
     let transparent = bind("transparent", cfg.transparent_listen).await?;
     let connect = bind("connect", cfg.connect_listen).await?;
     let socks = bind("socks5", cfg.socks_listen).await?;
+    let dns_tcp = bind("dns", cfg.dns_listen).await?;
+    let dns_udp = dns::bind_udp(cfg.dns_listen)
+        .await
+        .map_err(|e| format!("dns listener on udp {}: {e}", cfg.dns_listen))?;
+    let udp_sink = dns::bind_udp(cfg.udp_sink_listen)
+        .await
+        .map_err(|e| format!("udp sink on {}: {e}", cfg.udp_sink_listen))?;
+
+    // Box names: answered here, by DNS over HTTPS inside the tunnel.
+    let doh = DohClient::new(
+        exit.clone(),
+        cfg.doh_servers.clone(),
+        Arc::new(TlsWrap::new()?),
+        DohOptions {
+            attempt_timeout: cfg.doh_timeout,
+            ..DohOptions::default()
+        },
+    );
+    let resolver = TunnelResolver::new(
+        exit.clone(),
+        doh.clone(),
+        log.clone(),
+        ResolverOptions {
+            cache_entries: cfg.dns_cache,
+            ..ResolverOptions::default()
+        },
+    );
 
     let ctx = Arc::new(Ctx {
         exit: exit.clone(),
         log: log.clone(),
-        resolver: Arc::new(NoResolver),
+        resolver: resolver.clone(),
         inner_net: cfg.inner_net,
         connect_timeout: cfg.connect_timeout,
         handshake_timeout: cfg.handshake_timeout,
@@ -135,6 +163,9 @@ async fn run() -> Result<(), String> {
         transparent = %cfg.transparent_listen,
         connect = %cfg.connect_listen,
         socks5 = %cfg.socks_listen,
+        dns = %cfg.dns_listen,
+        udp_sink = %cfg.udp_sink_listen,
+        doh = ?cfg.doh_servers.iter().map(|s| format!("{}={}", s.addr, s.name)).collect::<Vec<_>>(),
         control = ?cfg.control,
         flow_log = ?cfg.flow_log,
         ipr = %factory.ipr(),
@@ -145,6 +176,10 @@ async fn run() -> Result<(), String> {
     tokio::spawn(listen::serve_transparent(transparent, ctx.clone(), orig));
     tokio::spawn(listen::serve_connect(connect, ctx.clone()));
     tokio::spawn(listen::serve_socks5(socks, ctx.clone()));
+    tokio::spawn(dns::serve_udp(dns_udp, resolver.clone()));
+    tokio::spawn(dns::serve_tcp(dns_tcp, resolver.clone()));
+    tokio::spawn(dns::serve_udp_sink(udp_sink, log.clone()));
+    tokio::spawn(doh.keep_warm());
 
     shutdown_signal().await;
     tracing::info!("shutting down: ending relays (up to 5 s)");

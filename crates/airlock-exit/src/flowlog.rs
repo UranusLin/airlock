@@ -309,6 +309,14 @@ impl Flow {
         self.rec().port = port;
     }
 
+    /// Byte counts for a line that is not a relay (a DNS query and its
+    /// answer, a refused datagram).
+    pub fn set_bytes(&mut self, up: u64, down: u64) {
+        let r = self.rec();
+        r.bytes_up = up;
+        r.bytes_down = down;
+    }
+
     pub fn refuse(mut self, reason: &str) {
         let r = self.rec();
         r.verdict = "refused".into();

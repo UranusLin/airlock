@@ -39,6 +39,9 @@ services:
       AIRLOCK_CONNECT_PORT: "15002"
       AIRLOCK_SOCKS_PORT: "15003"
       AIRLOCK_DNS_PORT: "15053"
+      AIRLOCK_UDP_SINK_PORT: "15054"
+      # DNS over HTTPS through the tunnel; empty: Quad9 then Cloudflare.
+      AIRLOCK_DOH_UPSTREAMS: ${AIRLOCK_DOH_UPSTREAMS:-}
       AIRLOCK_INNER_SUBNET: 10.77.0.0/24
       AIRLOCK_CONTROL: unix:/run/airlock/control.sock
       AIRLOCK_FLOW_LOG: /var/log/airlock/flows.jsonl

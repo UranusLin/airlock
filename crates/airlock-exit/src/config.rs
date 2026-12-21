@@ -16,6 +16,11 @@
 //! | `AIRLOCK_PROBE_INTERVAL_MS` (tunnel health probe; `0` disables) | `30000` |
 //! | `AIRLOCK_LINGER_MS` (after one side of a relay closes) | `10000` |
 //! | `AIRLOCK_IDLE_TIMEOUT_MS` (no bytes either way) | `300000` |
+//! | `AIRLOCK_DNS_PORT` (DNS listener, UDP and TCP; the firewall redirects box port 53 here) | `15053` |
+//! | `AIRLOCK_UDP_SINK_PORT` (other box UDP is redirected here, refused and logged) | `15054` |
+//! | `AIRLOCK_DOH_UPSTREAMS` (`ip[:port]=tls-name[/path]`, comma-separated, public IPv4 literals) | `9.9.9.9:443=dns.quad9.net,1.1.1.1:443=cloudflare-dns.com` |
+//! | `AIRLOCK_DOH_TIMEOUT_MS` (one attempt on one upstream) | `5000` |
+//! | `AIRLOCK_DNS_CACHE` (names cached) | `4096` |
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -48,6 +53,11 @@ pub struct Config {
     pub probe_interval: Option<Duration>,
     pub linger: Duration,
     pub idle_timeout: Duration,
+    pub dns_listen: SocketAddr,
+    pub udp_sink_listen: SocketAddr,
+    pub doh_servers: Vec<crate::doh::DohServer>,
+    pub doh_timeout: Duration,
+    pub dns_cache: usize,
 }
 
 impl Config {
@@ -131,7 +141,27 @@ impl Config {
         }
         let probe_ms = ms("AIRLOCK_PROBE_INTERVAL_MS", 30_000)?;
 
+        let doh_text =
+            var("AIRLOCK_DOH_UPSTREAMS").unwrap_or_else(|| crate::doh::DEFAULT_SERVERS.to_string());
+        let doh_servers = crate::doh::parse_servers(&doh_text)
+            .map_err(|e| format!("AIRLOCK_DOH_UPSTREAMS: {e}"))?;
+        if let Some(s) = doh_servers
+            .iter()
+            .find(|s| !crate::policy::is_public(*s.addr.ip(), &inner_net))
+        {
+            return Err(format!(
+                "AIRLOCK_DOH_UPSTREAMS: {} is not a public address",
+                s.addr
+            ));
+        }
+        let dns_cache = ms("AIRLOCK_DNS_CACHE", 4096)?.max(1) as usize;
+
         Ok(Config {
+            dns_listen: at(parse_port("AIRLOCK_DNS_PORT", 15053)?),
+            udp_sink_listen: at(parse_port("AIRLOCK_UDP_SINK_PORT", 15054)?),
+            doh_servers,
+            doh_timeout: Duration::from_millis(ms("AIRLOCK_DOH_TIMEOUT_MS", 5000)?),
+            dns_cache,
             transparent_listen: at(parse_port("AIRLOCK_TRANSPARENT_PORT", 15001)?),
             connect_listen: at(parse_port("AIRLOCK_CONNECT_PORT", 15002)?),
             socks_listen: at(parse_port("AIRLOCK_SOCKS_PORT", 15003)?),
@@ -216,6 +246,34 @@ mod tests {
         assert_eq!(c.handshake_timeout, Duration::from_millis(250));
         assert!(cfg(&[("AIRLOCK_MAX_CONNS", "0")]).is_err());
         assert!(cfg(&[("AIRLOCK_FLOWLOG_MAX_BYTES", "big")]).is_err());
+    }
+
+    #[test]
+    fn dns_listeners_and_upstreams() {
+        let c = cfg(&[]).unwrap();
+        assert_eq!(c.dns_listen, "10.77.0.2:15053".parse().unwrap());
+        assert_eq!(c.udp_sink_listen, "10.77.0.2:15054".parse().unwrap());
+        assert_eq!(c.doh_servers.len(), 2);
+        assert_eq!(c.doh_servers[0].name, "dns.quad9.net");
+        assert_eq!(c.doh_servers[1].addr, "1.1.1.1:443".parse().unwrap());
+        assert_eq!(c.doh_timeout, Duration::from_secs(5));
+        assert_eq!(c.dns_cache, 4096);
+        let c = cfg(&[
+            ("AIRLOCK_DNS_PORT", "5353"),
+            ("AIRLOCK_UDP_SINK_PORT", "5354"),
+            ("AIRLOCK_DOH_UPSTREAMS", "149.112.112.112=dns.quad9.net"),
+            ("AIRLOCK_DOH_TIMEOUT_MS", "2500"),
+            ("AIRLOCK_DNS_CACHE", "10"),
+        ])
+        .unwrap();
+        assert_eq!(c.dns_listen.port(), 5353);
+        assert_eq!(c.udp_sink_listen.port(), 5354);
+        assert_eq!(c.doh_servers.len(), 1);
+        assert_eq!(c.doh_timeout, Duration::from_millis(2500));
+        assert_eq!(c.dns_cache, 10);
+        // Upstreams are IP literals: a name would need a resolver to reach.
+        assert!(cfg(&[("AIRLOCK_DOH_UPSTREAMS", "dns.quad9.net=dns.quad9.net")]).is_err());
+        assert!(cfg(&[("AIRLOCK_DOH_UPSTREAMS", "10.0.0.1=internal.test")]).is_err());
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use airlock_exit::control;
+use airlock_exit::dns::{self, ResolverOptions, TunnelResolver, Upstream};
 use airlock_exit::flowlog::FlowLog;
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::policy::Ipv4Net;
@@ -26,6 +27,10 @@ pub struct Opts {
     pub idle_timeout: Duration,
     pub max_conns: usize,
     pub handshake_timeout: Duration,
+    /// With an upstream, the exit resolves through a [`TunnelResolver`] on it
+    /// (replacing `resolver`) and runs the DNS listeners and the UDP sink.
+    pub dns_upstream: Option<Arc<dyn Upstream>>,
+    pub resolver_opts: ResolverOptions,
     /// Probes and automatic rebuild are off unless a test opts in.
     pub exit_opts: ExitOptions,
 }
@@ -40,6 +45,8 @@ impl Default for Opts {
             idle_timeout: Duration::from_secs(300),
             max_conns: 256,
             handshake_timeout: Duration::from_secs(5),
+            dns_upstream: None,
+            resolver_opts: ResolverOptions::default(),
             exit_opts: ExitOptions::manual(),
         }
     }
@@ -57,7 +64,16 @@ pub struct Stack {
     /// What the transparent listener reports as the original destination.
     pub transparent_dst: Arc<Mutex<SocketAddrV4>>,
     pub log_path: PathBuf,
+    /// Set when `Opts::dns_upstream` is.
+    pub dns: Option<DnsAddrs>,
     _dir: tempfile::TempDir,
+}
+
+pub struct DnsAddrs {
+    pub resolver: Arc<TunnelResolver>,
+    pub udp: SocketAddr,
+    pub tcp: SocketAddr,
+    pub udp_sink: SocketAddr,
 }
 
 pub async fn start(opts: Opts) -> Stack {
@@ -74,10 +90,17 @@ pub async fn start(opts: Opts) -> Stack {
         );
     }
 
+    let tunnel_resolver = opts
+        .dns_upstream
+        .map(|up| TunnelResolver::new(exit.clone(), up, log.clone(), opts.resolver_opts));
+    let resolver: Arc<dyn Resolver> = match &tunnel_resolver {
+        Some(r) => r.clone(),
+        None => opts.resolver,
+    };
     let ctx = Arc::new(Ctx {
         exit: exit.clone(),
         log: log.clone(),
-        resolver: opts.resolver,
+        resolver,
         inner_net: "10.77.0.0/24".parse::<Ipv4Net>().unwrap(),
         connect_timeout: opts.connect_timeout,
         handshake_timeout: opts.handshake_timeout,
@@ -105,6 +128,25 @@ pub async fn start(opts: Opts) -> Stack {
     tokio::spawn(listen::serve_socks5(s, ctx.clone()));
     tokio::spawn(control::serve_tcp(k, exit.clone(), log.clone()));
 
+    let dns = match tunnel_resolver {
+        None => None,
+        Some(r) => {
+            let udp = dns::bind_udp("127.0.0.1:0".parse().unwrap()).await.unwrap();
+            let sink = dns::bind_udp("127.0.0.1:0".parse().unwrap()).await.unwrap();
+            let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addrs = DnsAddrs {
+                resolver: r.clone(),
+                udp: udp.local_addr().unwrap(),
+                tcp: tcp.local_addr().unwrap(),
+                udp_sink: sink.local_addr().unwrap(),
+            };
+            tokio::spawn(dns::serve_udp(udp, r.clone()));
+            tokio::spawn(dns::serve_tcp(tcp, r.clone()));
+            tokio::spawn(dns::serve_udp_sink(sink, log.clone()));
+            Some(addrs)
+        }
+    };
+
     Stack {
         exit,
         log,
@@ -116,6 +158,7 @@ pub async fn start(opts: Opts) -> Stack {
         control: control_addr,
         transparent_dst,
         log_path,
+        dns,
         _dir: dir,
     }
 }

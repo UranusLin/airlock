@@ -542,6 +542,11 @@ impl Exit {
         self.lock().phase
     }
 
+    /// Phase changes, for tasks that act when the tunnel becomes ready.
+    pub fn subscribe(&self) -> watch::Receiver<Phase> {
+        self.phase_tx.subscribe()
+    }
+
     pub fn snapshot(&self) -> StateView {
         let inner = self.lock();
         let state = match inner.phase {

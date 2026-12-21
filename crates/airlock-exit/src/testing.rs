@@ -1,14 +1,19 @@
-//! Fakes for tests: a tunnel that echoes in memory and a resolver with a fixed
-//! table. Neither touches the network. Not used by the binary.
+//! Fakes for tests: a tunnel that echoes in memory (or answers DNS over
+//! HTTP/2), a resolver with a fixed table, a DNS upstream with a fixed table,
+//! and a pass-through in place of TLS. None touches the network. Not used by
+//! the binary.
 
 use std::collections::HashMap;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
+use crate::dns::Upstream;
+use crate::dnsmsg;
+use crate::doh::Wrap;
 use crate::resolver::Resolver;
 use crate::tunnel::{BoxFuture, BoxStream, DialError, Tunnel, TunnelFactory};
 
@@ -33,12 +38,18 @@ pub enum Behavior {
     EchoSlowShutdown,
     /// Like `Echo`, but the dial completes only after this long.
     EchoAfter(std::time::Duration),
+    /// Connects; the far end is an HTTP/2 DNS-over-HTTPS server (no TLS: use
+    /// [`PlainWrap`]). It answers a POST `application/dns-message` with
+    /// `200` and the function's message, or `500` if the function returns an
+    /// empty message.
+    DohH2(fn(&[u8]) -> Vec<u8>),
 }
 
 #[derive(Default)]
 struct Shared {
     behavior: Mutex<HashMap<SocketAddrV4, Behavior>>,
     dialed: Mutex<Vec<SocketAddrV4>>,
+    doh_requests: AtomicUsize,
 }
 
 pub struct FakeTunnel {
@@ -110,6 +121,11 @@ impl Tunnel for FakeTunnel {
                         let (mut r, mut w) = tokio::io::split(far);
                         let _ = tokio::io::copy(&mut r, &mut w).await;
                     });
+                    Ok(Box::new(near) as BoxStream)
+                }
+                Behavior::DohH2(handler) => {
+                    let (near, far) = tokio::io::duplex(64 * 1024);
+                    tokio::spawn(fake_doh_server(far, handler, self.shared.clone()));
                     Ok(Box::new(near) as BoxStream)
                 }
                 Behavior::Hang => std::future::pending().await,
@@ -206,6 +222,55 @@ async fn hold_open(far: tokio::io::DuplexStream, greeting: Option<&'static [u8]>
     drop(w);
 }
 
+async fn fake_doh_server(
+    io: tokio::io::DuplexStream,
+    handler: fn(&[u8]) -> Vec<u8>,
+    shared: Arc<Shared>,
+) {
+    let Ok(mut conn) = h2::server::handshake(io).await else {
+        return;
+    };
+    while let Some(Ok((req, mut respond))) = conn.accept().await {
+        let shared = shared.clone();
+        tokio::spawn(async move {
+            shared.doh_requests.fetch_add(1, Ordering::SeqCst);
+            let dns_post = req.method() == http::Method::POST
+                && req
+                    .headers()
+                    .get(http::header::CONTENT_TYPE)
+                    .is_some_and(|v| v == "application/dns-message");
+            let mut body = req.into_body();
+            let mut query = Vec::new();
+            while let Some(Ok(chunk)) = body.data().await {
+                let _ = body.flow_control().release_capacity(chunk.len());
+                query.extend_from_slice(&chunk);
+            }
+            let answer = if dns_post {
+                handler(&query)
+            } else {
+                Vec::new()
+            };
+            let status = if !dns_post {
+                415
+            } else if answer.is_empty() {
+                500
+            } else {
+                200
+            };
+            let resp = http::Response::builder()
+                .status(status)
+                .header(http::header::CONTENT_TYPE, "application/dns-message")
+                .body(())
+                .unwrap();
+            if let Ok(mut tx) = respond.send_response(resp, answer.is_empty())
+                && !answer.is_empty()
+            {
+                let _ = tx.send_data(bytes::Bytes::from(answer), true);
+            }
+        });
+    }
+}
+
 /// Builds [`FakeTunnel`]s. With the gate closed, builds wait until
 /// [`FakeFactory::open_gate`].
 pub struct FakeFactory {
@@ -252,6 +317,11 @@ impl FakeFactory {
 
     pub fn builds(&self) -> usize {
         self.builds.load(Ordering::SeqCst)
+    }
+
+    /// Requests answered by [`Behavior::DohH2`] servers.
+    pub fn doh_requests(&self) -> usize {
+        self.shared.doh_requests.load(Ordering::SeqCst)
     }
 
     /// The most recently built tunnel.
@@ -311,6 +381,102 @@ impl Resolver for FakeResolver {
                 .get(host)
                 .copied()
                 .ok_or_else(|| "nxdomain".to_string())
+        })
+    }
+}
+
+/// Hands the tunnel stream through unchanged, in place of TLS.
+pub struct PlainWrap;
+
+impl Wrap for PlainWrap {
+    fn wrap<'a>(
+        &'a self,
+        stream: BoxStream,
+        _name: &'a str,
+    ) -> BoxFuture<'a, io::Result<BoxStream>> {
+        Box::pin(async move { Ok(stream) })
+    }
+}
+
+/// A DNS upstream with a fixed table (A records and TTL per name; any other
+/// name is NXDOMAIN), or one answer for every name. Counts queries.
+pub struct FakeUpstream {
+    table: HashMap<String, (Vec<Ipv4Addr>, u32)>,
+    wildcard: Option<(Ipv4Addr, u32)>,
+    calls: AtomicUsize,
+    names: Mutex<Vec<String>>,
+    failing: AtomicBool,
+    delay_ms: AtomicU64,
+}
+
+impl FakeUpstream {
+    pub fn new(entries: &[(&str, &[[u8; 4]], u32)]) -> Self {
+        FakeUpstream {
+            table: entries
+                .iter()
+                .map(|(n, ips, ttl)| {
+                    (
+                        n.to_string(),
+                        (ips.iter().map(|ip| Ipv4Addr::from(*ip)).collect(), *ttl),
+                    )
+                })
+                .collect(),
+            wildcard: None,
+            calls: AtomicUsize::new(0),
+            names: Mutex::new(Vec::new()),
+            failing: AtomicBool::new(false),
+            delay_ms: AtomicU64::new(0),
+        }
+    }
+
+    /// Every name resolves to `ip` with `ttl`.
+    pub fn wildcard(ip: [u8; 4], ttl: u32) -> Self {
+        FakeUpstream {
+            wildcard: Some((ip.into(), ttl)),
+            ..Self::new(&[])
+        }
+    }
+
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+
+    /// Names asked, in order.
+    pub fn names(&self) -> Vec<String> {
+        self.names.lock().unwrap().clone()
+    }
+
+    pub fn set_failing(&self, failing: bool) {
+        self.failing.store(failing, Ordering::SeqCst);
+    }
+
+    pub fn set_delay(&self, d: std::time::Duration) {
+        self.delay_ms.store(d.as_millis() as u64, Ordering::SeqCst);
+    }
+}
+
+impl Upstream for FakeUpstream {
+    fn exchange<'a>(&'a self, query: &'a [u8]) -> BoxFuture<'a, Result<Vec<u8>, String>> {
+        Box::pin(async move {
+            let q = dnsmsg::parse_query(query).map_err(|e| e.to_string())?;
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.names.lock().unwrap().push(q.name.clone());
+            let delay = self.delay_ms.load(Ordering::SeqCst);
+            if delay > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            }
+            if self.failing.load(Ordering::SeqCst) {
+                return Err("upstream down".into());
+            }
+            let hit = self
+                .table
+                .get(&q.name)
+                .cloned()
+                .or_else(|| self.wildcard.map(|(ip, ttl)| (vec![ip], ttl)));
+            Ok(match hit {
+                Some((ips, ttl)) => dnsmsg::upstream_response(q.id, &q.name, 0, &ips, ttl),
+                None => dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_NXDOMAIN, &[], 0),
+            })
         })
     }
 }

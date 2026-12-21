@@ -182,6 +182,7 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
     };
     flow.set_ip(Some(dst.ip().to_string()));
     flow.set_port(dst.port());
+    flow.set_host(ctx.resolver.name_for(*dst.ip()));
     match dial(&ctx, &client, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
         Ok((up, lease, ms)) => relay(&ctx, client, up, Vec::new(), lease, flow, ms).await,
         Err(reason) => flow.refuse(reason),
