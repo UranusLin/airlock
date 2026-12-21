@@ -46,12 +46,14 @@ exit container's resolver (`/etc/resolv.conf` in exit is unused) or the host.
   at once, without crossing the mixnet, logged `refused` /
   `type_not_carried`. A name with only IPv6 addresses therefore gets an empty
   answer to both A and AAAA: a clean "no address" for the program.
-- **Not ready:** while the tunnel is not `ready`, every A query is answered
-  SERVFAIL at once (no wait, even for a cached name) and logged `refused` with
-  `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`.
+- **Not ready:** while the tunnel is not `ready`, every query, of any type, is
+  answered SERVFAIL at once (no wait, even for a cached name) and logged
+  `refused` with `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`.
 - **Lossy mixnet:** an attempt is limited to `AIRLOCK_DOH_TIMEOUT_MS` (5 s)
   and a query to 12 s. It starts with the upstream that last answered and goes
-  round the list twice. One warm HTTP/2 connection per upstream is reused for
+  round the list twice. A connection still being built when its attempt times
+  out keeps being built (up to 15 s) and the next attempt on that upstream
+  uses it. One warm HTTP/2 connection per upstream is reused for
   every query; it is opened as soon as the tunnel becomes ready (first build,
   start, rebuild), belongs to that tunnel, and is cut with the tunnel's relays,
   after which the next query reconnects through the new tunnel.
