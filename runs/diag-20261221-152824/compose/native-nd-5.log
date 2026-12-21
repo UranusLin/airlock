@@ -26,3 +26,11 @@
 2026-12-21T07:41:05.098452Z  INFO nym_smolmix::bridge: Starting bridge
 2026-12-21T07:41:05.098471Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.34.142
 2026-12-21T07:41:22.820670Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 4, avg delay: 20ms (1)
+2026-12-21T07:44:39.911702Z  INFO nym_smolmix::tunnel: Shutting down tunnel
+2026-12-21T07:44:39.911837Z  INFO nym_smolmix::bridge: Bridge received shutdown signal packets_sent=144 packets_received=20
+2026-12-21T07:44:39.911959Z  INFO nym_smolmix::bridge: Disconnecting from mixnet...
+2026-12-21T07:44:39.912054Z  INFO nym_task::cancellation::manager: sending cancellation after receiving shutdown signal
+2026-12-21T07:44:39.912319Z  INFO nym_client_core_surb_storage: PersistentReplyStorage is flushing all reply-related data to underlying storage
+2026-12-21T07:44:39.912775Z  INFO nym_client_core_surb_storage: Data flush is complete
+2026-12-21T07:44:39.913121Z  INFO nym_smolmix::bridge: Disconnected
+2026-12-21T07:44:39.913331Z  INFO nym_smolmix::tunnel: Tunnel shut down

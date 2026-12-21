@@ -1,0 +1,52 @@
+{"at":10.2,"ev":"build","gateway":"2BAafQPrqCwUe3q6RPUW1Lea47X6akBPpXv3k4xzej7w","ipr":"3XQsqLqYXZFk1fxh8kVvmKjnmVG2BbedcCTMGF9h61Ut.HqsGLoTB3HUvdmnNEh58C6HuSg4wA87AecmYfPLgVQNe@8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4","label":"gapskip-5","ms":10235,"ok":true}
+{"at":22.6,"error":null,"ev":"ready","ms":12328,"ok":true}
+{"at":40.3,"ev":"held_open","ms":17687,"ok":true}
+{"at":50.3,"ev":"rx","ip":36,"msgs":29,"tick":10}
+{"at":52.3,"error":null,"ev":"probe","ms":2066,"ok":true,"tick":10}
+{"at":52.7,"error":null,"ev":"held","ms":2440,"ok":true,"tick":10}
+{"at":57.2,"connect_ms":2066,"error":null,"ev":"fresh","tick":10,"tls_ms":6918}
+{"at":60.3,"ev":"rx","ip":50,"msgs":42,"tick":20}
+{"at":63.5,"error":null,"ev":"probe","ms":3203,"ok":true,"tick":20}
+{"at":64.6,"error":null,"ev":"held","ms":4345,"ok":true,"tick":20}
+{"at":70.3,"ev":"rx","ip":64,"msgs":55,"tick":30}
+{"at":71.8,"error":null,"ev":"held","ms":1590,"ok":true,"tick":30}
+{"at":73.2,"connect_ms":3267,"error":null,"ev":"fresh","tick":20,"tls_ms":12947}
+{"at":73.2,"error":null,"ev":"probe","ms":2946,"ok":true,"tick":30}
+{"at":80.3,"ev":"rx","ip":81,"msgs":71,"tick":40}
+{"at":80.8,"connect_ms":1359,"error":null,"ev":"fresh","tick":30,"tls_ms":10505}
+{"at":83.9,"error":null,"ev":"probe","ms":3645,"ok":true,"tick":40}
+{"at":83.9,"error":null,"ev":"held","ms":3645,"ok":true,"tick":40}
+{"at":90.3,"ev":"rx","ip":95,"msgs":84,"tick":50}
+{"at":93.9,"error":null,"ev":"held","ms":3683,"ok":true,"tick":50}
+{"at":94.0,"connect_ms":1023,"error":null,"ev":"fresh","tick":40,"tls_ms":13745}
+{"at":94.0,"error":null,"ev":"probe","ms":3746,"ok":true,"tick":50}
+{"at":100.3,"ev":"rx","ip":112,"msgs":99,"tick":60}
+{"at":102.6,"error":null,"ev":"held","ms":2384,"ok":true,"tick":60}
+{"at":102.6,"error":null,"ev":"probe","ms":2384,"ok":true,"tick":60}
+{"at":104.3,"connect_ms":3683,"error":null,"ev":"fresh","tick":50,"tls_ms":14092}
+{"at":110.3,"ev":"rx","ip":127,"msgs":112,"tick":70}
+{"at":111.4,"error":null,"ev":"held","ms":1135,"ok":true,"tick":70}
+{"at":111.4,"connect_ms":2384,"error":null,"ev":"fresh","tick":60,"tls_ms":11183}
+{"at":117.1,"connect_ms":911,"error":null,"ev":"fresh","tick":70,"tls_ms":6887}
+{"at":120.3,"ev":"rx","ip":153,"msgs":134,"tick":80}
+{"at":121.7,"error":null,"ev":"held","ms":1449,"ok":true,"tick":80}
+{"at":122.3,"error":"timeout at tls dns10.quad9.net","ev":"probe","ms":12002,"ok":false,"tick":70}
+{"at":130.3,"ev":"rx","ip":174,"msgs":153,"tick":90}
+{"at":132.3,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":80}
+{"at":133.6,"connect_ms":957,"error":null,"ev":"fresh","tick":80,"tls_ms":13327}
+{"at":139.0,"connect_ms":7272,"error":"tls: tls handshake eof","ev":"fresh","tick":90,"tls_ms":null}
+{"at":139.0,"error":null,"ev":"held","ms":8745,"ok":true,"tick":90}
+{"at":140.3,"ev":"rx","ip":201,"msgs":178,"tick":100}
+{"at":141.6,"error":null,"ev":"held","ms":1315,"ok":true,"tick":100}
+{"at":142.3,"error":"timeout at dns dns10.quad9.net","ev":"probe","ms":12000,"ok":false,"tick":90}
+{"at":150.3,"ev":"rx","ip":228,"msgs":202,"tick":110}
+{"at":152.3,"error":"timeout at tcp dns10.quad9.net","ev":"probe","ms":12003,"ok":false,"tick":100}
+{"at":155.0,"error":null,"ev":"held","ms":4756,"ok":true,"tick":110}
+{"at":158.3,"error":null,"ev":"probe","ms":8000,"ok":true,"tick":110}
+{"at":160.3,"ev":"rx","ip":254,"msgs":222,"tick":120}
+{"at":161.5,"error":null,"ev":"held","ms":1241,"ok":true,"tick":120}
+{"at":161.9,"connect_ms":4756,"error":null,"ev":"fresh","tick":110,"tls_ms":11648}
+{"at":162.9,"error":null,"ev":"probe","ms":2656,"ok":true,"tick":120}
+{"at":170.1,"connect_ms":2611,"error":null,"ev":"fresh","tick":120,"tls_ms":9883}
+{"at":200.3,"connect_ms":1315,"error":"timeout at tls after 60 s","ev":"fresh","tick":100,"tls_ms":null}
+{"at":200.3,"build_ms":10235,"ev":"summary","first_probe_fail":70,"fresh_tls_15s":10,"fresh_tls_any":10,"gateway":"2BAafQPrqCwUe3q6RPUW1Lea47X6akBPpXv3k4xzej7w","held_ok":12,"ipr":"3XQsqLqYXZFk1fxh8kVvmKjnmVG2BbedcCTMGF9h61Ut.HqsGLoTB3HUvdmnNEh58C6HuSg4wA87AecmYfPLgVQNe@8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4","label":"gapskip-5","outcome":"ready","probes_ok":8,"ready_at":22.563576833,"rx_ip":254,"rx_msgs":222,"stalled_from":null,"ticks":12}

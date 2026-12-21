@@ -1,0 +1,4 @@
+{"at":11.6,"ev":"build","gateway":"5k434EhsMhrsFJVnupQzmjx8bK5qRqBtEhR4pv1EGLdi","ipr":"8qyC9T7i25hMp7jS1R7jdTE852S5WSbZSuy8i2qT3ydL.DVL1u4qwZzvpwPEs1gVMVrkKmghwTyXWCs6R5pLTAEpR@5aWBDvVJScXz1nGt48qpAJ4uimenCuo9EpehcpULzG9G","label":"gapskip-4","ms":11606,"ok":true}
+{"at":31.6,"error":"timeout at tcp dns10.quad9.net","ev":"ready","ms":20002,"ok":false}
+{"at":51.6,"ev":"rx_after_not_ready","ip":[0,0],"msgs":[1,1]}
+{"at":51.6,"build_ms":11606,"ev":"summary","gateway":"5k434EhsMhrsFJVnupQzmjx8bK5qRqBtEhR4pv1EGLdi","ipr":"8qyC9T7i25hMp7jS1R7jdTE852S5WSbZSuy8i2qT3ydL.DVL1u4qwZzvpwPEs1gVMVrkKmghwTyXWCs6R5pLTAEpR@5aWBDvVJScXz1nGt48qpAJ4uimenCuo9EpehcpULzG9G","label":"gapskip-4","outcome":"not_ready"}

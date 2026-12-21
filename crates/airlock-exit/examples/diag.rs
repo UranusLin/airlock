@@ -19,6 +19,7 @@
 //! `diag`). Log output (stderr) is the Nym client's, for the report.
 
 use std::net::SocketAddrV4;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -38,6 +39,49 @@ const HELD_ADDR: &str = "1.1.1.1:443";
 const HELD_NAME: &str = "cloudflare-dns.com";
 
 static GATEWAY: Mutex<Option<String>> = Mutex::new(None);
+/// Reply messages the Nym client reassembled (handed to the stream router).
+static RX_MSGS: AtomicU64 = AtomicU64::new(0);
+/// IP packets the bridge passed to the TCP/IP stack (after the stream's
+/// reorder buffer).
+static RX_IP: AtomicU64 = AtomicU64::new(0);
+
+/// Counts [`RX_MSGS`] and [`RX_IP`] from the Nym client's and the bridge's
+/// debug events. Messages arriving while no packet reaches the stack means
+/// the stream is holding them (reorder buffer waiting for a missing seq).
+struct RxCounter;
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for RxCounter {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        struct V(Option<String>, Option<u64>);
+        impl tracing::field::Visit for V {
+            fn record_debug(&mut self, f: &tracing::field::Field, v: &dyn std::fmt::Debug) {
+                if f.name() == "message" {
+                    self.0 = Some(format!("{v:?}"));
+                }
+            }
+            fn record_u64(&mut self, f: &tracing::field::Field, v: u64) {
+                if f.name() == "packets_received" {
+                    self.1 = Some(v);
+                }
+            }
+        }
+        let mut v = V(None, None);
+        event.record(&mut v);
+        let target = event.metadata().target();
+        if target.starts_with("nym_smolmix::bridge") {
+            if let Some(n) = v.1 {
+                RX_IP.store(n, Ordering::Relaxed);
+            }
+        } else if let Some(n) =
+            v.0.as_deref()
+                .and_then(|m| m.strip_prefix("Adding "))
+                .and_then(|m| m.split_whitespace().next())
+                .and_then(|n| n.parse::<u64>().ok())
+        {
+            RX_MSGS.fetch_add(n, Ordering::Relaxed);
+        }
+    }
+}
 static T0: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn now_s() -> f64 {
@@ -135,6 +179,16 @@ async fn main() {
                     .with_target("nym_client_core", tracing::Level::DEBUG),
             ),
         )
+        .with(
+            RxCounter.with_filter(
+                tracing_subscriber::filter::Targets::new()
+                    .with_target("nym_smolmix::bridge", tracing::Level::DEBUG)
+                    .with_target(
+                        "nym_client_core::client::received_buffer",
+                        tracing::Level::DEBUG,
+                    ),
+            ),
+        )
         .init();
 
     let a = args();
@@ -181,6 +235,20 @@ async fn main() {
     };
     emit(json!({"ev":"ready","ok":ready_ok,"ms":t.elapsed().as_millis() as u64,"error":ready_err}));
     if !ready_ok {
+        // Do reply messages still arrive while nothing reaches the stack?
+        let (m0, i0) = (
+            RX_MSGS.load(Ordering::Relaxed),
+            RX_IP.load(Ordering::Relaxed),
+        );
+        // A dial keeps packets (SYN retransmissions) going for 20 s.
+        let _ = tokio::time::timeout(
+            Duration::from_secs(20),
+            tunnel.tcp_connect(FRESH_ADDR.parse().unwrap()),
+        )
+        .await;
+        emit(
+            json!({"ev":"rx_after_not_ready","msgs":[m0, RX_MSGS.load(Ordering::Relaxed)],"ip":[i0, RX_IP.load(Ordering::Relaxed)]}),
+        );
         emit(
             json!({"ev":"summary","label":a.label,"outcome":"not_ready","gateway":gateway,"ipr":ipr,"build_ms":build_ms}),
         );
@@ -215,6 +283,9 @@ async fn main() {
     for k in 1..=ticks {
         tokio::time::sleep_until(start + Duration::from_secs(k * a.every)).await;
         let tick = k * a.every;
+        let rxv = json!({"ev":"rx","tick":tick,"msgs":RX_MSGS.load(Ordering::Relaxed),"ip":RX_IP.load(Ordering::Relaxed)});
+        emit(rxv.clone());
+        results.lock().unwrap().push(rxv);
         // Watchdog probe (sequential with itself, like the exit).
         {
             let (tunnel, prober, results) = (tunnel.clone(), prober.clone(), results.clone());
@@ -290,13 +361,40 @@ async fn main() {
         .filter(|v| v["ev"] == "probe" && v["ok"] == false)
         .filter_map(|v| v["tick"].as_u64())
         .min();
+    // Stalled: from this tick to the end no IP packet reached the stack
+    // while reply messages kept arriving (the stream is holding them).
+    let rx: Vec<(u64, u64, u64)> = r_rx(&results);
+    let end = rx.last().copied().unwrap_or_default();
+    let stalled_from = rx
+        .iter()
+        .position(|x| rx.iter().skip_while(|y| y.0 < x.0).all(|y| y.2 == x.2) && end.1 > x.1 + 2)
+        .map(|i| rx[i].0);
+    let last = rx.last().copied().unwrap_or_default();
     emit(json!({
-        "ev":"summary","label":a.label,"outcome":"ready","gateway":gateway,"ipr":ipr,
+        "ev":"summary","stalled_from":stalled_from,"rx_msgs":last.1,"rx_ip":last.2,"label":a.label,"outcome":"ready","gateway":gateway,"ipr":ipr,
         "build_ms":build_ms,"ready_at":ready_at,"ticks":ticks,
         "probes_ok":probes_ok,"held_ok":held_ok,"fresh_tls_15s":fresh_15,"fresh_tls_any":fresh_any,
         "first_probe_fail":first_probe_fail
     }));
     let _ = tokio::time::timeout(Duration::from_secs(5), tunnel.shutdown()).await;
+}
+
+fn r_rx(results: &Arc<Mutex<Vec<Value>>>) -> Vec<(u64, u64, u64)> {
+    let mut v: Vec<(u64, u64, u64)> = results
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|v| v["ev"] == "rx")
+        .map(|v| {
+            (
+                v["tick"].as_u64().unwrap_or(0),
+                v["msgs"].as_u64().unwrap_or(0),
+                v["ip"].as_u64().unwrap_or(0),
+            )
+        })
+        .collect();
+    v.sort();
+    v
 }
 
 async fn fresh(tunnel: Arc<dyn Tunnel>, tls: Arc<TlsWrap>, wait: Duration, tick: u64) -> Value {

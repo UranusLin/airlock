@@ -1,0 +1,4 @@
+{"at":10.9,"ev":"build","gateway":"4WpUENBhJvahRmtVptQ7CEe8wTSkExkGviDz5H3UdUqD","ipr":"9jopPwHiVaZDfCVQd5F2287EK3sBAJTFKHG7dKS945Bu.Agy7CGan4jSry9hhxAswBUgaYzM48AsxKb7kCSxyZPnn@3eYFHcqnQLGtz4AkxcequfVbTxtTisHRSDtFuvZqvaf6","label":"gaplog-3","ms":10926,"ok":true}
+{"at":30.9,"error":"timeout at tls cloudflare-dns.com","ev":"ready","ms":20001,"ok":false}
+{"at":31.7,"ev":"rx_after_not_ready","ip":[21,30],"msgs":[24,27]}
+{"at":31.7,"build_ms":10926,"ev":"summary","gateway":"4WpUENBhJvahRmtVptQ7CEe8wTSkExkGviDz5H3UdUqD","ipr":"9jopPwHiVaZDfCVQd5F2287EK3sBAJTFKHG7dKS945Bu.Agy7CGan4jSry9hhxAswBUgaYzM48AsxKb7kCSxyZPnn@3eYFHcqnQLGtz4AkxcequfVbTxtTisHRSDtFuvZqvaf6","label":"gaplog-3","outcome":"not_ready"}

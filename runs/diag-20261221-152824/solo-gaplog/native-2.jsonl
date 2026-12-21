@@ -1,0 +1,4 @@
+{"at":9.9,"ev":"build","gateway":"BkwGWTHNoNUcPZEUvGjuDJL1xN15sRct9De3RbDMhw9p","ipr":"6LM8ykKRGttX1W9DJDwKCow7mqTbtxBZkkQQpRMTyeLv.54pKBzq37WycTANiUGKtbHM5D4UEYwGthDp7dtdXa2WW@XWnifCnzXC7HM6LgP2xVbinyW2BaaZsNzLxqX3si76y","label":"gaplog-2","ms":9923,"ok":true}
+{"at":29.9,"error":"timeout at tls dns10.quad9.net","ev":"ready","ms":20002,"ok":false}
+{"at":49.9,"ev":"rx_after_not_ready","ip":[5,5],"msgs":[15,23]}
+{"at":49.9,"build_ms":9923,"ev":"summary","gateway":"BkwGWTHNoNUcPZEUvGjuDJL1xN15sRct9De3RbDMhw9p","ipr":"6LM8ykKRGttX1W9DJDwKCow7mqTbtxBZkkQQpRMTyeLv.54pKBzq37WycTANiUGKtbHM5D4UEYwGthDp7dtdXa2WW@XWnifCnzXC7HM6LgP2xVbinyW2BaaZsNzLxqX3si76y","label":"gaplog-2","outcome":"not_ready"}

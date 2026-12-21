@@ -36,3 +36,5 @@
 {"at":188.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":90,"tls_ms":null}
 {"at":198.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":100,"tls_ms":null}
 {"at":208.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":110,"tls_ms":null}
+{"at":218.0,"connect_ms":null,"error":"timeout at tcp after 60 s","ev":"fresh","tick":120,"tls_ms":null}
+{"at":218.0,"build_ms":10968,"ev":"summary","first_probe_fail":10,"fresh_tls_15s":0,"fresh_tls_any":0,"gateway":"7ZSAnzcZsmVJnFwoGj5SvbvJWqbPEYL8f3LUgmkxMrMP","held_ok":0,"ipr":"CLdZSBzyivvhTxrAX7oPCWkPWhevYsj6m1s8k7nMNH4z.4xcvFYgYaGiZgFa8YEF5nmdbxCPHyGbk5C8jgkUEUbmc@9Lf7mj1iHMiV72anBpJEkEaTkXLKJeHC9Ex9fV5ZJu81","label":"native-3","outcome":"ready","probes_ok":0,"ready_at":17.998689584,"ticks":12}

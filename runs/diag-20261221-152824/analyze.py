@@ -28,6 +28,23 @@ def pct(xs, p):
     return xs[i]
 
 
+def held_cell(s, evs):
+    """Whether reply messages kept arriving while no IP packet reached the
+    stack: the tick it started (ready tunnels), or for a tunnel that never
+    went ready, messages/packets counted over 20 s after the failed probe.
+    '?' for runs made before the counters existed."""
+    if s["outcome"] == "ready":
+        if "stalled_from" not in s:
+            return "?"
+        return str(s["stalled_from"]) if s["stalled_from"] is not None else "-"
+    a = next((e for e in evs if e["ev"] == "rx_after_not_ready"), None)
+    if not a:
+        return "?"
+    dm = a["msgs"][1] - a["msgs"][0]
+    di = a["ip"][1] - a["ip"][0]
+    return f"held ({dm} msgs, {di} pkts in 20 s)" if dm > 2 and di == 0 else f"{dm} msgs, {di} pkts in 20 s"
+
+
 def main(dirs):
     runs = []
     for d in dirs:
@@ -37,8 +54,8 @@ def main(dirs):
                 continue
             runs.append((Path(d).name, f.stem, evs))
 
-    print("| variant | run | entry gateway | exit gateway | outcome | build s | probes ok | held ok | fresh TLS <=15 s | fresh TLS <=60 s | first probe fail s | timeline |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| variant | run | entry gateway | exit gateway | outcome | build s | probes ok | held ok | fresh TLS <=15 s | fresh TLS <=60 s | first probe fail s | held reply msgs from s | timeline |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     agg = {}
     connects = {}
     tlss = {}
@@ -82,10 +99,10 @@ def main(dirs):
                 fr = x.get("fresh", {})
                 f = "F" if (fr.get("tls_ms") or 10**9) <= 15000 else "f"
                 timeline += p + h + f + " "
-            print(f"| {variant} | {name} | {gw} | {exit_gw} | ready | {build_s} | {s['probes_ok']}/{ticks} | {s['held_ok']}/{ticks} | {s['fresh_tls_15s']}/{ticks} | {s['fresh_tls_any']}/{ticks} | {s['first_probe_fail'] or '-'} | `{timeline.strip()}` |")
+            print(f"| {variant} | {name} | {gw} | {exit_gw} | ready | {build_s} | {s['probes_ok']}/{ticks} | {s['held_ok']}/{ticks} | {s['fresh_tls_15s']}/{ticks} | {s['fresh_tls_any']}/{ticks} | {s['first_probe_fail'] or '-'} | {held_cell(s, evs)} | `{timeline.strip()}` |")
         else:
             err = (b[0].get("error") if b and not b[0]["ok"] else None) or next((e.get("error") for e in evs if e["ev"] == "ready"), "")
-            print(f"| {variant} | {name} | {gw} | {exit_gw} | {s['outcome']} ({err}) | {build_s} | - | - | - | - | - | |")
+            print(f"| {variant} | {name} | {gw} | {exit_gw} | {s['outcome']} ({err}) | {build_s} | - | - | - | - | - | {held_cell(s, evs)} | |")
 
     print()
     print("| variant | kind | tunnels | ready | ready and no probe failure in 120 s | probes ok | held ok | fresh TLS <=15 s | fresh TLS <=60 s |")

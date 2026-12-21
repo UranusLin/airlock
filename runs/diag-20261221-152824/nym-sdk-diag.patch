@@ -1,0 +1,59 @@
+--- /Users/morrislin/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/nym-sdk-4.0.0/src/mixnet/stream/mod.rs	2006-07-24 09:21:28
++++ patched/nym-sdk/src/mixnet/stream/mod.rs	2026-12-21 15:48:26
+@@ -112,6 +112,8 @@
+     pending: BTreeMap<u32, Vec<u8>>,
+     /// Total payload bytes in `pending`; makes the overflow check O(1).
+     pending_bytes: usize,
++    /// DIAG: when the current gap at `next_seq` was first seen.
++    gap_since: Option<Instant>,
+ 
+     /// Flips to true when the peer acknowledges the stream (or, for
+     /// inbound streams, when we accept it ourselves).
+@@ -273,6 +275,7 @@
+             next_seq: 0,
+             pending,
+             pending_bytes,
++            gap_since: None,
+             established_tx,
+             peer,
+             armed: false,
+@@ -401,7 +404,39 @@
+             }
+         }
+ 
++        // DIAG: log a gap, and with AIRLOCK_GAP_SKIP_MS set, skip it once it
++        // has lasted that long (TCP inside the tunnel retransmits).
++        if let Some(&lowest) = entry.pending.keys().next() {
++            if lowest > entry.next_seq && !entry.pending.contains_key(&entry.next_seq) {
++                let since = *entry.gap_since.get_or_insert_with(|| {
++                    warn!("DIAG gap: stream {stream_id} waiting for seq {}, lowest buffered {lowest}", entry.next_seq);
++                    Instant::now()
++                });
++                let skip_ms = std::env::var("AIRLOCK_GAP_SKIP_MS").ok().and_then(|v| v.parse::<u64>().ok());
++                if let Some(ms) = skip_ms {
++                    if since.elapsed() >= Duration::from_millis(ms) {
++                        warn!(
++                            "DIAG gap skip: stream {stream_id} seq {} -> {lowest} after {} ms ({} buffered)",
++                            entry.next_seq, since.elapsed().as_millis(), entry.pending.len()
++                        );
++                        let _ = entry.sender.send(Err(StreamFailure::DataLoss));
++                        entry.next_seq = lowest;
++                        entry.gap_since = None;
++                    }
++                }
++            }
++        }
++        let before = entry.next_seq;
+         let receiver_dropped = entry.drain_ready();
++        if entry.pending.is_empty() || entry.pending.contains_key(&entry.next_seq) {
++            if let Some(since) = entry.gap_since.take() {
++                if entry.next_seq > before {
++                    warn!("DIAG gap filled: stream {stream_id} seq {before} after {} ms", since.elapsed().as_millis());
++                }
++            }
++        } else if entry.gap_since.is_none() {
++            entry.gap_since = Some(Instant::now());
++        }
+         if receiver_dropped {
+             inner.streams.remove(stream_id);
+         } else {

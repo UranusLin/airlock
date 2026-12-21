@@ -1,0 +1,116 @@
+2026-12-21T08:01:04.724588Z  INFO nym_http_api_client: Initializing shared HTTP client
+2026-12-21T08:01:04.724742Z  INFO nym_http_api_client::dns: building new configured resolver
+2026-12-21T08:01:07.509239Z  INFO nym_sdk::ip_packet_client::discovery: Found 613 Exit Gateways
+2026-12-21T08:01:07.509303Z  INFO nym_sdk::ip_packet_client::discovery: Using IPR: 3XQsqLqYXZFk1fxh8kVvmKjnmVG2BbedcCTMGF9h61Ut.HqsGLoTB3HUvdmnNEh58C6HuSg4wA87AecmYfPLgVQNe@8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4 (Gateway: 8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4, version: 1.46.0)
+2026-12-21T08:01:07.782667Z  INFO nym_client_core::init::helpers: nym api reports 620 gateways
+2026-12-21T08:01:07.782877Z  INFO nym_client_core::init::helpers: Found 608 valid gateways after filtering
+2026-12-21T08:01:10.048306Z  INFO nym_client_core::client::base_client: Starting nym client
+2026-12-21T08:01:10.049265Z  INFO nym_client_core::client::base_client: Building nym-api client from provided URLs (with domain fronting support): 4 URLs
+2026-12-21T08:01:10.308874Z  INFO nym_client_core::client::base_client: Starting statistics control...
+2026-12-21T08:01:10.308958Z  INFO nym_client_core::client::base_client: Obtaining initial network topology
+2026-12-21T08:01:10.309617Z  INFO nym_bandwidth_controller::controller: BandwidthController started successfully
+2026-12-21T08:01:10.310876Z  INFO nym_bandwidth_controller::controller: Ticketbooks stored: 0
+2026-12-21T08:01:11.635478Z  INFO nym_client_core::client::base_client: Starting topology refresher...
+2026-12-21T08:01:13.447793Z  INFO perform_initial_authentication{gateway=2BAafQPrqCwUe3q6RPUW1Lea47X6akBPpXv3k4xzej7w gateway_address=wss://node-23.privacymeow.fyi:9001/}: nym_gateway_client::bandwidth: remaining bandwidth: 0.00 B. in 'upgrade mode': false
+2026-12-21T08:01:13.448001Z  INFO nym_gateway_client::client: Claiming more bandwidth with existing credentials. Stop the process now if you don't want that to happen.
+2026-12-21T08:01:13.448073Z  WARN nym_gateway_client::client: Not enough bandwidth. Trying to get more bandwidth, this might take a while
+2026-12-21T08:01:13.448115Z  INFO nym_gateway_client::client: The client is running in disabled credentials mode - attempting to claim bandwidth without a credential
+2026-12-21T08:01:13.728589Z  INFO nym_gateway_client::client: managed to claim testnet bandwidth
+2026-12-21T08:01:13.728765Z  INFO nym_client_core::client::base_client: Starting received messages buffer controller...
+2026-12-21T08:01:13.728799Z  INFO nym_client_core::client::base_client: Starting mix traffic controller...
+2026-12-21T08:01:13.728820Z  INFO nym_client_core::client::base_client: Starting real traffic stream...
+2026-12-21T08:01:13.728894Z  INFO nym_client_core::client::base_client: Starting loop cover traffic stream...
+2026-12-21T08:01:13.729017Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connecting to IP packet router at 3XQsqLqYXZFk1fxh8kVvmKjnmVG2BbedcCTMGF9h61Ut.HqsGLoTB3HUvdmnNEh58C6HuSg4wA87AecmYfPLgVQNe@8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4
+2026-12-21T08:01:13.729060Z  INFO nym_client_core::client::real_messages_control::message_handler: using FaE7b7Y3RGxRz7CadsdVNG for all anonymous messages sent to 3XQsqLqYXZFk1fxh8kVvmKjnmVG2BbedcCTMGF9h61Ut.HqsGLoTB3HUvdmnNEh58C6HuSg4wA87AecmYfPLgVQNe@8kBPNofsWntjaJ2TKiqRNvR7WrxTW1txWFUvC5NLjvj4
+2026-12-21T08:01:14.959522Z  INFO nym_sdk::ipr_wrapper::ip_mix_stream: Connected — IPv4: 10.0.150.54, IPv6: fc00::9636, MTU: 1500
+2026-12-21T08:01:14.959603Z  INFO nym_smolmix::tunnel: Tunnel ready, allocated IP: 10.0.150.54
+2026-12-21T08:01:14.959604Z  INFO nym_smolmix::bridge: Starting bridge
+2026-12-21T08:01:21.269515Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 5, lowest buffered 6
+2026-12-21T08:01:21.305664Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 5 after 35 ms
+2026-12-21T08:01:21.334197Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 7, lowest buffered 10
+2026-12-21T08:01:21.553338Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 7 after 219 ms
+2026-12-21T08:01:33.793940Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 21, lowest buffered 22
+2026-12-21T08:01:33.818712Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 21 after 24 ms
+2026-12-21T08:01:56.959057Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 29, lowest buffered 30
+2026-12-21T08:01:57.043775Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 29 after 84 ms
+2026-12-21T08:01:59.123954Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 35, lowest buffered 36
+2026-12-21T08:01:59.787599Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 35 after 663 ms
+2026-12-21T08:02:09.920940Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 47, lowest buffered 48
+2026-12-21T08:02:09.921415Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 47 after 0 ms
+2026-12-21T08:02:10.686463Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 49, lowest buffered 50
+2026-12-21T08:02:10.929106Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 49 after 242 ms
+2026-12-21T08:02:16.115052Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 55, lowest buffered 56
+2026-12-21T08:02:16.122408Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 55 after 7 ms
+2026-12-21T08:02:17.869632Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 60, lowest buffered 61
+2026-12-21T08:02:17.923977Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 60 after 54 ms
+2026-12-21T08:02:20.440054Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 64, lowest buffered 65
+2026-12-21T08:02:22.631805Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 64 -> 65 after 2191 ms (6 buffered)
+2026-12-21T08:02:22.631925Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:02:28.730032Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 3, avg delay: 20ms (1)
+2026-12-21T08:02:29.484914Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 80, lowest buffered 82
+2026-12-21T08:02:29.746556Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 80 after 261 ms
+2026-12-21T08:02:35.258859Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 85, lowest buffered 86
+2026-12-21T08:02:35.258995Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 85 after 0 ms
+2026-12-21T08:02:38.439296Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 88, lowest buffered 89
+2026-12-21T08:02:38.659786Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 88 after 220 ms
+2026-12-21T08:02:38.680473Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 90, lowest buffered 91
+2026-12-21T08:02:38.722716Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 90 after 42 ms
+2026-12-21T08:02:47.269543Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 102, lowest buffered 103
+2026-12-21T08:02:47.361194Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 102 after 91 ms
+2026-12-21T08:02:51.522665Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 112, lowest buffered 113
+2026-12-21T08:02:55.138062Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 112 -> 113 after 3615 ms (2 buffered)
+2026-12-21T08:02:55.138249Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:02:55.887498Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 115, lowest buffered 116
+2026-12-21T08:02:55.887906Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 115 after 0 ms
+2026-12-21T08:02:57.161566Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 120, lowest buffered 121
+2026-12-21T08:02:59.441716Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 120 -> 121 after 2270 ms (4 buffered)
+2026-12-21T08:02:59.441775Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:00.308140Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 126, lowest buffered 127
+2026-12-21T08:03:00.604979Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 126 after 296 ms
+2026-12-21T08:03:05.905341Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 138, lowest buffered 139
+2026-12-21T08:03:05.934243Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 138 after 28 ms
+2026-12-21T08:03:06.741193Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 142, lowest buffered 144
+2026-12-21T08:03:07.084333Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 143 after 343 ms
+2026-12-21T08:03:08.750081Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 148, lowest buffered 149
+2026-12-21T08:03:11.257491Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 148 -> 149 after 2507 ms (5 buffered)
+2026-12-21T08:03:11.257577Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:12.784911Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 154, lowest buffered 155
+2026-12-21T08:03:14.252544Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 154 after 1467 ms
+2026-12-21T08:03:18.730291Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: Retransmission: 4, avg delay: 40ms (2)
+2026-12-21T08:03:20.008838Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 159, lowest buffered 160
+2026-12-21T08:03:22.249491Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 159 -> 160 after 2218 ms (15 buffered)
+2026-12-21T08:03:22.249600Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:23.678467Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 177, lowest buffered 178
+2026-12-21T08:03:23.723041Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 177 after 44 ms
+2026-12-21T08:03:23.729900Z  INFO nym_client_core::client::real_messages_control::real_traffic_stream: Packet backlog: General: 3, avg delay: 20ms (1)
+2026-12-21T08:03:26.177183Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 184, lowest buffered 185
+2026-12-21T08:03:26.293545Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 184 after 116 ms
+2026-12-21T08:03:27.216204Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 190, lowest buffered 192
+2026-12-21T08:03:29.553703Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0x299776cef2a84496): dropping old seq 148 (expected >= 193)
+2026-12-21T08:03:29.553843Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 193 -> 194 after 2337 ms (5 buffered)
+2026-12-21T08:03:29.553914Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:31.847921Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 202, lowest buffered 203
+2026-12-21T08:03:31.848004Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 202 after 0 ms
+2026-12-21T08:03:32.735515Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 204, lowest buffered 206
+2026-12-21T08:03:34.988116Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 204 -> 206 after 2252 ms (4 buffered)
+2026-12-21T08:03:34.992225Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:37.552025Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 211, lowest buffered 213
+2026-12-21T08:03:39.732535Z  WARN nym_sdk::mixnet::stream: DIAG gap skip: stream StreamId(0x299776cef2a84496) seq 212 -> 213 after 2180 ms (7 buffered)
+2026-12-21T08:03:39.732968Z  WARN nym_sdk::ipr_wrapper::ip_mix_stream: dropping lost mixnet messages: stream data lost: reorder buffer overflow skipped missing messages
+2026-12-21T08:03:42.558383Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 224, lowest buffered 225
+2026-12-21T08:03:42.758433Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 224 after 198 ms
+2026-12-21T08:03:43.435312Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 227, lowest buffered 228
+2026-12-21T08:03:43.493196Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 227 after 57 ms
+2026-12-21T08:03:47.596776Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 235, lowest buffered 236
+2026-12-21T08:03:47.633835Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 235 after 36 ms
+2026-12-21T08:03:50.778455Z  WARN nym_sdk::mixnet::stream: DIAG gap: stream StreamId(0x299776cef2a84496) waiting for seq 239, lowest buffered 240
+2026-12-21T08:03:50.798039Z  WARN nym_sdk::mixnet::stream: DIAG gap filled: stream StreamId(0x299776cef2a84496) seq 239 after 19 ms
+2026-12-21T08:03:53.031935Z  WARN nym_sdk::mixnet::stream: Stream StreamId(0x299776cef2a84496): dropping old seq 212 (expected >= 244)
+2026-12-21T08:04:24.979243Z  INFO nym_smolmix::tunnel: Shutting down tunnel
+2026-12-21T08:04:24.979318Z  INFO nym_smolmix::bridge: Bridge received shutdown signal packets_sent=258 packets_received=272
+2026-12-21T08:04:24.979354Z  INFO nym_smolmix::bridge: Disconnecting from mixnet...
+2026-12-21T08:04:24.979409Z  INFO nym_task::cancellation::manager: sending cancellation after receiving shutdown signal
+2026-12-21T08:04:24.979478Z  INFO nym_client_core_surb_storage: PersistentReplyStorage is flushing all reply-related data to underlying storage
+2026-12-21T08:04:24.979505Z  INFO nym_client_core_surb_storage: Data flush is complete
+2026-12-21T08:04:24.979880Z  INFO nym_smolmix::bridge: Disconnected
+2026-12-21T08:04:24.979921Z  INFO nym_smolmix::tunnel: Tunnel shut down

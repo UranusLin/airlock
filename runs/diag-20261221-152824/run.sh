@@ -10,7 +10,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-native="$root/target/release/examples/diag"
+native=${NATIVE_BIN:-"$root/target/release/examples/diag"}
 image=airlock-diag:dev
 seq=$1
 variant=$2
@@ -43,7 +43,7 @@ docker_args() {
   esac
 }
 
-out="$here/$variant"
+out="$here/${OUT_NAME:-$variant}"
 mkdir -p "$out"
 i=0
 while [ "$i" -lt "$count" ]; do
