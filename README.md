@@ -20,12 +20,15 @@ exit, the box, the `airlock` command, the escape suite (`airlock escape`,
 `docs/escape.md`), the agent (`airlock agent`, `docs/bnb-stack.md`), the
 routing report (`airlock report`, `pnpm reproduce`), identities with a tunnel
 each (`airlock run --identity`, measured in `runs/20261221-151340/identities.md`)
-and MCP host recipes (`docs/hosts.md`) work. Of the agent's signing steps,
-only `pay` has run with a testnet key: run `runs/20261221-191415` deployed a
-test token on BSC testnet and sent one transfer through the box (see
-"Transactions and contracts"). `identity` and `evidence` have not run with a
-key yet (only against local chains), and the signed-transaction latency flow
-has not been measured; in the full runs they are `skipped: no key`. The web
+and MCP host recipes (`docs/hosts.md`) work. Two runs had a testnet key
+(see "Transactions and contracts"): `runs/20261221-191415` deployed a test
+token on BSC testnet and sent one transfer; `runs/20261221-195149`, the first
+full `pnpm reproduce` with a key, registered the agent on the ERC-8004
+registry (agent 3326; recorded as failed, see its `CORRECTIONS.md`) and
+anchored its routing report's hash on BSC testnet, while all five agent
+steps were recorded as failed. Not done: the Greenfield upload (the
+unmodified `@bnb-chain/mcp` 1.6.0 cannot upload a file, `docs/limits.md`) and
+the opBNB testnet anchor (no balance on chain 5611). The web
 page (`apps/web`, see "Web page" below) is built from `runs/latest` and
 tested; it is not deployed yet. CI (`.github/workflows/ci.yml`) runs on
 GitHub Actions; run
@@ -246,11 +249,18 @@ Exit's outer interface (`outer-destinations.json`) carried traffic only to
 
 ## Routing report, measured
 
-`runs/latest` → [`runs/20261221-151340/routing-report.md`](runs/20261221-151340/routing-report.md)
+The figures below are from
+[`runs/20261221-151340/routing-report.md`](runs/20261221-151340/routing-report.md)
 (`pnpm reproduce`, no key, 32.5 minutes, one machine: Docker Desktop on
 macOS; code `43d87d6`, the first run under the stricter PASS rules and the
 capture-status check). Nym's format; every number below comes from the files
 beside it, and `airlock report --run 20261221-151340` rebuilds it from them.
+`runs/latest` now points at `runs/20261221-195149`, the first full run with a
+key, whose report also has four PASS lines (its hash is anchored on chain, so
+that file is never re-rendered). A Result covers routing, the source address,
+the bypass check or time; none says whether the agent's steps succeeded, and
+Part 4 is time only (its signed-transaction flow times a broadcast, not the
+agent's transactions).
 
 - Part 1, flows: 268 flow-log lines from the box, every one carried through
   the mixnet or refused by exit; exit's outer interface carried only the Nym
@@ -276,7 +286,8 @@ beside it, and `airlock report --run 20261221-151340` rebuilds it from them.
   2, so an earlier build probably did not become ready; an inference, since
   exit does not record which lifecycle change bumped the generation. PASS.
 
-The agent in the same run (`agent.json`, PASS): all 11 calls of the
+The agent in the same run (`agent.json`, routing PASS, which says where its
+traffic went, not whether its steps succeeded; 2 steps ok, 3 skipped): all 11 calls of the
 unmodified BNB Chain MCP server answered on the first try (`initialize` and
 10 reads on BSC testnet, opBNB testnet and Greenfield testnet), 212 opBNB
 blocks over 60 s of WebSocket subscription; identity, pay and evidence
@@ -366,9 +377,45 @@ themselves were not launched. Details: [`docs/hosts.md`](docs/hosts.md).
 
 ## Transactions and contracts
 
-One keyed run so far: [`runs/20261221-191415/agent.json`](runs/20261221-191415/agent.json)
-(code `88ffe37`, mode box, result PASS). Its `pay` step, signed in the box
-and sent through the mixnet, on BSC testnet (97):
+Every hash below is on BSC testnet (97) and was sent from the agent address
+`0xA6F88E3cFa9f44fe9fCB701654BE34166b666EEe` (testnet only), signed in the
+box and sent through the mixnet.
+
+**`runs/20261221-195149`**, the first full `pnpm reproduce` with a key (code
+`ec8300e`). Its routing report has four PASS lines and its `agent.json` says
+routing PASS, but all five agent steps were recorded as failed; its
+[`CORRECTIONS.md`](runs/20261221-195149/CORRECTIONS.md) says which recorded
+values are wrong.
+
+- identity, recorded as failed (the agent stopped waiting after 180 s), but
+  the registration landed: agent **3326** on the ERC-8004 Identity Registry
+  [`0x8004A818BFB912233c491871b3d84c89A494BD9e`](https://testnet.bscscan.com/address/0x8004A818BFB912233c491871b3d84c89A494BD9e),
+  tx [`0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec`](https://testnet.bscscan.com/tx/0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec)
+  (block 149830776), and the SDK's `setAgentURI` after the step had ended,
+  tx [`0xbcd942e34bef2bcb476989a087111d04a065d8aa7fce80a15b29b5a8e1690e72`](https://testnet.bscscan.com/tx/0xbcd942e34bef2bcb476989a087111d04a065d8aa7fce80a15b29b5a8e1690e72)
+  (block 149831067). Gas self-paid: MegaFuel sponsored neither, and why is not
+  recorded. Found from the registry afterwards, not from the run's files.
+- evidence: deployed `EvidenceAnchor` at
+  [`0xfcf1aa287b0e1b964f4c292554feda435d50c073`](https://testnet.bscscan.com/address/0xfcf1aa287b0e1b964f4c292554feda435d50c073),
+  tx [`0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e`](https://testnet.bscscan.com/tx/0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e),
+  and anchored the SHA-256 of that run's `routing-report.md`
+  (`0xa85a7916…926f3e`) in tx
+  [`0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df`](https://testnet.bscscan.com/tx/0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df).
+  That anchor is what the step requires. **Not done**: the anchor on opBNB
+  testnet (the address has no balance on chain 5611) and the Greenfield
+  upload (no BNB on Greenfield, and `@bnb-chain/mcp` 1.6.0's
+  `gnfd_create_file` fails before any network use; `agent.json`'s
+  `uploaded: true` is wrong). The step was recorded as failed because of the
+  opBNB deployment; under the ruling made after this run it would be ok with
+  both extras named as not done.
+- mcp-reads: 3 of 11 calls failed all three tries; subscribe: two sockets
+  failed and the third delivered no block in 30 s; pay: the chain id could not be confirmed (three
+  `fetch failed`), so nothing was sent. The agent is more patient with reads
+  since this run (`docs/bnb-stack.md`, "Patience").
+
+**`runs/20261221-191415`**, the agent alone, steps `pay` and `evidence`
+([`agent.json`](runs/20261221-191415/agent.json), code `88ffe37`, mode box,
+routing PASS). Its `pay` step:
 
 - deployed `AirlockTestToken` at
   [`0x06f27dcd5f3d6a17026268569bc89cd94836ff87`](https://testnet.bscscan.com/address/0x06f27dcd5f3d6a17026268569bc89cd94836ff87),
@@ -378,16 +425,13 @@ and sent through the mixnet, on BSC testnet (97):
   tx [`0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5`](https://testnet.bscscan.com/tx/0xd02cc426f0299d99bc2fcb2fab4a7dbb3988b4cdb098294693ef3a144bdef1e5)
   (block 149822601, status success).
 
-That run was the agent alone (steps `pay` and `evidence`), not a full
-`pnpm reproduce`: the directory has `agent.json` only, with no
-`flows.jsonl`, so the flow ids it lists (8 flow-log lines, all tunnelled by
-its own record) cannot be re-checked from committed files, and
-`scripts/check-rerender.mjs` skips it. Its `evidence` step was skipped (no
-routing report in that run). `identity` (ERC-8004 registration) and
-`evidence` (`EvidenceAnchor`, the Greenfield upload) have not run with a key
-yet; `EvidenceAnchor` is not deployed. The web page shows `runs/latest`,
-which has no transactions. Both contracts' artifacts are committed
-(`docs/bnb-stack.md`).
+That run has `agent.json` only, with no `flows.jsonl`, so the flow ids it
+lists (8 flow-log lines, all tunnelled by its own record) cannot be
+re-checked from committed files, and `scripts/check-rerender.mjs` skips it.
+Its `evidence` step was skipped (no routing report in that run). The web page
+shows `runs/latest` (`20261221-195149`) with a link for each transaction and
+contract address. Both contracts' artifacts are committed with their
+addresses (`docs/bnb-stack.md`).
 
 ## Web page
 

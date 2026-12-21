@@ -139,31 +139,48 @@ is.
   keeps it off command lines but not out of the container: anyone who can
   run `docker inspect` on the box container, or read the box process
   environment on the host, can read it (`docs/bnb-stack.md`).
-- One keyed run so far, `runs/20261221-191415` (the agent alone, steps
+- Two keyed runs so far. `runs/20261221-191415` (the agent alone, steps
   `pay` and `evidence`): `pay` deployed `AirlockTestToken` on BSC testnet
   (97) and sent one transfer, both hashes in its `agent.json` and the
-  README. That run has `agent.json` only, no `flows.jsonl`, so its flow ids
-  cannot be re-checked from committed files. `identity` and `evidence`
-  (`EvidenceAnchor`, the Greenfield upload) have not run with a key; they,
-  and the signed-transaction latency flow, have only run against local
-  chains.
+  README; that run has `agent.json` only, no `flows.jsonl`, so its flow ids
+  cannot be re-checked from committed files. `runs/20261221-195149` (the
+  first full `pnpm reproduce` with a key): all five agent steps were
+  recorded as failed, but the identity registration landed (agent 3326,
+  self-paid) and the evidence step deployed `EvidenceAnchor` and anchored
+  the report on BSC testnet; its `CORRECTIONS.md` says which recorded values
+  are wrong and why. The signed-transaction latency flow has been measured
+  once (that run).
 
-## What has been verified where
+## The agent's on-chain steps
 
-- **Docker Desktop on macOS, plus one CI check on Linux.** Every committed
-  run was made on one machine, Docker Desktop on macOS (the containers run
-  in its Linux VM). Linux with Docker Engine is expected to work, but no
-  full run (mixnet, escape suite, agent, report) has been made on a Linux
-  host. What has run on Linux: the CI job in `.github/workflows/ci.yml` that
-  builds both images and runs `scripts/fail-closed-smoke.sh` (the compose
-  file's `macvlan` inner network on a real kernel, the bind mounts with the
-  runner's uid, and nothing leaving for the box with the tunnel stopped; no
-  mixnet), on a GitHub Actions Ubuntu 24.04 runner, which passed in run
-  50879429043 (commit `8a37e66`, 2026-12-21). The script reaches the control
-  socket through the helper container, so direct use of the socket from a
-  Linux host has not been run.
-- **One machine, one run each.** The figures are from single runs; sample
-  sizes are in each file.
-- **MCP hosts** (Claude Code, Cursor): the recipes in `examples/` were
-  checked by speaking MCP to the server over stdio through `airlock run`
-  (`docs/hosts.md`); the hosts themselves were not launched.
+- **The Greenfield upload is not done.** `@bnb-chain/mcp` 1.6.0, which
+  Airlock runs unmodified, fails in `gnfd_create_file` before any network
+  request: its bundle looks for a `@bnb-chain/reed-solomon` worker file at a
+  path from the machine that built the package
+  (`/home/runner/work/bnbchain-mcp/…/sub-worker.js`), so the upload fails
+  on any other machine, whatever the account holds (checked in the
+  published tarball the box lockfile pins, not in the image itself;
+  `docs/bnb-stack.md`). The agent address also has no BNB on Greenfield
+  testnet. The evidence step records the upload as a not-done extra.
+- **The opBNB testnet anchor is not done.** The agent address has no
+  balance on chain 5611 and the author cannot bridge one there. The evidence
+  step checks the balance first and records the anchor as a not-done extra
+  ("no balance on chain 5611"); what the step requires is the anchor on BSC
+  testnet (97).
+- **MegaFuel did not sponsor the registration.** The SDK reached the
+  paymaster and then paid gas itself; why is not recorded
+  (`docs/bnb-stack.md`).
+- **An agent run's `result` is a routing verdict.** `agent.json`'s PASS says
+  where the agent's traffic went (only through the mixnet or refused by
+  exit, every step's flows in the log), not that its steps succeeded; Part 4
+  of the routing report is time only. Step outcomes are each step's
+  `status` and no Result judges them.
+- **The agent id is recorded, not discovered.** The ERC-8004 registry is not
+  enumerable and the RPCs the agent uses refuse `eth_getLogs`, so the
+  identity step can tell that its address is registered (`balanceOf`) but
+  takes the agent id from `packages/agent/box/erc8004-agents.json` and checks
+  it with `ownerOf`.
+- **Patience has a budget.** Reads are tried up to five times within a
+  per-step time budget (10 minutes for the agent stage); a tunnel failure
+  longer than that still fails the step, with every try recorded. A
+  broadcast is never sent twice (`docs/bnb-stack.md`, "Patience").

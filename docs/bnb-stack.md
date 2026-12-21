@@ -40,7 +40,11 @@ marked, and its step degrades to `skipped` or to a recorded failure.
   off; they show in the flow log (every connection is a line), not in the
   agent's attempt counts.
 - Through the box, 2026-12-21: every read tool answered, some only on a
-  later try (recorded per call; see `runs/<id>/agent.json`).
+  later try (recorded per call; see `runs/<id>/agent.json`). In run
+  `20261221-195149` 3 of 11 calls failed all three tries.
+- The server reports some failures as ordinary results whose JSON says
+  `"status": "error"` (it never sets `isError`). The agent counts those as
+  failed calls (`judgeToolResult` in `packages/agent/box/mcp.ts`).
 
 ## ERC-8004 identity (BSC testnet)
 
@@ -55,10 +59,42 @@ marked, and its step degrades to `skipped` or to a recorded failure.
 - MegaFuel: the SDK checks `isSponsorable` and pays gas itself when the
   paymaster says no or fails (its own fallback, `LocalExecutor`). The agent
   records which happened from the mined transaction: gas price 0 means
-  sponsored. **Not confirmed**: whether the testnet policy sponsors
-  `register` for a new address (needs a key). A first lookup of the
-  paymaster host through the box failed (DNS upstream timeout, then a
-  connect timeout); not retried by hand.
+  sponsored. **What is now known** (run `20261221-195149`, the first full run
+  with a key, in which the registration was sent but recorded as failed; its
+  `CORRECTIONS.md`): the agent address registered as **agent 3326** in
+  transaction
+  [`0x7ba0292c…7aec`](https://testnet.bscscan.com/tx/0x7ba0292cc0b82e9caa712399295686249952acdf8aad60568b21785f3e7e7aec)
+  (block 149830776) and the SDK's second phase, `setAgentURI`, followed in
+  [`0xbcd942e3…0e72`](https://testnet.bscscan.com/tx/0xbcd942e34bef2bcb476989a087111d04a065d8aa7fce80a15b29b5a8e1690e72)
+  (block 149831067). Neither was sponsored: their gas prices are 1 gwei and
+  0.12 gwei, and the agent's balance fell by the registration's full gas
+  cost. The SDK did reach the paymaster through the box (two TLS connections
+  to `bsc-megafuel-testnet.nodereal.io:443` in that run's flow log); whether
+  the paymaster declined or the exchange failed is not recorded, so why the
+  SDK paid itself is not known. Whether MegaFuel's testnet policy sponsors
+  `register` for some address is still not confirmed.
+- `registerAgent` sends `register`, waits for its receipt, then sends
+  `setAgentURI` (the token URI gains the agent id). Through the mixnet the
+  first receipt came about 140 s after the call and the second transaction
+  about 130 s later. The SDK call cannot be cancelled: in run
+  `20261221-195149` the agent stopped waiting after 180 s, recorded the step
+  as failed, and the SDK sent `setAgentURI` while the next step ran. The
+  identity step now waits up to 300 s, then keeps waiting up to 60 s more
+  while it reads the registry, and decides from the registry
+  (`balanceOf`), never by sending again.
+- Already registered: the step reads `balanceOf(agent address)` on the
+  registry first and, if it is not 0, registers nothing and is `ok`
+  ("already registered"). The agent id cannot be found from the address in
+  the box: the registry is not enumerable (`supportsInterface(0x780e9d63)` is
+  false and `tokenOfOwnerByIndex` reverts), and both Binance seed RPCs answer
+  `eth_getLogs` with "limit exceeded" even for a one-block range (checked
+  2026-12-22 from the host). The SDK's own lookup (`getLocalAgentInfo`) asks
+  the 8004scan.io indexer, another host, and reads only its first 100
+  agents, so the agent does not use it. Known ids are recorded in
+  `packages/agent/box/erc8004-agents.json` (3326 for the address above, found
+  from the registry's `Transfer` log through
+  `bsc-testnet-rpc.publicnode.com`); the step checks a recorded id with
+  `ownerOf` and reads its `tokenURI`.
 - The SDK's registration file needs at least one `http(s)` endpoint. The
   agent has no public endpoint of its own, so the owner names one
   (`AIRLOCK_AGENT_URL`, e.g. the project page); without it the identity step
@@ -84,11 +120,32 @@ marked, and its step degrades to `skipped` or to a recorded failure.
 
 - Chain id `greenfield_5600-1`. The MCP server's `gnfd_get_all_sps` listed
   11 storage providers through the box (after two failed tries).
-- Upload (evidence step, needs a key): `gnfd_create_bucket` then
-  `gnfd_create_file` through the MCP server. **Not confirmed**: funding. A
-  Greenfield account needs BNB on Greenfield (transferred from BSC testnet)
-  before it can create a bucket; without that the upload fails and the step
-  records it.
+- Upload (evidence step, needs a key; an extra, not what the step requires):
+  `gnfd_get_account_balance`, then, only with a balance, `gnfd_create_bucket`,
+  then, only if the bucket was made (or exists), `gnfd_create_file`, through
+  the MCP server. In run `20261221-195149` the agent address had no BNB on
+  Greenfield (`account … not found` from `gnfd_create_bucket`).
+- **`gnfd_create_file` cannot work in `@bnb-chain/mcp` 1.6.0.** In that run it
+  answered `{"status":"error","message":"Create file operation failed: Error:
+  Cannot find module '/home/runner/work/bnbchain-mcp/bnbchain-mcp/node_modules/@bnb-chain/reed-solomon/dist/sub-worker.js'"}`
+  21 ms after it was called. What was checked (2026-12-22): the published
+  tarball `@bnb-chain/mcp-1.6.0.tgz` from the npm registry, whose sha512 is
+  the one `box/tools/package-lock.json` pins, so it is the package the box
+  image installs (the image itself was not opened). Its single bundle,
+  `dist/index.js`, inlines `@bnb-chain/reed-solomon`'s Node adapter with
+  `var __dirname = "/home/runner/work/bnbchain-mcp/bnbchain-mcp/node_modules/@bnb-chain/reed-solomon/dist"`,
+  a directory of the machine that built the package. `createFile` first
+  computes the file's checksums with `encodeInSubWorker`, which starts a
+  `worker_threads` Worker from `path.join(__dirname, "sub-worker.js")`; that
+  happens before `createBucket` or any network request, so on any other
+  machine the upload fails whatever the account holds. (`@bnb-chain/reed-solomon`
+  1.1.4's own tarball does contain `dist/sub-worker.js`; the bundle does not
+  look for it there.) The failure comes back as an ordinary tool result,
+  without `isError`. Airlock runs the server unmodified, so **the Greenfield
+  upload is not done**; the evidence step records it as not done, and the
+  agent counts a result whose JSON says `"status": "error"` as a failed call
+  (run `20261221-195149` counted this one as ok and recorded
+  `uploaded: true`; its `CORRECTIONS.md`).
 
 ## Contracts (this repository)
 
@@ -98,7 +155,7 @@ runs, no metadata hash. Artifacts with ABI and bytecode are committed in
 
 | contract | bytecode SHA-256 | deployed |
 | --- | --- | --- |
-| `EvidenceAnchor` | `5eae32dd50f20d2b453ab26979e594e362186070ec972dd515f8bb16de035789` | not yet (the `evidence` step has not run with a key) |
+| `EvidenceAnchor` | `5eae32dd50f20d2b453ab26979e594e362186070ec972dd515f8bb16de035789` | BSC testnet (97) `0xfcf1aa287b0e1b964f4c292554feda435d50c073`, tx `0xb74ca67e6cc6b6b8eedd276c09b57ee6d01549c823d6311dfe6d8ad11a3d281e` (run `20261221-195149`; the routing report's SHA-256 anchored in tx `0xde70d22143d315ad31d5d84b36421033a9f0b1f65ea99e5453986d53a96633df`). Not on opBNB testnet: the agent address has no balance there |
 | `AirlockTestToken` | `213d81b34f9d3f059d77e4e896eec7ccf5676df4c5c37d50bb030913cf2cb31f` | BSC testnet (97) `0x06f27dcd5f3d6a17026268569bc89cd94836ff87`, tx `0x92dd6326f0fee2ab769e6b63a6e6bee3bcb6e5343c721e2808f0424966e5dbd4` (run `20261221-191415`) |
 
 With a key and no address recorded, `pay` and `evidence` deploy what they
@@ -108,6 +165,54 @@ call, `eth_getCode <contract>`); otherwise the step fails and says so.
 `EvidenceAnchor` is permissionless: anyone who has the report can anchor its
 hash, so an anchor shows that the hash existed by that block's time, not who
 wrote the report.
+
+## What the evidence step requires
+
+The anchor of the routing report's SHA-256 on BSC testnet (97). The anchor
+on opBNB testnet (5611) and the Greenfield upload are recorded extras: each
+is attempted only when it can be done (the opBNB anchor only when the agent
+address has a balance on chain 5611; otherwise skipped with "no balance on
+chain 5611", not a failed deployment), each has its own outcome in the
+step's `detail`, and the step is `ok` when the chain-97 anchor succeeded,
+with a reason that names every extra not done and why (plan, "Rulings after
+the first keyed run"). The author cannot bridge to opBNB testnet, so the
+opBNB anchor is not expected to be done.
+
+## Patience through the mixnet
+
+Through the mixnet a request takes seconds and connections fail. The safe
+operations are given more room; a transaction broadcast is still sent once
+and never again. Values (`packages/agent/box/attempts.ts`, `tx.ts`,
+`reads.ts`, `subscribe.ts`, `run.ts`), chosen from the `latency.json` of
+runs `20261221-151340` and `20261221-195149`:
+
+- In those files the slowest successful mixnet sample took 19.1 s (an MCP
+  tool call in `20261221-195149`, whose 99th percentile over all flows was
+  16.1 s), so one RPC try keeps its 30 s
+  limit and one MCP try its 60 s (the server's own timeout answered at about
+  41 s).
+- A failed mixnet sample was followed by a success within 5.5 to 30.5 s
+  (streaks of 1 to 3 failures, 12 of 132 samples in `20261221-195149`; none
+  in `20261221-151340`). Many of the agent's failed tries in
+  `20261221-195149` ended after about 10.6 s (`fetch failed`, Node's own
+  10 s connect timeout), so three tries 2 s apart (about 36 s) could all fall
+  inside one bad patch, as the chain-id check of `pay` did. Reads and chain-id checks now get 5 tries with pauses
+  of 2, 5, 10 and 20 s (37 s of pauses, about one to two minutes in all);
+  MCP reads get 4 tries with the same pauses and run side by side (one after
+  another they took 13 minutes in that run).
+- A broadcast transaction's receipt is polled every 3 s for up to 180 s
+  (the polls are reads; the transaction is never sent again).
+- The subscription may open sockets for up to 60 s (5 sockets at most)
+  before its 60 s window starts at the first block.
+- Each step has a time budget after which no new try starts (a try already
+  running keeps its own limit): identity 150 s, mcp-reads 180 s, subscribe
+  120 s, pay 150 s, 10 minutes for the agent stage, plus at most one try's
+  limit per step and the receipt wait of a transaction already sent; evidence
+  300 s. The first registration of an address waits longer (above). A call
+  cut short says so (`stopped`). A whole tunnel failure (detected after 61 to
+  76 s, a request through again about 30 s after it was lifted, in
+  `20261221-195149`) can still outlast a step's tries; every try is
+  recorded and counted either way.
 
 ## Testnets only, and the key
 
