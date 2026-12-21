@@ -1,8 +1,8 @@
 {
   "format": "airlock-routing-report/1",
   "run_id": "20261221-123738",
-  "generated_at": "2026-12-21T13:47:42.555Z",
-  "code_commit": "4a90e685a317e22154d294ee2f28bb38a5eaec9b",
+  "generated_at": "2026-12-21T21:24:19.634Z",
+  "code_commit": "c8860884a8f7613bcf80862d30ee7a5dc571be9d",
   "code_dirty": false,
   "node": "v24.22.1",
   "tunnel_setup": {
@@ -3606,6 +3606,12 @@
       "client_connect": 1
     }
   },
+  "agent_steps": {
+    "ok": 2,
+    "skipped": 3,
+    "failed": 0,
+    "key": false
+  },
   "agent_match": {
     "reassembled": true,
     "redecided_at": "2026-12-21T13:47:36.779Z",
@@ -3700,6 +3706,7 @@
   "limits": [
     "Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix",
     "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 39 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 1 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 2 of the agent's 14 tries failed (1 timed out), every try recorded in agent.json; 1 of 101 latency attempts through the mixnet failed (1 timed out, 1 of them by the client's own connect timeout), counted in Part 4",
+    "the agent's steps are not judged by any Result in this report (Part 1 covers where their traffic went, not whether a step succeeded): when this report was made, 2 ok, 3 skipped, 0 failed (agent.json)",
     "agent.json was re-matched from this run's flows.jsonl after the run (2026-12-21T13:47:36.779Z, airlock agent --redecide): a relay is logged when it ends, and a connection still open when the box exited was logged after the agent stage had read the log; the match made on the day said PASS, and under the current rule (an ok step needs a tunnelled TCP line) it would have given FAIL: step subscribe says ok but no tunnelled TCP line matches it",
     "tcpdump -r's exit status was not recorded for the outer capture of escape, agent and measure (judged by packet count: 58369, 59699 and 55325)",
     "identified only by address: 92.39.63.14 (nym-api, tcp/443; which Nym API host name it was resolved from was not recorded in this run, and the list includes shared CDN names (Vercel, Fastly, media-platform.net), so a direct connection to another site on the same address would be classed the same way)",

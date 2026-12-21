@@ -11,3 +11,13 @@ The run's files are unchanged; this note says how to read one value.
   repository otherwise uses for this machine's own address; `1.1.1.1` was not
   on its list in this run. It is not this machine's address. Fixed for later
   runs (the identities scrubber keeps that target).
+
+## Report re-rendered after the first keyed run (2026-12-22)
+
+`routing-report.md` and `routing-report.json` were re-rendered from this
+run's committed files (`airlock report --run`, code `9424592`) after the
+report gained two statements: Part 4 says it measures time only (its
+signed-transaction flow is a timed broadcast, not the agent's transactions),
+and Limits says that no Result judges whether the agent's steps succeeded,
+with their counts (`agent_steps` in the JSON). No verdict, count or table row
+changed; all four parts remain PASS.

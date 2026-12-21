@@ -80,3 +80,13 @@ not line numbers and not `seq`. The same three flow-log lines have `seq`
 line with id 1753 (seq 1529); "line 1807 in samples 2 and 3" the line with
 id 1807 (seq 1577). The paragraph about seq 1478 to 1480 uses `seq`. The
 text above is left as first published.
+
+## Report re-rendered after the first keyed run (2026-12-22)
+
+`routing-report.md` and `routing-report.json` were re-rendered from this
+run's committed files (`airlock report --run`, code `9424592`) after the
+report gained two statements: Part 4 says it measures time only (its
+signed-transaction flow is a timed broadcast, not the agent's transactions),
+and Limits says that no Result judges whether the agent's steps succeeded,
+with their counts (`agent_steps` in the JSON). No verdict, count or table row
+changed; all four parts remain PASS.

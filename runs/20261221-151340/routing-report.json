@@ -1,8 +1,8 @@
 {
   "format": "airlock-routing-report/1",
   "run_id": "20261221-151340",
-  "generated_at": "2026-12-21T15:46:08.420Z",
-  "code_commit": "43d87d669d2ab69f031d25b8f442e7bfed7c557c",
+  "generated_at": "2026-12-21T21:24:19.721Z",
+  "code_commit": "c8860884a8f7613bcf80862d30ee7a5dc571be9d",
   "code_dirty": false,
   "node": "v24.22.1",
   "tunnel_setup": {
@@ -3478,6 +3478,12 @@
       "client_connect": 0
     }
   },
+  "agent_steps": {
+    "ok": 2,
+    "skipped": 3,
+    "failed": 0,
+    "key": false
+  },
   "agent_match": {
     "reassembled": false,
     "redecided_at": null,
@@ -3490,6 +3496,7 @@
   "limits": [
     "Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([vendor/nym-sdk.airlock.diff](../../vendor/nym-sdk.airlock.diff)); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416); the patch is dropped when a release carries the fix",
     "the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on 0 of 38 box TCP connections in the agent and measure stages (0%; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: 0 latency attempt(s) and 0 agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made; 0 of the agent's 12 tries failed (0 timed out), every try recorded in agent.json; 0 of 100 latency attempts through the mixnet failed (0 timed out), counted in Part 4",
+    "the agent's steps are not judged by any Result in this report (Part 1 covers where their traffic went, not whether a step succeeded): when this report was made, 2 ok, 3 skipped, 0 failed (agent.json)",
     "measured on Docker Desktop on macOS only so far; a Linux host is unverified",
     "detection window: the watchdog probes every 30 s and marks the tunnel failed after two failed probes in a row (bound about 75 s; the run fails above 120 s); measured 57 s to 71 s over 3 samples; until then new connections stall and time out, none leaves",
     "UDP other than DNS is refused (QUIC falls back to TCP); IPv6 is off in the box",
