@@ -34,7 +34,7 @@ export interface AttemptOpts {
   timeoutMs: number;
   /** Pause before each later try (default 2000 ms); a list gives the pause after try 1, 2, … (its last value repeats). */
   pauseMs?: number | readonly number[];
-  /** Clock time (ms) after which no new try starts; a try already running keeps its own timeout. The first try always runs. */
+  /** Clock time (ms) after which no new try starts, the first one included; a try already running keeps its own timeout. */
   deadline?: number;
   clock: Clock;
   redact?: (s: string) => string;
@@ -83,7 +83,7 @@ export async function tryAttempts<T>(fn: (signal: AbortSignal) => Promise<T>, o:
   const redact = o.redact ?? ((s: string) => s);
   let stopped = false;
   for (let n = 1; n <= o.max; n++) {
-    if (n > 1 && o.deadline !== undefined && o.clock.now() >= o.deadline) {
+    if (o.deadline !== undefined && o.clock.now() >= o.deadline) {
       stopped = true;
       break;
     }
@@ -123,7 +123,12 @@ export async function tryAttempts<T>(fn: (signal: AbortSignal) => Promise<T>, o:
 
 /** What a Call records when its tries were cut short by the step's time budget. */
 export function stoppedNote(r: { ok: boolean; attempts: Attempt[]; stopped?: boolean }, max: number): { stopped: string } | Record<string, never> {
-  return !r.ok && r.stopped ? { stopped: `stopped after ${r.attempts.length} of ${max} tries: the step's time budget ran out` } : {};
+  if (r.ok || !r.stopped) return {};
+  return {
+    stopped: r.attempts.length
+      ? `stopped after ${r.attempts.length} of ${max} tries: the step's time budget ran out`
+      : `not tried: the step's time budget had run out before this call`,
+  };
 }
 
 export function tally(attempts: readonly Attempt[]): { attempts: number; failures: number; timeouts: number } {

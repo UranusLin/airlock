@@ -25,12 +25,14 @@ const ERC20_SYMBOL = [{ type: 'function', name: 'symbol', stateMutability: 'view
 
 /**
  * Up to four tries per read, with the growing pauses of every read
- * (attempts.ts), within the step's time budget. One try may take 60 s: the
- * server's own timeout answered at about 41 s in run 20261221-195149, and its
- * slowest successful answer through the mixnet took 19.1 s.
+ * (attempts.ts), within the step's time budget. One try may take 90 s: in run
+ * 20261221-195149 the server's own timeout answered at about 41 s, and calls
+ * that succeeded took up to 56.1 s (42.7, 43.0, 40.4 s for others), so the
+ * 60 s limit of that run left little margin, the less so with the calls side
+ * by side.
  */
 export const MCP_ATTEMPTS = 4;
-export const MCP_TIMEOUT_MS = 60_000;
+export const MCP_TIMEOUT_MS = 90_000;
 
 export function readsDestinations(ctx: AgentCtx): string[] {
   return [hostOf(ctx.chains.bsc.rpc), hostOf(ctx.chains.opbnb.rpc), hostOf(ctx.chains.greenfield.tendermint)];

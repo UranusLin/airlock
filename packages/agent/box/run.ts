@@ -19,17 +19,19 @@ import { subscribe, subscribeDestinations } from './subscribe.ts';
 
 export const ORDER: readonly StepName[] = ['identity', 'mcp-reads', 'subscribe', 'pay', 'evidence'];
 /**
- * Each step's time budget: after it, the step starts no new try (a try
- * already running keeps its timeout; waiting for a broadcast transaction's
- * receipt and for a first registration are not cut, see tx.ts and
- * identity.ts). identity, mcp-reads, subscribe and pay, the agent stage of
- * `pnpm reproduce`, add up to 10 minutes; evidence is a stage of its own.
+ * Each step's time budget: after it, the step starts no new try and no new
+ * call. A try already running keeps its own limit (RPC 30 s, MCP 90 s), and
+ * two waits are not cut: the receipt of a transaction already broadcast
+ * (tx.ts, up to RECEIPT_WAIT_MS) and a first registration (identity.ts). The
+ * subscription bounds itself (opening phase plus window). identity,
+ * mcp-reads, subscribe and pay, the agent stage of `pnpm reproduce`, budget
+ * 8.5 minutes; docs/bnb-stack.md ("Patience") gives the worst case.
  */
 export const STEP_BUDGET_MS: Readonly<Record<StepName, number>> = {
-  identity: 150_000,
-  'mcp-reads': 180_000,
+  identity: 120_000,
+  'mcp-reads': 150_000,
   subscribe: 120_000,
-  pay: 150_000,
+  pay: 120_000,
   evidence: 300_000,
 };
 

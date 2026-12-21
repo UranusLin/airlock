@@ -108,10 +108,15 @@ describe('patience within a budget', () => {
     const all = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }));
     expect(all.calls.find((x) => x.name === 'gnfd_get_all_sps')?.attempts).toHaveLength(MCP_ATTEMPTS);
     expect(MCP_ATTEMPTS).toBeGreaterThanOrEqual(4);
-    const o = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }, { deadline: Date.now() }));
+    // The deadline falls after the first try and before the next could start (the first pause is 2 s).
+    const o = await mcpReads(ctx({ FAKE_STATUS_ERROR: 'gnfd_get_all_sps' }, { deadline: Date.now() + 1000 }));
     const c = o.calls.find((x) => x.name === 'gnfd_get_all_sps')!;
     expect(c.attempts).toHaveLength(1);
     expect(c.stopped).toMatch(/time budget/);
     expect(o.reason).toMatch(/gnfd_get_all_sps/);
+    // A step whose budget is spent starts no new call: none of its reads is tried.
+    const late = await mcpReads(ctx({}, { deadline: Date.now() - 1 }));
+    expect(late.calls.slice(1).every((c) => c.attempts.length === 0 && /time budget/.test(c.stopped ?? ''))).toBe(true);
+    expect(late.status).toBe('failed');
   });
 });

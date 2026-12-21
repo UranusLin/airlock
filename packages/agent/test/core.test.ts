@@ -115,6 +115,22 @@ describe('attempts', () => {
     expect(all.ok === false && all.stopped).toBe(false);
   });
 
+  it('a call that would start after the deadline makes no try at all, and says it was stopped', async () => {
+    const clock = fakeClock();
+    let n = 0;
+    const r = await tryAttempts(
+      async () => {
+        n++;
+        return 'x';
+      },
+      { max: 5, timeoutMs: 1000, deadline: clock.t, clock },
+    );
+    expect(n).toBe(0);
+    expect(r.ok).toBe(false);
+    expect(r.attempts).toEqual([]);
+    expect(r.ok === false && r.stopped).toBe(true);
+  });
+
   it('error text passes through the redactor', async () => {
     const r = await tryAttempts(async () => Promise.reject(new Error(`bad key ${DUMMY}`)), {
       max: 1,
@@ -286,7 +302,7 @@ describe('steps', () => {
     );
     expect(seen).toEqual(STEP_BUDGET_MS);
     const agentStage = STEP_BUDGET_MS.identity + STEP_BUDGET_MS['mcp-reads'] + STEP_BUDGET_MS.subscribe + STEP_BUDGET_MS.pay;
-    expect(agentStage).toBeLessThanOrEqual(10 * 60_000);
+    expect(agentStage).toBeLessThanOrEqual(9 * 60_000);
   });
 
   it('totals the attempts of every call in a step', async () => {

@@ -255,11 +255,13 @@ export async function identity(ctx: AgentCtx, network: SdkNetwork = 'bsc-testnet
   );
   await Promise.race([pending, realSleep(waitMs)]);
   const timedOut = settled === null;
+  // Once a registration has been sent, the reads that decide what happened are not cut by the step's budget.
+  const { deadline: _spent, ...unbounded } = ctx;
   let after: Lookup | null = null;
   if (timedOut) {
     const until = Date.now() + (o.lookupAfterMs ?? LOOKUP_AFTER_MS);
     while (settled === null && Date.now() < until) {
-      after = await lookup(ctx, client, registry, signer.address, known, 'after the wait');
+      after = await lookup(unbounded, client, registry, signer.address, known, 'after the wait');
       calls.push(...after.calls);
       if (settled !== null) break;
       await Promise.race([pending, realSleep(Math.max(0, Math.min(o.lookupEveryMs ?? LOOKUP_EVERY_MS, until - Date.now())))]);
@@ -282,7 +284,7 @@ export async function identity(ctx: AgentCtx, network: SdkNetwork = 'bsc-testnet
 
   if (s?.ok) {
     const hash = s.value.transactionHash;
-    const got = await tryAttempts(() => client.getTransaction({ hash }), { ...readOpts(ctx), redact: signer.redact });
+    const got = await tryAttempts(() => client.getTransaction({ hash }), { ...readOpts(unbounded), redact: signer.redact });
     const paid: GasPayer = got.ok ? gasPaidBy(got.value) : 'unknown';
     calls.push({
       name: 'registerAgent',
@@ -309,7 +311,7 @@ export async function identity(ctx: AgentCtx, network: SdkNetwork = 'bsc-testnet
 
   // Not finished, or an error: the registry decides. Never sent again.
   calls.push({ name: 'registerAgent', chain: chain.id, ok: false, attempts: [regAttempt], tx: null });
-  const last = after ?? (await lookup(ctx, client, registry, signer.address, known, 'after the error'));
+  const last = after ?? (await lookup(unbounded, client, registry, signer.address, known, 'after the error'));
   if (!after) calls.push(...last.calls);
   const what = s ? `registration reported an error (${s.error.slice(0, 200)})` : `registration did not finish within ${Math.round(waitMs / 1000)} s`;
   if (last.balance !== null && last.balance > 0n) {
