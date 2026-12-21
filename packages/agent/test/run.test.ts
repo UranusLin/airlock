@@ -2,7 +2,7 @@
 // only, and neither agent.json nor anything else written contains it, even
 // if a program in the box printed it; this machine's address is not written.
 
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -46,6 +46,32 @@ function fakeIo(calls: string[][], boxLines: string[]): Io {
   };
 }
 
+function deps(out: string, calls: string[][], lines: string[], errs: string[], flow: object) {
+  const clock = { t: Date.now() };
+  return {
+    root: '/repo',
+    stateDir: join(out, '.state'),
+    control: {
+      request: async (_m: string, path: string) => ({
+        status: 200,
+        body: path.includes('since=0')
+          ? '{"seq":1,"id":1,"t":"x","proto":"dns","via":"dns","host":null,"ip":null,"port":53,"verdict":"tunnelled","reason":null}\n'
+          : `${JSON.stringify(flow)}\n`,
+      }),
+    },
+    ensureReady: async () => {},
+    err: (l: string) => errs.push(l),
+    now: () => clock.t,
+    sleep: async (ms: number) => {
+      clock.t += ms;
+    },
+    io: fakeIo(calls, lines),
+    nymNodes: async () => ['85.17.179.216'],
+    resolve: async () => [],
+    hostDirect: async () => [DIRECT],
+  };
+}
+
 describe('runAgent', () => {
   it("passes the key by name, and writes it nowhere (nor this machine's address)", async () => {
     const out = mkdtempSync(join(tmpdir(), 'airlock-agent-'));
@@ -80,32 +106,7 @@ describe('runAgent', () => {
       reason: null,
     };
     const errs: string[] = [];
-    const clock = { t: Date.now() };
-    const r = await runAgent(
-      {
-        root: '/repo',
-        stateDir: join(out, '.state'),
-        control: {
-          request: async (_m, path) => ({
-            status: 200,
-            body: path.includes('since=0')
-              ? '{"seq":1,"id":1,"t":"x","proto":"dns","via":"dns","host":null,"ip":null,"port":53,"verdict":"tunnelled","reason":null}\n'
-              : `${JSON.stringify(flow)}\n`,
-          }),
-        },
-        ensureReady: async () => {},
-        err: (l) => errs.push(l),
-        now: () => clock.t,
-        sleep: async (ms) => {
-          clock.t += ms;
-        },
-        io: fakeIo(calls, lines),
-        nymNodes: async () => ['85.17.179.216'],
-        resolve: async () => [],
-        hostDirect: async () => [DIRECT],
-      },
-      { out, id: 'r1', steps: ['mcp-reads'], env: { AIRLOCK_AGENT_PK: KEY } },
-    );
+    const r = await runAgent(deps(out, calls, lines, errs, flow), { out, id: 'r1', steps: ['mcp-reads'], env: { AIRLOCK_AGENT_PK: KEY } });
     const box = calls.find((c) => c.includes('run') && c.includes('box'))!;
     expect(box).toContain('AIRLOCK_AGENT_PK');
     const everything = [...calls.flat(), ...errs, ...readdirSync(join(out, 'r1')).map((f) => readFileSync(join(out, 'r1', f), 'utf8'))]
@@ -155,5 +156,69 @@ describe('inBox with an identity', () => {
       .filter((c) => c[0] === 'control' || (c[0] === 'docker' && c.includes('compose') && c.includes('run')))
       .map((c) => (c[0] === 'control' ? `${c[1]} ${c[2]}` : c.some((x) => x.startsWith('AIRLOCK_IDENTITY=')) ? 'identity box' : 'default box'));
     expect(seq).toEqual(['POST /identity-required/10.77.0.10', 'identity box', 'DELETE /identity-required/10.77.0.10', 'default box']);
+  });
+});
+
+describe('runAgent, a re-run of some steps', () => {
+  it("a re-run of some steps keeps the earlier run's addresses: only the re-run's own output is scrubbed with the re-run's list", async () => {
+    const out = mkdtempSync(join(tmpdir(), 'airlock-agent-'));
+    mkdirSync(join(out, 'r2'));
+    const resolver = { address: '9.9.9.9', class: 'nym-client-resolver', packets: 22, ports: ['tcp/443'] };
+    const earlier = {
+      format: 'airlock-agent/1',
+      run_id: 'r2',
+      code_commit: 'c',
+      code_dirty: false,
+      images: { exit: null, box: null },
+      started: new Date((T - 100) * 1000).toISOString(),
+      finished: new Date((T - 50) * 1000).toISOString(),
+      mode: 'box',
+      node: 'v24.22.1',
+      key: true,
+      chains: [97],
+      result: 'PASS',
+      reasons: [],
+      summary: { ok: 0, skipped: 1, failed: 0, attempts: 0, failures: 0, timeouts: 0 },
+      steps: [],
+      flows: { total: 0, tunnelled: 0, refused: 0, unattributed: [], seq_from: 1, seq_to: 0 },
+      outer_destinations: { destinations: [resolver], by_class: { 'nym-client-resolver': 1 }, other: [], result: 'PASS', interface: 'x', classes: {} },
+      note: 'n',
+    };
+    writeFileSync(join(out, 'r2', 'agent.json'), JSON.stringify(earlier));
+    const step = {
+      step: 'mcp-reads',
+      status: 'failed',
+      reason: `bound from ${DIRECT}`,
+      tx: null,
+      chain: 97,
+      ms: 1000,
+      t: T,
+      done: T + 5,
+      attempts: 1,
+      failures: 1,
+      timeouts: 0,
+      destinations: ['data-seed-prebsc-1-s1.binance.org:8545'],
+      calls: [],
+      detail: {},
+    };
+    const lines = [`STEP ${JSON.stringify(step)}`, 'AGENT {"node":"v24.22.1","chains":[97]}'];
+    const flow = {
+      t: new Date((T + 1) * 1000).toISOString(),
+      id: 7,
+      seq: 2,
+      proto: 'tcp',
+      via: 'transparent',
+      host: 'data-seed-prebsc-1-s1.binance.org',
+      ip: '15.197.198.189',
+      port: 8545,
+      verdict: 'tunnelled',
+      reason: null,
+    };
+    const r = await runAgent(deps(out, [], lines, [], flow), { out, id: 'r2', steps: ['mcp-reads'], env: { AIRLOCK_AGENT_PK: KEY } });
+    const text = readFileSync(join(out, 'r2', 'agent.json'), 'utf8');
+    expect(r.agent.outer_destinations.destinations.map((d) => d.address)).toEqual(['9.9.9.9']);
+    expect(text).toContain('9.9.9.9');
+    expect(text).not.toContain(DIRECT);
+    expect(r.agent.reruns?.[0]?.outer_destinations.destinations.map((d) => d.address)).toEqual(['85.17.179.216']);
   });
 });

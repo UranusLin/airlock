@@ -125,23 +125,47 @@ export function stepEvidence(steps: AgentStepOut[], flows: FlowLine[]): string[]
  * Rebuilds the step-to-line match of a written agent.json from the run's
  * committed flows.jsonl (lines from the agent's first seq that started before
  * it finished), marked `reassembled`. The box's own records and the outer
- * capture are kept as they were.
+ * capture are kept as they were. A step that came from a later re-run (under
+ * `reruns`, e.g. evidence after the report) is matched only from that re-run's
+ * own seq range; when flows.jsonl ends before it (the report stage writes the
+ * file, and evidence runs after the report), its recorded match is kept as it
+ * was and the note says so.
  */
 export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): AgentFile {
   const end = Date.parse(a.finished) / 1000 + 2;
   const flows = lines.filter((l) => l.seq >= a.flows.seq_from && Date.parse(l.t) / 1000 <= end);
-  const records: StepRecord[] = a.steps.map((s) => {
+  const strip = (s: AgentStepOut): StepRecord => {
     const { flow_ids: _f, refused: _r, other_flow_ids: _o, dests: _d, ...rec } = s;
     return rec;
+  };
+  const rerunOf = new Map<StepName, NonNullable<AgentFile['reruns']>[number]>();
+  for (const r of a.reruns ?? []) for (const n of r.steps) rerunOf.set(n, r);
+  const kept = new Set<StepName>();
+  const rerunLines = new Map<StepName, FlowLine[]>();
+  for (const [n, r] of rerunOf) {
+    const own = lines.filter((l) => l.seq >= r.flows.seq_from && l.seq <= r.flows.seq_to);
+    if (own.length === 0) kept.add(n);
+    else rerunLines.set(n, own);
+  }
+  const main = a.steps.filter((s) => !rerunOf.has(s.step)).map(strip);
+  const { byStep, unattributed } = attribute(flows, main);
+  const steps: AgentStepOut[] = a.steps.map((s) => {
+    if (kept.has(s.step)) return s;
+    const own = rerunLines.get(s.step);
+    if (own) {
+      const m = attribute(own, [strip(s)]).byStep[s.step];
+      return { ...strip(s), ...(m ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) };
+    }
+    return { ...strip(s), ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) };
   });
-  const { byStep, unattributed } = attribute(flows, records);
-  const steps: AgentStepOut[] = records.map((s) => ({ ...s, ...(byStep[s.step] ?? { flow_ids: [], refused: [], other_flow_ids: [], dests: [] }) }));
-  const kept = a.reasons.filter((r) => !/no flow line matches|no tunnelled TCP line|did not go quiet/.test(r));
-  const reasons = [...kept, ...stepEvidence(steps, flows)];
+  const isMatch = (r: string) => /no flow line matches|no tunnelled TCP line|did not go quiet/.test(r);
+  const keptReasons = a.reasons.filter((r) => !isMatch(r) || [...kept].some((n) => r.startsWith(`step ${n} `)));
+  const judged = (xs: AgentStepOut[]) => xs.filter((s) => !kept.has(s.step));
+  const reasons = [...keptReasons, ...stepEvidence(judged(steps), lines)];
   // The day's own match, judged by today's rule; only a file not yet re-matched still has it.
   let first = a.first_decision;
   if (!first && !a.reassembled) {
-    const was = [...kept, ...stepEvidence(a.steps, lines)];
+    const was = [...keptReasons, ...stepEvidence(judged(a.steps), lines)];
     first = {
       result: was.length === 0 ? 'PASS' : 'FAIL',
       reasons: was,
@@ -152,6 +176,9 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
     };
   }
   const baseNote = a.note.replace(/ Re-matched on .*$/s, '');
+  const keptNote = kept.size
+    ? ` Step${kept.size === 1 ? '' : 's'} ${[...kept].join(', ')} came from a later re-run (reruns) whose flow-log lines are not in flows.jsonl (the file was written before that re-run): ${kept.size === 1 ? 'its' : 'their'} match is kept as recorded by the re-run.`
+    : '';
   return {
     ...a,
     steps,
@@ -169,7 +196,7 @@ export function redecideAgent(a: AgentFile, lines: FlowLine[], at: string): Agen
     reassembled: true,
     redecided_at: at,
     ...(first ? { first_decision: first } : {}),
-    note: `${baseNote} Re-matched on ${at} from this run's flows.jsonl (reassembled): a line is written when its flow ends, so a connection still open when the box exited was logged after the agent stage had read the log.`,
+    note: `${baseNote} Re-matched on ${at} from this run's flows.jsonl (reassembled): a line is written when its flow ends, so a connection still open when the box exited was logged after the agent stage had read the log.${keptNote}`,
   };
 }
 
@@ -274,8 +301,13 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
   // A partial run (e.g. `--steps evidence`) replaces those steps in an existing agent.json; the
   // earlier run's flows and outer capture stay at the top, the partial run's are kept under `reruns`.
   const file = join(dir, 'agent.json');
-  let merged: AgentFile = agent;
+  // Scrubbed with this run's own list (its flow lines and outer capture). An earlier file was
+  // scrubbed when it was written; scrubbing it again with this run's list would replace the
+  // earlier run's addresses (its resolvers, for one) with the placeholder.
+  const scrubbed = JSON.parse(redact(sanitize(JSON.stringify(agent), scrubber(run.flows, run.outer, direct)))) as AgentFile;
+  let merged: AgentFile = scrubbed;
   if (o.steps && existsSync(file)) {
+    const agent = scrubbed;
     const old = JSON.parse(readFileSync(file, 'utf8')) as AgentFile;
     const steps = ORDER.map((n) => agent.steps.find((s) => s.step === n) ?? old.steps.find((s) => s.step === n)).filter(
       (s): s is AgentStepOut => s !== undefined,
@@ -303,7 +335,7 @@ export async function runAgent(d: StageDeps & { hostDirect?: () => Promise<strin
       ],
     };
   }
-  const text = redact(sanitize(JSON.stringify(merged, null, 2), scrubber(run.flows, run.outer, direct)));
+  const text = redact(JSON.stringify(merged, null, 2));
   writeFileSync(file, `${text}\n`);
   return { file, agent: JSON.parse(text) as AgentFile };
 }

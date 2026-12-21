@@ -179,6 +179,49 @@ describe('agent.json', () => {
     expect(c.redecided_at).toBe(iso(T0 + 2000));
   });
 
+  it('redecide: a step from a later re-run (evidence after the report) whose lines are not in flows.jsonl keeps its recorded match, and says so', () => {
+    const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
+    const l1 = line(1, 'data-seed-prebsc-1-s1.binance.org', 8545);
+    const a = assembleAgent(run([l1]), printed(s), meta, ['mcp-reads']);
+    // evidence re-ran after flows.jsonl was written: its lines (seq 50 to 60) are not in the file.
+    const ev = {
+      ...step('evidence', 1000, 1100, ['data-seed-prebsc-1-s1.binance.org:8545']),
+      flow_ids: [999],
+      refused: [],
+      other_flow_ids: [],
+      dests: ['x:1'],
+    };
+    const withRerun = {
+      ...a,
+      steps: [...a.steps, ev],
+      reruns: [
+        {
+          steps: ['evidence' as const],
+          started: iso(T0 + 999),
+          finished: iso(T0 + 1101),
+          code_commit: 'c',
+          code_dirty: false,
+          flows: { total: 11, tunnelled: 11, refused: 0, unattributed: [], seq_from: 50, seq_to: 60 },
+          outer_destinations: a.outer_destinations,
+          result: 'PASS' as const,
+          reasons: [],
+        },
+      ],
+    };
+    const b = redecideAgent(withRerun, [l1], iso(T0 + 2000));
+    expect(b.result).toBe('PASS');
+    expect(b.reasons).toEqual([]);
+    expect(b.steps.find((x) => x.step === 'evidence')?.flow_ids).toEqual([999]);
+    expect(b.steps.find((x) => x.step === 'mcp-reads')?.flow_ids).toEqual([l1.id]);
+    expect(b.first_decision?.result).toBe('PASS');
+    expect(b.note).toMatch(/evidence.*kept as recorded/);
+    // When flows.jsonl does hold the re-run's lines, the step is re-matched from them like any other.
+    const late = { ...line(1050, 'data-seed-prebsc-1-s1.binance.org', 8545), seq: 55 };
+    const c = redecideAgent(withRerun, [l1, late], iso(T0 + 2000));
+    expect(c.steps.find((x) => x.step === 'evidence')?.flow_ids).toEqual([late.id]);
+    expect(c.note).not.toMatch(/kept as recorded/);
+  });
+
   it('FAIL when the outer capture is empty or tcpdump could not read it', () => {
     const s = [step('mcp-reads', 0, 10, ['data-seed-prebsc-1-s1.binance.org:8545'])];
     const bad = { ...outer(), destinations: [], capture: { read_exit: 1, packets: 0, ok: false, error: 'tcpdump -r exit 1: truncated dump file' } };
