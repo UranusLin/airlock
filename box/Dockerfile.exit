@@ -33,7 +33,8 @@ FROM toolchain AS test
 RUN --mount=type=cache,id=airlock-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=airlock-target,target=/src/target \
     cargo test --locked -p airlock-exit > /test.log 2>&1; rc=$?; \
-    grep -E '^(test |test result:)' /test.log; exit $rc
+    grep -E '^(test |test result:)' /test.log; \
+    [ $rc = 0 ] || tail -40 /test.log; exit $rc
 
 FROM debian:trixie-slim AS runtime
 # iptables: the firewall (exit-entry.sh). ca-certificates: the Nym client's TLS
