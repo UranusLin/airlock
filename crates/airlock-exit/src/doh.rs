@@ -195,29 +195,46 @@ impl DohClient {
     }
 
     /// Opens the connection to the preferred upstream now, if the tunnel is
-    /// ready, so the first query does not pay for it.
-    pub async fn warm(&self) {
+    /// ready, so the first query does not pay for it. True if it is open.
+    pub async fn warm(&self) -> bool {
         let Ok(lease) = self.exit.acquire() else {
-            return;
+            return false;
         };
         let i = self.preferred.load(Ordering::Relaxed);
         match tokio::time::timeout(self.opts.attempt_timeout, self.conn(i, &lease)).await {
-            Ok(Ok(_)) => tracing::info!(upstream = %self.servers[i].name, "DoH connection warm"),
-            Ok(Err(e)) => {
-                tracing::warn!(upstream = %self.servers[i].name, error = %e, "DoH warm-up failed")
+            Ok(Ok(_)) => {
+                tracing::info!(upstream = %self.servers[i].name, "DoH connection warm");
+                true
             }
-            Err(_) => tracing::warn!(upstream = %self.servers[i].name, "DoH warm-up timed out"),
+            Ok(Err(e)) => {
+                tracing::warn!(upstream = %self.servers[i].name, error = %e, "DoH warm-up failed");
+                self.preferred
+                    .store((i + 1) % self.servers.len(), Ordering::Relaxed);
+                false
+            }
+            Err(_) => {
+                tracing::warn!(upstream = %self.servers[i].name, "DoH warm-up timed out");
+                self.preferred
+                    .store((i + 1) % self.servers.len(), Ordering::Relaxed);
+                false
+            }
         }
     }
 
     /// Warms up every time the tunnel becomes ready (first build, start,
-    /// rebuild after the watchdog).
+    /// rebuild after the watchdog), retrying up to 6 times, alternating
+    /// upstreams, while the tunnel stays ready.
     pub async fn keep_warm(self: Arc<Self>) {
         let mut rx = self.exit.subscribe();
         loop {
             let ready = *rx.borrow_and_update() == Phase::Ready;
             if ready {
-                self.warm().await;
+                for _ in 0..6 {
+                    if self.warm().await || self.exit.phase() != Phase::Ready {
+                        break;
+                    }
+                    tokio::time::sleep(self.opts.attempt_timeout).await;
+                }
             }
             if rx.changed().await.is_err() {
                 return;

@@ -215,3 +215,24 @@ async fn nxdomain_is_an_answer_not_a_failure() {
     assert_eq!(a.rcode, dnsmsg::RCODE_NXDOMAIN);
     assert_eq!(st.factory.doh_requests(), 1);
 }
+
+#[tokio::test]
+async fn warm_up_is_retried_while_the_tunnel_stays_ready() {
+    let st = start(Opts::default()).await;
+    st.factory
+        .set_behavior(A.parse().unwrap(), Behavior::Refuse);
+    let c = client(&st, &[A], quick());
+    tokio::spawn(c.clone().keep_warm());
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    st.factory
+        .set_behavior(A.parse().unwrap(), Behavior::DohH2(answer_all));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let dials = dials_to(&st, A);
+    assert!(dials >= 2, "warm-up not retried: {dials} dials");
+    ask(&c, "a.test").await.unwrap();
+    assert_eq!(
+        dials_to(&st, A),
+        dials,
+        "the query used the warm connection"
+    );
+}
