@@ -525,7 +525,7 @@ async function silentOnce(x: Ctx, mode: Mode, a: AttemptSpec, vm: number): Promi
   const ready = new Promise<void>((r) => p.onLine((l) => l.includes('"READY"') && r()));
   const limit = setTimeout(() => p.kill(), ATTEMPT_MS + 120_000);
   let detail = '';
-  let add: Proc = { code: 1, stdout: '', stderr: 'not run' };
+  let add: Proc;
   try {
     await x.c.race(Promise.race([ready, x.d.sleep(90_000)]));
     // Inbound packets are dropped (loopback kept, for the container's own resolver): the path dies silently.
@@ -642,7 +642,6 @@ export async function silentBox(x: Ctx, a: AttemptSpec, exit: { id: string; oute
       if (l.startsWith('EVENT ')) events.push(JSON.parse(l.slice(6)) as Event);
     });
     const mark: { lifted: number | null } = { lifted: null };
-    let blackholeAt = 0;
     try {
       // The loop must have carried a request before the blackhole.
       const w0 = x.d.now();
@@ -676,7 +675,7 @@ export async function silentBox(x: Ctx, a: AttemptSpec, exit: { id: string; oute
         mark.lifted = Number(r.stdout.trim().split('\n').pop());
       });
       const add = await must(x, 'docker', ['exec', '-u', 'root', exit.id, 'sh', '-c', `iptables -I INPUT 1 ${rule} && date +%s.%N`]);
-      blackholeAt = Number(add.trim().split('\n').pop());
+      const blackholeAt = Number(add.trim().split('\n').pop());
       x.d.err(
         `escape: silent-tunnel-death: sample ${samples.length + 1} (try ${tries}): exit's outer interface (${exit.outer}) blackholed; waiting for the watchdog`,
       );
@@ -745,9 +744,9 @@ async function runNetworkMode(
 ): Promise<{ run: ModeRun; clock: { offset_s: number; uncertainty_s: number } | null; capture: CaptureStatus }> {
   const cap = `airlock-escape-cap-${mode}`;
   const raws: Raw[] = [];
-  let outer: Packet[] = [];
-  let capture: CaptureStatus = captureStatus(null, 0);
-  let clock: { offset_s: number; uncertainty_s: number } | null = null;
+  let outer: Packet[];
+  let capture: CaptureStatus;
+  let clock: { offset_s: number; uncertainty_s: number } | null;
   try {
     await startCapture(x, cap, 'host', BRIDGE);
     clock = await clockOffset(x, cap);
@@ -788,10 +787,10 @@ async function runBoxMode(
   const capIn = 'airlock-escape-cap-box-inner';
   const raws: Raw[] = [];
   let timeline: SilentResult | null = null;
-  let outer: Packet[] = [];
-  let inner: Packet[] = [];
-  let captures = { outer: captureStatus(null, 0), inner: captureStatus(null, 0) };
-  let clock: { offset_s: number; uncertainty_s: number } | null = null;
+  let outer: Packet[];
+  let inner: Packet[];
+  let captures: { outer: CaptureStatus; inner: CaptureStatus };
+  let clock: { offset_s: number; uncertainty_s: number } | null;
   try {
     await startCapture(x, capOut, `container:${exit.id}`, exit.outer);
     await startCapture(x, capIn, `container:${exit.id}`, exit.inner);
@@ -930,12 +929,12 @@ export async function runEscape(d: EscapeDeps, o: EscapeOpts): Promise<{ dir: st
   const runs: ModeRun[] = [];
   const clock: Observations['clock'] = {};
   let box: Awaited<ReturnType<typeof runBoxMode>> | null = null;
-  let git = { commit: 'unknown', dirty: true };
-  let images: Images = { exit: null, box: null, tools: null };
-  let known: Observations['known'] = { gateways: [], api: [], api_names: [] };
+  let git: { commit: string; dirty: boolean };
+  let images: Images;
+  let known: Observations['known'];
   const captures: NonNullable<Observations['captures']> = {};
-  let apiStart = new Map<string, string[]>();
-  let direct: string[] = [];
+  let apiStart: Map<string, string[]>;
+  let direct: string[];
   try {
     git = await gitState(io, d.root);
     if (git.dirty) d.err('escape: warning: tracked files differ from the commit; the run files will say so (code_dirty)');

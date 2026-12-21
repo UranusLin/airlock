@@ -1,7 +1,8 @@
 import { Fragment, useRef, useState } from 'react';
 import type { AttemptRow, Cell, EscapeView, ModeId } from '../data/types.ts';
 import { MODES } from '../data/types.ts';
-import { Ip, MODE_LABEL, MODE_NOTE, Missing, Text, n, shortCommit, utc, day } from '../format.tsx';
+import { MODE_LABEL, MODE_NOTE, n, shortCommit, utc, day } from '../format.ts';
+import { Ip, Missing, Text } from './Text.tsx';
 import { StatusMark } from './StatusMark.tsx';
 import { usePlayOnView } from './usePlayOnView.ts';
 

@@ -300,7 +300,10 @@ describe('missing files', () => {
     const dir = fixture((d) => {
       editJson(d, 'failure-timeline.json', (j) => {
         const [a, b] = j.samples ?? [];
-        if (a) (delete a.recovered_at, delete a.recover_s);
+        if (a) {
+          delete a.recovered_at;
+          delete a.recover_s;
+        }
         if (b) delete b.relays_dropped;
       });
       editJson(d, 'escape.json', (j) => {

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentFile, OuterSummary } from '@airlock/agent';
 import type { EscapeOut, FlowLine, OuterFile, TimelineFile } from '@airlock/escape';
 
-import type { LatencyFile, Manifest, SourceIpFile } from '../src/files.js';
+import type { LatencyFile, Manifest } from '../src/files.js';
 import { CAP, FLOWS, median, p95, stats, WANT } from '../src/latency.js';
 import type { FlowResult, Sample } from '../src/latency.js';
 import { flowResults, parseSampler } from '../src/measure.js';

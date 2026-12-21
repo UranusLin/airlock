@@ -159,7 +159,7 @@ async function runLive(x: Ctx, args: string[], o: InBoxOpts): Promise<{ code: nu
     await x.io.sh('docker', ['rm', '-f', o.name]);
   });
   const limit = setTimeout(() => p.kill(), o.timeoutMs);
-  let code = 1;
+  let code: number;
   try {
     code = await x.c.race(p.done);
   } finally {
@@ -223,6 +223,7 @@ export async function inBox(d: StageDeps, o: InBoxOpts): Promise<BoxRun> {
   } finally {
     await c.undoAll();
     off?.();
+    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }
@@ -265,6 +266,7 @@ export async function withOuterCapture<T>(d: StageDeps, name: string, fn: () => 
   } finally {
     await c.undoAll();
     off?.();
+    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }
@@ -280,6 +282,7 @@ export async function inControl(d: StageDeps, o: InBoxOpts): Promise<{ code: num
   } finally {
     await c.undoAll();
     off?.();
+    // eslint-disable-next-line no-unsafe-finally -- deliberate: an interrupt replaces the stage's return value or error, so the caller always sees EscapeInterrupted
     if (c.aborted) throw new EscapeInterrupted(c.aborted.signal);
   }
 }

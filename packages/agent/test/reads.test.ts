@@ -6,7 +6,6 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { REAL_CLOCK } from '../box/attempts.ts';
 import { CHAINS } from '../box/chains.ts';
 import { loadKey } from '../box/key.ts';
 import { mcpReads, plannedCalls } from '../box/reads.ts';

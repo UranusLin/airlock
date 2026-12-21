@@ -1,5 +1,6 @@
 import type { AgentView, FlowsView, SourceIpView } from '../data/types.ts';
-import { Ip, Missing, Text, n, shortCommit, utc } from '../format.tsx';
+import { n, shortCommit, utc } from '../format.ts';
+import { Ip, Missing, Text } from './Text.tsx';
 import { StepMark } from './StatusMark.tsx';
 
 const EXPLORER: Record<number, string> = {

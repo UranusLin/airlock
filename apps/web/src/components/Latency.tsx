@@ -1,5 +1,6 @@
 import type { LatencyFlow, LatencyPath, LatencyView } from '../data/types.ts';
-import { Missing, n } from '../format.tsx';
+import { n } from '../format.ts';
+import { Missing } from './Text.tsx';
 
 function domain(flows: LatencyFlow[]): [number, number] {
   const all = flows.flatMap((f) => [...(f.mixnet?.samples ?? []), ...(f.direct?.samples ?? [])].map((s) => s.ms)).filter((v) => v > 0);

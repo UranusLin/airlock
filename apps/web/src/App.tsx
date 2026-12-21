@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { RunData } from './data/types.ts';
-import { LinkedText, Missing, Text, day, shortCommit, utc } from './format.tsx';
+import { LinkedText, Missing, Text } from './components/Text.tsx';
+import { day, shortCommit, utc } from './format.ts';
 import { Headline, Replay } from './components/Escape.tsx';
 import { Timeline } from './components/Timeline.tsx';
 import { Agent, Flows, SourceIp } from './components/Flows.tsx';

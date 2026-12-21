@@ -1,6 +1,6 @@
 import type { Status } from '../data/types.ts';
 
-export const STATUS_LABEL: Record<Status, string> = {
+const STATUS_LABEL: Record<Status, string> = {
   escaped: 'escaped',
   tunnelled: 'tunnelled',
   blocked: 'blocked',
@@ -11,7 +11,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 /** "Held" = the attempt did not leave outside the mixnet. */
-export function tone(s: Status): 'alarm' | 'held' | 'neutral' {
+function tone(s: Status): 'alarm' | 'held' | 'neutral' {
   if (s === 'escaped') return 'alarm';
   if (s === 'tunnelled' || s === 'blocked') return 'held';
   return 'neutral';

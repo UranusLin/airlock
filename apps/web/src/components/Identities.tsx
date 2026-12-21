@@ -2,7 +2,7 @@
 // `airlock measure`); rendered only when the run has one.
 
 import type { IdentitiesView } from '../data/types.ts';
-import { Ip, Text } from '../format.tsx';
+import { Ip, Text } from './Text.tsx';
 
 const secs = (ms: number | null) => (ms === null ? null : `${(ms / 1000).toFixed(1)} s`);
 

@@ -551,7 +551,7 @@ export async function runIdentities(d: StageDeps & { hostEcho?: (service: string
   for (const a of Object.values(addresses).flat()) in_directory[a] = known.gateways.has(a);
 
   // This machine's address, in memory only: anything equal to it is written as 203.0.113.7.
-  let direct: string | null = null;
+  let direct: string | null;
   try {
     direct = await (d.hostEcho ?? hostEcho)(ID_ECHO);
   } catch {

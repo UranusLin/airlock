@@ -111,7 +111,7 @@ export async function mcpCall(ctx: AgentCtx, mcp: McpClient, p: Planned, max = M
 export async function mcpReads(ctx: AgentCtx): Promise<StepOutcome> {
   const mcp = new McpClient(ctx.mcp ?? MCP_DEFAULT, childEnv(ctx.env ?? {}));
   const calls: Call[] = [];
-  let server: unknown = null;
+  let server: unknown;
   try {
     const init = await tryAttempts((signal) => mcp.initialize(signal), { max: 1, timeoutMs: 30_000, clock: ctx.clock });
     calls.push({ name: 'initialize', chain: null, ok: init.ok, attempts: init.attempts });

@@ -109,7 +109,7 @@ function firstRedecision(committed, copy, id) {
   const has = (f) => existsSync(join(committed, f)) && existsSync(join(copy, f));
   if (has('escape.json') && has('escape.md') && readJ(join(committed, 'escape.json')).reassembled === false) {
     const p = join(copy, 'escape.md');
-    writeFileSync(p, readFileSync(p, 'utf8').replace(/, re-assembled [0-9T:.\-]+Z from observations\.json/, ''));
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/, re-assembled [0-9T:.-]+Z from observations\.json/, ''));
   }
   if (!has('agent.json')) return;
   const ca = readJ(join(committed, 'agent.json'));
@@ -126,7 +126,7 @@ function firstRedecision(committed, copy, id) {
   delete ra.first_decision;
   delete ra.redecided_at;
   ra.reassembled = ca.reassembled;
-  if (typeof ra.note === 'string') ra.note = ra.note.replace(/ Re-matched on [0-9T:.\-]+Z from this run's flows\.jsonl \(reassembled\):.*$/, '');
+  if (typeof ra.note === 'string') ra.note = ra.note.replace(/ Re-matched on [0-9T:.-]+Z from this run's flows\.jsonl \(reassembled\):.*$/, '');
   writeFileSync(ap, JSON.stringify(ra, null, 2));
   const clause = (l) => l.startsWith("agent.json was re-matched from this run's flows.jsonl") || l.startsWith('the match made on the day said');
   if (has('routing-report.json')) {

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { Stats, TimelineSample, TimelineView } from '../data/types.ts';
-import { Missing, n, utc } from '../format.tsx';
+import { n, utc } from '../format.ts';
+import { Missing } from './Text.tsx';
 import { usePlayOnView } from './usePlayOnView.ts';
 
 function secs(from: string, to: string | null): number | null {
