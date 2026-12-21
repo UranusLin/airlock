@@ -9,11 +9,12 @@ use std::time::{Duration, Instant};
 
 use airlock_exit::dns::{self, ResolverOptions, TunnelResolver, Upstream};
 use airlock_exit::flowlog::FlowLog;
+use airlock_exit::identity::{self, Identities, IdentityTunnel};
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::policy::Ipv4Net;
 use airlock_exit::resolver::{NoResolver, Resolver};
 use airlock_exit::state::{Exit, ExitOptions};
-use airlock_exit::testing::FakeFactory;
+use airlock_exit::testing::{FakeFactory, FakeResolver};
 use airlock_exit::{control, udp};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -79,8 +80,23 @@ pub struct Stack {
     pub log_path: PathBuf,
     /// Set when `Opts::dns_upstream` is.
     pub dns: Option<DnsAddrs>,
+    /// The identity tunnels (attached to `exit`; each gets its own
+    /// [`FakeFactory`] and [`FakeResolver`], see [`Stack::identity`]).
+    pub identities: Arc<Identities>,
+    pub id_parts: Arc<Mutex<std::collections::BTreeMap<String, IdParts>>>,
     _dir: tempfile::TempDir,
 }
+
+/// One identity's fakes.
+#[derive(Clone)]
+pub struct IdParts {
+    pub factory: Arc<FakeFactory>,
+    pub resolver: Arc<FakeResolver>,
+    pub exit: Arc<Exit>,
+}
+
+/// The name every identity's fake resolver answers (with 93.184.216.34).
+pub const ID_NAME: &str = "rpc.example";
 
 pub struct DnsAddrs {
     pub resolver: Arc<TunnelResolver>,
@@ -130,6 +146,28 @@ pub async fn start(opts: Opts) -> Stack {
         idle_timeout: opts.idle_timeout,
         limit: ConnLimit::new(opts.max_conns),
     });
+
+    let id_parts: Arc<Mutex<std::collections::BTreeMap<String, IdParts>>> = Arc::default();
+    let parts = id_parts.clone();
+    let id_exit_opts = ExitOptions::manual();
+    let identities = Identities::new(
+        identity::MAX_IDENTITIES,
+        Box::new(move |label: &str| {
+            let factory = Arc::new(FakeFactory::new(true));
+            let resolver = Arc::new(FakeResolver::new(&[(ID_NAME, [93, 184, 216, 34])]));
+            let exit = Exit::with_options(factory.clone(), id_exit_opts.clone());
+            parts.lock().unwrap().insert(
+                label.to_string(),
+                IdParts {
+                    factory,
+                    resolver: resolver.clone(),
+                    exit: exit.clone(),
+                },
+            );
+            IdentityTunnel { exit, resolver }
+        }),
+    );
+    identity::attach(&exit, &identities);
 
     let transparent_dst = Arc::new(Mutex::new("93.184.216.34:443".parse().unwrap()));
     let dst = transparent_dst.clone();
@@ -181,8 +219,93 @@ pub async fn start(opts: Opts) -> Stack {
         transparent_dst,
         log_path,
         dns,
+        identities,
+        id_parts,
         _dir: dir,
     }
+}
+
+impl Stack {
+    /// The fakes of identity `label`, once its tunnel exists.
+    pub fn identity(&self, label: &str) -> Option<IdParts> {
+        self.id_parts.lock().unwrap().get(label).cloned()
+    }
+
+    /// Makes identity `label`'s tunnel (first use) and waits until it is
+    /// ready.
+    pub async fn ready_identity(&self, label: &str) -> IdParts {
+        let _ = self.identities.get(label);
+        let p = self.identity(label).expect("identity made");
+        assert!(
+            p.exit.wait_ready(Duration::from_secs(2)).await,
+            "identity tunnel {label} never ready"
+        );
+        p
+    }
+}
+
+/// Runs a SOCKS5 CONNECT with username/password authentication (RFC 1929)
+/// and returns the stream and the REP byte.
+pub async fn socks5_connect_as(
+    proxy: SocketAddr,
+    user: &[u8],
+    target: SocksTarget<'_>,
+    port: u16,
+) -> (TcpStream, u8) {
+    let mut s = TcpStream::connect(proxy).await.unwrap();
+    s.write_all(&[5, 2, 0, 2]).await.unwrap();
+    let mut sel = [0u8; 2];
+    s.read_exact(&mut sel).await.unwrap();
+    assert_eq!(
+        sel,
+        [5, 2],
+        "the exit prefers username/password when offered"
+    );
+    let mut auth = vec![1, user.len() as u8];
+    auth.extend_from_slice(user);
+    auth.extend_from_slice(&[6]);
+    auth.extend_from_slice(b"secret");
+    s.write_all(&auth).await.unwrap();
+    let mut ok = [0u8; 2];
+    s.read_exact(&mut ok).await.unwrap();
+    assert_eq!(ok, [1, 0]);
+    let mut req = vec![5, 1, 0];
+    match target {
+        SocksTarget::V4(ip) => {
+            req.push(1);
+            req.extend_from_slice(&ip);
+        }
+        SocksTarget::Name(n) => {
+            req.push(3);
+            req.push(n.len() as u8);
+            req.extend_from_slice(n.as_bytes());
+        }
+        SocksTarget::V6(ip) => {
+            req.push(4);
+            req.extend_from_slice(&ip);
+        }
+    }
+    req.extend_from_slice(&port.to_be_bytes());
+    s.write_all(&req).await.unwrap();
+    let mut rep = [0u8; 10];
+    s.read_exact(&mut rep).await.unwrap();
+    assert_eq!(rep[0], 5);
+    (s, rep[1])
+}
+
+/// Sends an HTTP CONNECT with extra header lines and returns the stream and
+/// the response head.
+pub async fn http_connect_with(
+    proxy: SocketAddr,
+    target: &str,
+    headers: &str,
+) -> (TcpStream, String) {
+    let mut s = TcpStream::connect(proxy).await.unwrap();
+    s.write_all(format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{headers}\r\n").as_bytes())
+        .await
+        .unwrap();
+    let head = read_head(&mut s).await;
+    (s, head)
 }
 
 /// The tunnel's health-probe target (`ExitOptions` default).

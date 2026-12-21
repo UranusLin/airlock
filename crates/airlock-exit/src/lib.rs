@@ -9,6 +9,7 @@ pub mod dns;
 pub mod dnsmsg;
 pub mod doh;
 pub mod flowlog;
+pub mod identity;
 pub mod listen;
 pub mod policy;
 pub mod resolver;

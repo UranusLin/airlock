@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -117,6 +117,9 @@ impl Phase {
 /// | `ipr_source` | `"sdk_log"` \| `"unknown"` \| null | where `ipr_connected` came from: the SDK's connect message, or `"unknown"` when a build completed and the message was not seen (a reworded SDK message shows here); null before a build completes |
 /// | `ready_at` | string \| null | when `state` last changed to `"ready"` (UTC, ISO 8601, ms, exit's clock); kept while failed; null before the first ready |
 /// | `failed_at` | string \| null | when `state` last changed to `"failed"` (a failure or a stop; rebuilds that fail while it stays failed do not move it); kept after the next ready; null before the first failure |
+/// | `builds` | number | build attempts started since start (first build, `start`, every rebuild) |
+/// | `build_failures` | number | build attempts that did not go ready while current: the build failed, ran out of time, or its first probe failed |
+/// | `identities` | object | one [`IdentityView`] per identity tunnel, by label (empty when none was asked for) |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -140,6 +143,43 @@ pub struct StateView {
     pub ipr_source: Option<&'static str>,
     pub ready_at: Option<String>,
     pub failed_at: Option<String>,
+    pub builds: u64,
+    pub build_failures: u64,
+    pub identities: BTreeMap<String, IdentityView>,
+}
+
+/// One identity's tunnel in `GET /state` (`identities.<label>`): the same
+/// fields as the top level, for that tunnel alone.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct IdentityView {
+    pub state: &'static str,
+    pub setup_ms: u64,
+    pub first_probe_ms: Option<u64>,
+    pub error: Option<String>,
+    pub generation: u64,
+    pub builds: u64,
+    pub build_failures: u64,
+    pub probes_ok: u64,
+    pub probes_failed: u64,
+    pub last_probe_error: Option<String>,
+    pub ipr_connected: Option<String>,
+    pub ipr_source: Option<&'static str>,
+    pub ready_at: Option<String>,
+    pub failed_at: Option<String>,
+}
+
+/// The identity tunnels an exit carries besides its own (see
+/// [`crate::identity`]); attached to the default [`Exit`] so `/state`, stop
+/// and start reach them.
+pub trait IdentityTunnels: Send + Sync {
+    fn views(&self) -> BTreeMap<String, IdentityView>;
+    fn exits(&self) -> Vec<Arc<Exit>>;
+    /// The tunnel and resolver of `label` (made on first use), or the
+    /// refusal reason (`identity_cap`).
+    fn tunnel(
+        &self,
+        label: &str,
+    ) -> Result<(Arc<Exit>, Arc<dyn crate::resolver::Resolver>), &'static str>;
 }
 
 /// Health probing and automatic recovery.
@@ -264,6 +304,9 @@ struct Inner {
     ready_at: Option<String>,
     /// When the phase last changed to `Failed` or `Stopped` (ISO 8601).
     failed_at: Option<String>,
+    /// Build attempts started, and those that did not go ready.
+    builds: u64,
+    build_failures: u64,
 }
 
 pub struct Exit {
@@ -272,6 +315,7 @@ pub struct Exit {
     prober: Arc<dyn Prober>,
     inner: Mutex<Inner>,
     phase_tx: watch::Sender<Phase>,
+    identities: OnceLock<Weak<dyn IdentityTunnels>>,
 }
 
 impl Exit {
@@ -315,13 +359,81 @@ impl Exit {
                 ipr_source: None,
                 ready_at: None,
                 failed_at: None,
+                builds: 0,
+                build_failures: 0,
             }),
             phase_tx,
+            identities: OnceLock::new(),
         })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Attaches the identity tunnels (once): `/state` lists them, and
+    /// [`Exit::stop_all`] / [`Exit::start_all`] reach them. Held weakly.
+    pub fn attach_identities(&self, ids: Weak<dyn IdentityTunnels>) {
+        let _ = self.identities.set(ids);
+    }
+
+    /// The tunnel of identity `label` (see [`crate::identity`]); with no
+    /// identity tunnels attached, every label is refused `identity_cap`.
+    pub fn identity(
+        &self,
+        label: &str,
+    ) -> Result<(Arc<Exit>, Arc<dyn crate::resolver::Resolver>), &'static str> {
+        match self.identities.get().and_then(Weak::upgrade) {
+            Some(ids) => ids.tunnel(label),
+            None => Err("identity_cap"),
+        }
+    }
+
+    fn identity_exits(&self) -> Vec<Arc<Exit>> {
+        self.identities
+            .get()
+            .and_then(Weak::upgrade)
+            .map(|i| i.exits())
+            .unwrap_or_default()
+    }
+
+    /// Stops this tunnel and every identity tunnel (open relays of each end
+    /// with `reason`).
+    pub async fn stop_all(&self, reason: &'static str) {
+        self.stop_with(reason).await;
+        for e in self.identity_exits() {
+            e.stop_with(reason).await;
+        }
+    }
+
+    /// Starts this tunnel and every identity tunnel that is not ready.
+    pub fn start_all(self: &Arc<Self>) -> bool {
+        let started = self.start();
+        for e in self.identity_exits() {
+            e.start();
+        }
+        started
+    }
+
+    /// The identity part of `/state` (one entry per identity tunnel).
+    pub fn view(&self) -> IdentityView {
+        let s = self.snapshot();
+        IdentityView {
+            state: s.state,
+            setup_ms: s.setup_ms,
+            first_probe_ms: s.first_probe_ms,
+            error: s.error,
+            generation: s.generation,
+            builds: s.builds,
+            build_failures: s.build_failures,
+            probes_ok: s.probes_ok,
+            probes_failed: s.probes_failed,
+            last_probe_error: s.last_probe_error,
+            ipr_connected: s.ipr_connected,
+            ipr_source: s.ipr_source,
+            ready_at: s.ready_at,
+            failed_at: s.failed_at,
+        }
     }
 
     fn set_phase(&self, inner: &mut Inner, phase: Phase) {
@@ -409,6 +521,20 @@ impl Exit {
     /// and `first_probe_ms` while the generation is current. A tunnel whose
     /// probe failed, or whose generation ended meanwhile, is shut down.
     async fn attempt(&self, generation: u64) -> Attempt {
+        let out = self.attempt_inner(generation).await;
+        if let Attempt::Failed(_) = out {
+            self.lock().build_failures += 1;
+        }
+        out
+    }
+
+    async fn attempt_inner(&self, generation: u64) -> Attempt {
+        {
+            let mut inner = self.lock();
+            if inner.generation == generation {
+                inner.builds += 1;
+            }
+        }
         let limit = self.opts.build_timeout;
         // The build runs in a task of its own that owns it to the end. If
         // this attempt is abandoned (build limit, a new start, a stop), the
@@ -767,6 +893,14 @@ impl Exit {
             ipr_source: inner.ipr_source,
             ready_at: inner.ready_at.clone(),
             failed_at: inner.failed_at.clone(),
+            builds: inner.builds,
+            build_failures: inner.build_failures,
+            identities: self
+                .identities
+                .get()
+                .and_then(Weak::upgrade)
+                .map(|i| i.views())
+                .unwrap_or_default(),
         }
     }
 

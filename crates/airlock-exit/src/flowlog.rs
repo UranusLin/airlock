@@ -11,11 +11,11 @@
 //! - Refusals that cost the box nothing (decided before any dial through the
 //!   tunnel, [`CHEAP_REFUSALS`]), and DNS answers from the cache or negative
 //!   ones ([`AGGREGATED_ANSWERS`]), are aggregated per destination: the key
-//!   is `(proto, via, verdict, reason, host, ip, port)`. The first line of a
+//!   is `(proto, via, verdict, reason, identity, host, ip, port)`. The first line of a
 //!   key in a one-second window is written individually; repeats of it are
 //!   counted and written as one summary line for that key (its destination,
 //!   `"count": N`). At most [`MAX_KEYS`] distinct keys per
-//!   `(proto, via, verdict, reason)` get individual lines per window; the
+//!   `(proto, via, verdict, reason, identity)` get individual lines per window; the
 //!   rest go to one overflow summary line with `host`/`ip` null, `port` 0,
 //!   `"count"`, `"distinct"` and `"distinct_capped"` (`distinct` counts at
 //!   most [`MAX_DISTINCT_TRACKED`] destinations; `true` means it hit that
@@ -106,6 +106,8 @@ pub const CHEAP_REFUSALS: &[&str] = &[
     "tunnel_stopped",
     "flowlog_full",
     "flowlog_failed",
+    "bad_identity",
+    "identity_cap",
 ];
 
 /// The aggregation window.
@@ -131,6 +133,12 @@ pub struct FlowRecord {
     pub bytes_down: u64,
     pub ms_connect: Option<u64>,
     pub ms_total: Option<u64>,
+    /// The identity (SOCKS5 username, CONNECT `Proxy-Authorization` user)
+    /// whose own tunnel carried or refused the flow; absent for the default
+    /// tunnel (every flow from the transparent listener and the DNS
+    /// listener, and every request without an identity).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     /// Only on a summary line: how many flows it stands for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
@@ -169,7 +177,7 @@ enum Msg {
 
 /// `(proto, via, verdict, reason)`: the group a budget of [`MAX_KEYS`]
 /// applies to.
-type Group = (String, String, String, String);
+type Group = (String, String, String, String, Option<String>);
 /// `(host, ip, port)`: one destination within a group.
 type Dest = (Option<String>, Option<String>, u16);
 
@@ -455,6 +463,7 @@ impl FlowLog {
                 bytes_down: 0,
                 ms_connect: None,
                 ms_total: None,
+                identity: None,
                 count: None,
                 distinct: None,
                 distinct_capped: None,
@@ -634,7 +643,7 @@ impl FlowLog {
 
     fn summary(
         &self,
-        (proto, via, verdict, reason): &Group,
+        (proto, via, verdict, reason, identity): &Group,
         (host, ip, port): Dest,
         count: u64,
         distinct: Option<(u64, bool)>,
@@ -658,6 +667,7 @@ impl FlowLog {
                 bytes_down,
                 ms_connect: None,
                 ms_total: None,
+                identity: identity.clone(),
                 count: Some(count),
                 distinct: distinct.map(|d| d.0),
                 distinct_capped: distinct.map(|d| d.1),
@@ -693,6 +703,7 @@ impl FlowLog {
                 rec.via.clone(),
                 rec.verdict.clone(),
                 rec.reason.clone().unwrap_or_default(),
+                rec.identity.clone(),
             );
             let dest: Dest = (rec.host.clone(), rec.ip.clone(), rec.port);
             let mut ended = None;
@@ -835,6 +846,15 @@ impl Flow {
 
     pub fn set_port(&mut self, port: u16) {
         self.rec().port = port;
+    }
+
+    /// The identity whose tunnel this flow uses (`None`: the default).
+    pub fn set_identity(&mut self, identity: Option<String>) {
+        self.rec().identity = identity;
+    }
+
+    pub fn identity(&self) -> Option<String> {
+        self.rec.as_ref().and_then(|r| r.identity.clone())
     }
 
     /// Byte counts for a line that is not a relay (a DNS query and its

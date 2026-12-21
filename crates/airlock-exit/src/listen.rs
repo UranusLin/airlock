@@ -14,6 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::flowlog::{Flow, FlowLog};
+use crate::identity::{self, BAD_IDENTITY};
 use crate::policy::{self, Ipv4Net};
 use crate::resolver::Resolver;
 use crate::state::{Exit, Lease};
@@ -78,7 +79,7 @@ impl ConnLimit {
 /// reason `shutdown`, waits up to `within` for them to be logged, then waits
 /// for the flow log's writer to reach the file.
 pub async fn shutdown(ctx: &Ctx, within: Duration) {
-    ctx.exit.stop_with("shutdown").await;
+    ctx.exit.stop_all("shutdown").await;
     if !ctx.limit.wait_idle(within).await {
         tracing::warn!(
             open = ctx.limit.open(),
@@ -183,7 +184,16 @@ async fn handle_transparent(client: TcpStream, ctx: Arc<Ctx>, orig: OrigDst) {
     flow.set_ip(Some(dst.ip().to_string()));
     flow.set_port(dst.port());
     flow.set_host(ctx.resolver.name_for(*dst.ip()));
-    match dial(&ctx, &client, &mut flow, Dest::V4(*dst.ip()), dst.port()).await {
+    match dial(
+        &ctx,
+        &client,
+        &mut flow,
+        None,
+        Dest::V4(*dst.ip()),
+        dst.port(),
+    )
+    .await
+    {
         Ok((up, lease, ms)) => relay(&ctx, client, up, Vec::new(), lease, flow, ms).await,
         Err(reason) => flow.refuse(reason),
     }
@@ -296,7 +306,8 @@ fn inet_aton(host: &str) -> Option<Ipv4Addr> {
 
 fn http_status(reason: &str) -> &'static str {
     match reason {
-        policy::NOT_PUBLIC => "403 Forbidden",
+        policy::NOT_PUBLIC | BAD_IDENTITY => "403 Forbidden",
+        identity::IDENTITY_CAP => "503 Service Unavailable",
         "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" | "flowlog_full"
         | "flowlog_failed" => "503 Service Unavailable",
         "connect_timeout" => "504 Gateway Timeout",
@@ -364,6 +375,54 @@ pub fn describe_target(target: &str) -> (Option<String>, Option<String>, u16) {
     }
 }
 
+/// The identity a CONNECT request names: the user of a `Proxy-Authorization:
+/// Basic` header (the password is ignored). No header: the default tunnel.
+/// A header that is not `Basic` with valid base64, or a user that is not a
+/// valid label, is `bad_identity`.
+pub fn connect_identity(head: &str) -> Result<Option<String>, &'static str> {
+    let Some(value) = head.lines().skip(1).find_map(|l| {
+        let (name, value) = l.split_once(':')?;
+        name.trim()
+            .eq_ignore_ascii_case("proxy-authorization")
+            .then(|| value.trim())
+    }) else {
+        return Ok(None);
+    };
+    let (scheme, cred) = value.split_once(' ').ok_or(BAD_IDENTITY)?;
+    if !scheme.eq_ignore_ascii_case("basic") {
+        return Err(BAD_IDENTITY);
+    }
+    let raw = base64_decode(cred.trim()).ok_or(BAD_IDENTITY)?;
+    let user = match raw.iter().position(|b| *b == b':') {
+        Some(i) => &raw[..i],
+        None => &raw[..],
+    };
+    identity::parse_label(user)
+}
+
+/// Standard base64 (RFC 4648, padding optional).
+fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
 async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
     let mut flow = ctx.log.begin("tcp", "connect");
     let (head, rest) =
@@ -389,6 +448,14 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
         http_refuse(&mut client, "not_connect").await;
         return flow.refuse("not_connect");
     }
+    let identity = match connect_identity(&head) {
+        Ok(i) => i,
+        Err(reason) => {
+            http_refuse(&mut client, reason).await;
+            return flow.refuse(reason);
+        }
+    };
+    flow.set_identity(identity.clone());
     let (dest, port) = match parse_authority(target) {
         Ok(d) => d,
         Err(reason) => {
@@ -397,7 +464,7 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
         }
     };
     flow.set_port(port);
-    match dial(&ctx, &client, &mut flow, dest, port).await {
+    match dial(&ctx, &client, &mut flow, identity.as_deref(), dest, port).await {
         Ok((up, lease, ms)) => {
             if client
                 .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -419,7 +486,7 @@ async fn handle_connect(mut client: TcpStream, ctx: Arc<Ctx>) {
 
 fn socks_rep(reason: &str) -> u8 {
     match reason {
-        policy::NOT_PUBLIC => 0x02,
+        policy::NOT_PUBLIC | BAD_IDENTITY | identity::IDENTITY_CAP => 0x02,
         "connect_failed" => 0x05,
         "connect_timeout" | "no_resolver" | "resolve_failed" => 0x04,
         "socks_cmd_not_supported" => 0x07,
@@ -439,7 +506,11 @@ enum SocksReq {
     Refuse(&'static str, Option<String>, Option<String>, u16),
 }
 
-async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
+/// The negotiation's result: the request, and the identity the username
+/// named (`Err(bad_identity)` for a username that is not a valid label).
+async fn socks_negotiate(
+    client: &mut TcpStream,
+) -> io::Result<(SocksReq, Result<Option<String>, &'static str>)> {
     let mut hdr = [0u8; 2];
     client.read_exact(&mut hdr).await?;
     if hdr[0] != 5 {
@@ -447,15 +518,45 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
     }
     let mut methods = vec![0u8; hdr[1] as usize];
     client.read_exact(&mut methods).await?;
-    if !methods.contains(&0) {
+    // Username/password (RFC 1929) when offered: the username names the
+    // identity, the password is ignored. Otherwise no authentication: the
+    // default tunnel.
+    let identity = if methods.contains(&2) {
+        client.write_all(&[5, 2]).await?;
+        let mut ver = [0u8; 2];
+        client.read_exact(&mut ver).await?;
+        if ver[0] != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "bad auth version",
+            ));
+        }
+        let mut user = vec![0u8; ver[1] as usize];
+        client.read_exact(&mut user).await?;
+        let mut plen = [0u8; 1];
+        client.read_exact(&mut plen).await?;
+        let mut pass = vec![0u8; plen[0] as usize];
+        client.read_exact(&mut pass).await?;
+        drop(pass);
+        // Accepted whatever the label: a bad one is refused after the
+        // request is read, so its line carries the destination.
+        client.write_all(&[1, 0]).await?;
+        identity::parse_label(&user)
+    } else if methods.contains(&0) {
+        client.write_all(&[5, 0]).await?;
+        Ok(None)
+    } else {
         client.write_all(&[5, 0xff]).await?;
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "no acceptable auth",
         ));
-    }
-    client.write_all(&[5, 0]).await?;
+    };
+    let req = socks_request(client).await?;
+    Ok((req, identity))
+}
 
+async fn socks_request(client: &mut TcpStream) -> io::Result<SocksReq> {
     let mut req = [0u8; 4];
     client.read_exact(&mut req).await?;
     if req[0] != 5 {
@@ -503,11 +604,25 @@ async fn socks_negotiate(client: &mut TcpStream) -> io::Result<SocksReq> {
 
 async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
     let mut flow = ctx.log.begin("tcp", "socks5");
-    let req = match tokio::time::timeout(ctx.handshake_timeout, socks_negotiate(&mut client)).await
-    {
-        Ok(Ok(r)) => r,
-        Ok(Err(_)) => return flow.refuse("bad_request"),
-        Err(_) => return flow.refuse("handshake_timeout"),
+    let (req, identity) =
+        match tokio::time::timeout(ctx.handshake_timeout, socks_negotiate(&mut client)).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) => return flow.refuse("bad_request"),
+            Err(_) => return flow.refuse("handshake_timeout"),
+        };
+    let req = match (req, identity) {
+        (SocksReq::Connect(d, p), Err(reason)) => {
+            let (name, addr) = match &d {
+                Dest::V4(ip) => (None, Some(ip.to_string())),
+                Dest::Name(n) => (Some(n.clone()), None),
+            };
+            SocksReq::Refuse(reason, name, addr, p)
+        }
+        (req, Err(_)) => req,
+        (req, Ok(id)) => {
+            flow.set_identity(id);
+            req
+        }
     };
     let (dest, port) = match req {
         SocksReq::Connect(d, p) => (d, p),
@@ -520,7 +635,8 @@ async fn handle_socks5(mut client: TcpStream, ctx: Arc<Ctx>) {
         }
     };
     flow.set_port(port);
-    match dial(&ctx, &client, &mut flow, dest, port).await {
+    let identity = flow.identity();
+    match dial(&ctx, &client, &mut flow, identity.as_deref(), dest, port).await {
         Ok((up, lease, ms)) => {
             if socks_reply(&mut client, 0).await.is_err() {
                 return flow.tunnelled(Some("client_gone"), ms, 0, 0);
@@ -554,20 +670,24 @@ async fn dial(
     ctx: &Ctx,
     client: &TcpStream,
     flow: &mut Flow,
+    identity: Option<&str>,
     dest: Dest,
     port: u16,
 ) -> Result<(BoxStream, Lease, u64), &'static str> {
     tokio::select! {
-        r = dial_inner(ctx, flow, dest, port) => r,
+        r = dial_inner(ctx, flow, identity, dest, port) => r,
         _ = client_gone(client) => Err("client_gone"),
     }
 }
 
 /// Resolves (through the [`Resolver`] only), checks the destination and opens
-/// a connection through the tunnel. Records host/ip/port in `flow`.
+/// a connection through the tunnel: the default one, or, for an identity,
+/// that identity's own (and its resolver), never another. Records
+/// host/ip/port in `flow`.
 async fn dial_inner(
     ctx: &Ctx,
     flow: &mut Flow,
+    identity: Option<&str>,
     dest: Dest,
     port: u16,
 ) -> Result<(BoxStream, Lease, u64), &'static str> {
@@ -588,14 +708,18 @@ async fn dial_inner(
     if ctx.log.is_full() {
         return Err("flowlog_full");
     }
-    let lease = ctx.exit.acquire()?;
+    let (exit, resolver) = match identity {
+        None => (ctx.exit.clone(), ctx.resolver.clone()),
+        Some(label) => ctx.exit.identity(label)?,
+    };
+    let lease = exit.acquire()?;
     let ip = match dest {
         Dest::V4(ip) => ip,
         Dest::Name(name) => {
             // A lookup through the tunnel is an exchange: what follows is
             // not a cheap refusal.
             flow.mark_dialed();
-            let addrs = match ctx.resolver.resolve(&name).await {
+            let addrs = match resolver.resolve(&name).await {
                 Ok(a) if !a.is_empty() => a,
                 Ok(_) => return Err("no_a_record"),
                 Err(reason) => return Err(static_reason(&reason)),
@@ -629,7 +753,9 @@ async fn dial_inner(
             Err("connect_failed")
         }
         Ok(Err(DialError::TunnelDown(r))) => {
-            ctx.exit.report_failure(lease.generation, &r).await;
+            // The lease's own tunnel: an identity's dead dial never fails
+            // the default tunnel, nor the reverse.
+            exit.report_failure(lease.generation, &r).await;
             Err("tunnel_failed")
         }
         Ok(Ok(stream)) => Ok((stream, lease, t0.elapsed().as_millis() as u64)),

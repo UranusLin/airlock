@@ -5,9 +5,10 @@
 //! - `GET /flows[?since=<seq>][&limit=<n>]` → up to `n` (default 10000)
 //!   flow-log lines with `seq` above the cursor, in write order, as JSON
 //!   lines; from the ring, or from the file when the cursor is older
-//! - `POST /tunnel/stop` → stops the tunnel (open relays end), returns state
-//! - `POST /tunnel/start` → starts a build unless one is ready (a build in
-//!   progress is replaced), 202
+//! - `POST /tunnel/stop` → stops the tunnel and every identity tunnel (open
+//!   relays end), returns state
+//! - `POST /tunnel/start` → starts a build of each of them that is not
+//!   ready (a build in progress is replaced), 202
 //! - `POST /probe` → one probe through the ready tunnel now:
 //!   `{"ok":bool,"ms":n,"generation":n,"error":string|null}` (the error
 //!   names the failed stage), or 409 when no tunnel is ready
@@ -130,11 +131,11 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
             None => respond(&mut s, "409 Conflict", JSON, &state_json(&exit)).await,
         },
         ("POST", "/tunnel/stop") => {
-            exit.stop().await;
+            exit.stop_all("tunnel_stopped").await;
             respond(&mut s, "200 OK", JSON, &state_json(&exit)).await
         }
         ("POST", "/tunnel/start") => {
-            exit.start();
+            exit.start_all();
             respond(&mut s, "202 Accepted", JSON, &state_json(&exit)).await
         }
         (_, "/state" | "/flows" | "/tunnel/stop" | "/tunnel/start" | "/probe") => {

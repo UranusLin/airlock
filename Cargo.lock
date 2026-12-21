@@ -132,6 +132,8 @@ dependencies = [
  "h2 0.4.21",
  "http 1.6.0",
  "libc",
+ "nym-http-api-client",
+ "nym-sdk",
  "nym-smolmix",
  "rustls 0.23.49",
  "serde",

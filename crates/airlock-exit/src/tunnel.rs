@@ -177,6 +177,101 @@ impl TunnelFactory for NymFactory {
     }
 }
 
+/// The exits the Nym API's directory offers for IP tunnels, with their
+/// performance figure: the SDK's own discovery
+/// (`nym_sdk::ip_packet_client::discovery`, the list its automatic choice
+/// draws from), over the same clearnet Nym API connection.
+pub async fn directory_exits() -> Result<Vec<crate::identity::Candidate>, String> {
+    let urls = nym_sdk::NymNetworkDetails::new_mainnet().nym_api_urls();
+    let client = nym_http_api_client::ClientBuilder::new_with_fronted_urls(urls)
+        .and_then(|b| b.build())
+        .map_err(|e| format!("Nym API client: {e}"))?;
+    let nodes = nym_sdk::ip_packet_client::discovery::retrieve_exit_nodes_with_performance(client)
+        .await
+        .map_err(|e| format!("Nym API exit directory: {e}"))?;
+    Ok(nodes
+        .into_iter()
+        .map(|n| crate::identity::Candidate {
+            address: n.address.to_string(),
+            performance: n.performance,
+        })
+        .collect())
+}
+
+/// Builds an identity's tunnels: each build asks the directory for the
+/// exits, picks one at random (weighted by performance, as the SDK's
+/// automatic choice does) among those whose gateway no other tunnel holds in
+/// the [`crate::identity::ExitBook`] (the default tunnel's current exit
+/// included), and pins it. The SDK's connect message must confirm the
+/// pinned exit (fail closed). No exit left, or the directory unreachable:
+/// the build fails; it never falls back to an automatic choice.
+pub struct DistinctFactory {
+    owner: String,
+    book: Arc<crate::identity::ExitBook>,
+    /// The default tunnel's exit now (`ipr_connected`), read at each build.
+    default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+}
+
+impl DistinctFactory {
+    pub fn new(
+        owner: &str,
+        book: Arc<crate::identity::ExitBook>,
+        default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    ) -> Self {
+        DistinctFactory {
+            owner: owner.to_owned(),
+            book,
+            default_exit,
+        }
+    }
+}
+
+impl TunnelFactory for DistinctFactory {
+    fn build(&self) -> BoxFuture<'_, Result<Arc<dyn Tunnel>, String>> {
+        Box::pin(async move {
+            let default = (self.default_exit)();
+            self.book.hold(
+                "default",
+                default.as_deref().and_then(crate::identity::gateway_of),
+            );
+            let cands = directory_exits().await?;
+            let pick = self
+                .book
+                .pick(&self.owner, &cands, crate::identity::roll())
+                .ok_or_else(|| {
+                    format!(
+                        "no exit left that no other tunnel uses ({} in the directory)",
+                        cands.len()
+                    )
+                })?;
+            tracing::info!(identity = %self.owner, exit = %pick.address, "identity tunnel: pinned exit");
+            let recipient = pick
+                .address
+                .parse::<nym_smolmix::Recipient>()
+                .map_err(|e| {
+                    format!("directory exit {} is not a Nym address: {e}", pick.address)
+                })?;
+            let (built, ipr) = capture_ipr(
+                nym_smolmix::Tunnel::builder()
+                    .ipr_address(recipient)
+                    .build(),
+            )
+            .await;
+            let inner = built.map_err(|e| e.to_string())?;
+            if let Err(e) = confirm_pin(Some(&pick.address), ipr.as_deref()) {
+                inner.shutdown().await;
+                return Err(e);
+            }
+            let (dead, _) = watch::channel(None);
+            Ok(Arc::new(NymTunnel { inner, dead, ipr }) as Arc<dyn Tunnel>)
+        })
+    }
+
+    fn ipr(&self) -> String {
+        "distinct".into()
+    }
+}
+
 /// `nym_smolmix::Tunnel` exposes no health signal. A dial that fails because
 /// the bridge channels are closed (`ChannelClosed`, `NotConnected`) is taken
 /// as the tunnel's death and reported through [`Tunnel::closed`].

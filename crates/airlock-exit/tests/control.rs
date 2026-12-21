@@ -43,6 +43,9 @@ async fn state_reports_ready_with_schema() {
         "last_probe_error",
         "ready_at",
         "failed_at",
+        "builds",
+        "build_failures",
+        "identities",
     ];
     want.sort();
     let mut keys = keys;

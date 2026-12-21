@@ -78,12 +78,21 @@ struct Shared {
 pub struct FakeTunnel {
     shared: Arc<Shared>,
     dead: watch::Sender<Option<String>>,
+    /// Dials report the tunnel down, but [`Tunnel::closed`] does not fire:
+    /// only a dial can tell the exit.
+    dials_down: Mutex<Option<String>>,
 }
 
 impl FakeTunnel {
     /// Simulates the tunnel dying on its own.
     pub fn fail(&self, reason: &str) {
         self.dead.send_replace(Some(reason.to_string()));
+    }
+
+    /// Simulates a tunnel whose death only a dial notices (the bridge
+    /// channels closed): later dials return `TunnelDown`.
+    pub fn fail_dials(&self, reason: &str) {
+        *self.dials_down.lock().unwrap() = Some(reason.to_string());
     }
 
     /// True once [`Tunnel::shutdown`] has been called on this tunnel.
@@ -114,6 +123,9 @@ impl Tunnel for FakeTunnel {
     fn tcp_connect(&self, addr: SocketAddrV4) -> BoxFuture<'_, Result<BoxStream, DialError>> {
         Box::pin(async move {
             if let Some(r) = self.dead.borrow().clone() {
+                return Err(DialError::TunnelDown(r));
+            }
+            if let Some(r) = self.dials_down.lock().unwrap().clone() {
                 return Err(DialError::TunnelDown(r));
             }
             self.shared.dialed.lock().unwrap().push(addr);
@@ -418,6 +430,7 @@ impl TunnelFactory for FakeFactory {
             let t = Arc::new(FakeTunnel {
                 shared: self.shared.clone(),
                 dead: watch::channel(None).0,
+                dials_down: Mutex::new(None),
             });
             *self.current.lock().unwrap() = Some(t.clone());
             self.all.lock().unwrap().push(t.clone());

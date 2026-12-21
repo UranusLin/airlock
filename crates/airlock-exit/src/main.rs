@@ -6,9 +6,10 @@ use airlock_exit::config::{Config, ControlAddr};
 use airlock_exit::dns::{self, ResolverOptions, TunnelResolver};
 use airlock_exit::doh::{DohClient, DohOptions, DohProbe, TlsWrap};
 use airlock_exit::flowlog::FlowLog;
+use airlock_exit::identity::{self, Identities, IdentityTunnel};
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::state::Exit;
-use airlock_exit::tunnel::NymFactory;
+use airlock_exit::tunnel::{DistinctFactory, NymFactory};
 use airlock_exit::{control, tunnel::TunnelFactory, udp};
 use tokio::net::TcpListener;
 
@@ -142,6 +143,58 @@ async fn run() -> Result<(), String> {
         limit: ConnLimit::new(cfg.max_conns),
     });
     let orig: OrigDst = Arc::new(listen::original_dst);
+
+    // Identity tunnels (SOCKS5 username, CONNECT Proxy-Authorization): each
+    // its own tunnel to an exit no other tunnel holds, its own watchdog and
+    // probe connection, its own resolver through that tunnel. Built on
+    // first use, at most identity::MAX_IDENTITIES.
+    let book = identity::ExitBook::new();
+    let default_weak = Arc::downgrade(&exit);
+    let default_exit: Arc<dyn Fn() -> Option<String> + Send + Sync> = Arc::new(move || {
+        default_weak
+            .upgrade()
+            .and_then(|e| e.snapshot().ipr_connected)
+    });
+    let (exit_opts, servers, doh_timeout, cache) = (
+        cfg.exit_options(),
+        cfg.doh_servers.clone(),
+        cfg.doh_timeout,
+        cfg.dns_cache,
+    );
+    let (id_tls, id_log) = (tls.clone(), log.clone());
+    let identities = Identities::new(
+        identity::MAX_IDENTITIES,
+        Box::new(move |label: &str| {
+            let factory = Arc::new(DistinctFactory::new(
+                label,
+                book.clone(),
+                default_exit.clone(),
+            ));
+            let prober = Arc::new(DohProbe::new(servers.clone(), id_tls.clone()));
+            let exit = Exit::with_prober(factory, exit_opts.clone(), prober);
+            let doh = DohClient::new(
+                exit.clone(),
+                servers.clone(),
+                id_tls.clone(),
+                DohOptions {
+                    attempt_timeout: doh_timeout,
+                    ..DohOptions::default()
+                },
+            );
+            tokio::spawn(doh.clone().keep_warm());
+            let resolver = TunnelResolver::new(
+                exit.clone(),
+                doh,
+                id_log.clone(),
+                ResolverOptions {
+                    cache_entries: cache,
+                    ..ResolverOptions::default()
+                },
+            );
+            IdentityTunnel { exit, resolver }
+        }),
+    );
+    identity::attach(&exit, &identities);
 
     match &cfg.control {
         ControlAddr::Tcp(a) => {
