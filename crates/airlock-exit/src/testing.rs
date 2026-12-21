@@ -45,6 +45,27 @@ pub enum Behavior {
     DohH2(fn(&[u8]) -> Vec<u8>),
     /// Like `DohH2`, but the dial completes only after this long.
     DohH2After(std::time::Duration, fn(&[u8]) -> Vec<u8>),
+    /// An HTTP/2 server whose reply (status, content type, body) is the
+    /// function's, for answers that are not what a DoH client expects.
+    DohH2Custom(fn(&[u8]) -> DohReply),
+    /// Like `DohH2`, but after its first answer the server stops reading
+    /// the connection: later requests and keep-alive PINGs go unanswered,
+    /// as on a tunnel that stopped carrying data.
+    DohH2Mute(fn(&[u8]) -> Vec<u8>),
+    /// Like `DohH2`, but the server closes each connection after this many
+    /// answers.
+    DohH2Limit(usize, fn(&[u8]) -> Vec<u8>),
+}
+
+/// What [`Behavior::DohH2Custom`] answers: HTTP status, content type, body.
+pub type DohReply = (u16, &'static str, Vec<u8>);
+
+/// How the fake DoH server treats a connection.
+#[derive(Clone, Copy)]
+enum DohMode {
+    Normal,
+    Mute,
+    Limit(usize),
 }
 
 #[derive(Default)]
@@ -69,6 +90,20 @@ impl FakeTunnel {
     pub fn is_shut_down(&self) -> bool {
         self.dead.borrow().as_deref() == Some("shut down")
     }
+}
+
+impl FakeTunnel {
+    fn doh(&self, reply: Reply, mode: DohMode) -> BoxStream {
+        let (near, far) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(fake_doh_server(far, reply, mode, self.shared.clone()));
+        Box::new(near) as BoxStream
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Reply {
+    Plain(fn(&[u8]) -> Vec<u8>),
+    Custom(fn(&[u8]) -> DohReply),
 }
 
 impl Tunnel for FakeTunnel {
@@ -127,14 +162,13 @@ impl Tunnel for FakeTunnel {
                 }
                 Behavior::DohH2After(d, handler) => {
                     tokio::time::sleep(d).await;
-                    let (near, far) = tokio::io::duplex(64 * 1024);
-                    tokio::spawn(fake_doh_server(far, handler, self.shared.clone()));
-                    Ok(Box::new(near) as BoxStream)
+                    Ok(self.doh(Reply::Plain(handler), DohMode::Normal))
                 }
-                Behavior::DohH2(handler) => {
-                    let (near, far) = tokio::io::duplex(64 * 1024);
-                    tokio::spawn(fake_doh_server(far, handler, self.shared.clone()));
-                    Ok(Box::new(near) as BoxStream)
+                Behavior::DohH2(handler) => Ok(self.doh(Reply::Plain(handler), DohMode::Normal)),
+                Behavior::DohH2Custom(f) => Ok(self.doh(Reply::Custom(f), DohMode::Normal)),
+                Behavior::DohH2Mute(handler) => Ok(self.doh(Reply::Plain(handler), DohMode::Mute)),
+                Behavior::DohH2Limit(n, handler) => {
+                    Ok(self.doh(Reply::Plain(handler), DohMode::Limit(n)))
                 }
                 Behavior::Hang => std::future::pending().await,
                 Behavior::Refuse => Err(DialError::Unreachable(
@@ -232,15 +266,18 @@ async fn hold_open(far: tokio::io::DuplexStream, greeting: Option<&'static [u8]>
 
 async fn fake_doh_server(
     io: tokio::io::DuplexStream,
-    handler: fn(&[u8]) -> Vec<u8>,
+    reply: Reply,
+    mode: DohMode,
     shared: Arc<Shared>,
 ) {
     let Ok(mut conn) = h2::server::handshake(io).await else {
         return;
     };
+    let mut served = 0usize;
     while let Some(Ok((req, mut respond))) = conn.accept().await {
+        served += 1;
         let shared = shared.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             shared.doh_requests.fetch_add(1, Ordering::SeqCst);
             let dns_post = req.method() == http::Method::POST
                 && req
@@ -253,21 +290,18 @@ async fn fake_doh_server(
                 let _ = body.flow_control().release_capacity(chunk.len());
                 query.extend_from_slice(&chunk);
             }
-            let answer = if dns_post {
-                handler(&query)
-            } else {
-                Vec::new()
-            };
-            let status = if !dns_post {
-                415
-            } else if answer.is_empty() {
-                500
-            } else {
-                200
+            let (status, ctype, answer) = match (dns_post, reply) {
+                (false, _) => (415, "text/plain", Vec::new()),
+                (true, Reply::Custom(f)) => f(&query),
+                (true, Reply::Plain(h)) => {
+                    let a = h(&query);
+                    let status = if a.is_empty() { 500 } else { 200 };
+                    (status, "application/dns-message", a)
+                }
             };
             let resp = http::Response::builder()
                 .status(status)
-                .header(http::header::CONTENT_TYPE, "application/dns-message")
+                .header(http::header::CONTENT_TYPE, ctype)
                 .body(())
                 .unwrap();
             if let Ok(mut tx) = respond.send_response(resp, answer.is_empty())
@@ -276,6 +310,31 @@ async fn fake_doh_server(
                 let _ = tx.send_data(bytes::Bytes::from(answer), true);
             }
         });
+        match mode {
+            DohMode::Normal => {}
+            DohMode::Mute => {
+                // Let the first answer go out, then stop driving the
+                // connection: nothing is read or answered any more.
+                let _ = task.await;
+                let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(100);
+                let _ = tokio::time::timeout_at(
+                    deadline,
+                    std::future::poll_fn(|cx| conn.poll_closed(cx)),
+                )
+                .await;
+                std::future::pending::<()>().await;
+            }
+            DohMode::Limit(n) if served >= n => {
+                let _ = task.await;
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_millis(100),
+                    std::future::poll_fn(|cx| conn.poll_closed(cx)),
+                )
+                .await;
+                return;
+            }
+            DohMode::Limit(_) => {}
+        }
     }
 }
 
@@ -382,12 +441,12 @@ impl FakeResolver {
 }
 
 impl Resolver for FakeResolver {
-    fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Ipv4Addr, String>> {
+    fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Vec<Ipv4Addr>, String>> {
         Box::pin(async move {
             self.queries.lock().unwrap().push(host.to_string());
             self.table
                 .get(host)
-                .copied()
+                .map(|ip| vec![*ip])
                 .ok_or_else(|| "nxdomain".to_string())
         })
     }
@@ -410,9 +469,11 @@ impl Wrap for PlainWrap {
 /// name is NXDOMAIN), or one answer for every name. Counts queries.
 pub struct FakeUpstream {
     table: HashMap<String, (Vec<Ipv4Addr>, u32)>,
+    negative: HashMap<String, (u8, Option<u32>)>,
     wildcard: Option<(Ipv4Addr, u32)>,
     calls: AtomicUsize,
     names: Mutex<Vec<String>>,
+    raw: Mutex<Vec<Vec<u8>>>,
     failing: AtomicBool,
     delay_ms: AtomicU64,
 }
@@ -429,9 +490,11 @@ impl FakeUpstream {
                     )
                 })
                 .collect(),
+            negative: HashMap::new(),
             wildcard: None,
             calls: AtomicUsize::new(0),
             names: Mutex::new(Vec::new()),
+            raw: Mutex::new(Vec::new()),
             failing: AtomicBool::new(false),
             delay_ms: AtomicU64::new(0),
         }
@@ -445,8 +508,19 @@ impl FakeUpstream {
         }
     }
 
+    /// `name` gets `rcode` with no answer, and an SOA with `soa_ttl` if given.
+    pub fn with_negative(mut self, name: &str, rcode: u8, soa_ttl: Option<u32>) -> Self {
+        self.negative.insert(name.to_string(), (rcode, soa_ttl));
+        self
+    }
+
     pub fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
+    }
+
+    /// Every query received, as sent.
+    pub fn raw_queries(&self) -> Vec<Vec<u8>> {
+        self.raw.lock().unwrap().clone()
     }
 
     /// Names asked, in order.
@@ -469,12 +543,16 @@ impl Upstream for FakeUpstream {
             let q = dnsmsg::parse_query(query).map_err(|e| e.to_string())?;
             self.calls.fetch_add(1, Ordering::SeqCst);
             self.names.lock().unwrap().push(q.name.clone());
+            self.raw.lock().unwrap().push(query.to_vec());
             let delay = self.delay_ms.load(Ordering::SeqCst);
             if delay > 0 {
                 tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
             }
             if self.failing.load(Ordering::SeqCst) {
                 return Err("upstream down".into());
+            }
+            if let Some((rcode, soa)) = self.negative.get(&q.name) {
+                return Ok(dnsmsg::upstream_negative(q.id, &q.name, *rcode, *soa));
             }
             let hit = self
                 .table

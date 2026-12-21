@@ -300,3 +300,26 @@ async fn initial_build_that_hangs_is_abandoned_and_retried() {
     st.factory.open_gate();
     assert!(st.exit.wait_ready(ms(2000)).await, "never recovered");
 }
+
+#[tokio::test]
+async fn a_second_start_cancels_a_build_that_hangs() {
+    use airlock_exit::state::Exit;
+    use airlock_exit::testing::FakeFactory;
+    let f = std::sync::Arc::new(FakeFactory::new(false));
+    let exit = Exit::new(f.clone());
+    assert!(exit.start());
+    tokio::time::sleep(ms(50)).await;
+    assert_eq!(f.attempts(), 1);
+    // The first build hangs at the gate; a new start replaces it.
+    assert!(
+        exit.start(),
+        "start while a build hangs must start a new one"
+    );
+    tokio::time::sleep(ms(50)).await;
+    assert_eq!(f.attempts(), 2);
+    f.open_gate();
+    assert!(exit.wait_ready(ms(2000)).await);
+    tokio::time::sleep(ms(100)).await;
+    assert_eq!(f.builds(), 1, "the hung build was cancelled, not completed");
+    assert_eq!(exit.snapshot().state, "ready");
+}

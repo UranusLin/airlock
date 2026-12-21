@@ -32,12 +32,20 @@ async fn state_reports_ready_with_schema() {
         "last_probe_ms",
         "first_probe_ms",
         "flowlog_errors",
+        "generation",
+        "flowlog_full",
+        "flowlog_dropped",
+        "suppressed",
+        "aaaa_empty",
     ];
     want.sort();
     let mut keys = keys;
     keys.sort();
     assert_eq!(keys, want, "documented /state fields");
     assert!(v["exit_ip"].is_null(), "exit_ip is not known to the tunnel");
+    assert_eq!(v["flowlog_full"], false);
+    assert!(v["suppressed"].is_object());
+    assert!(v["generation"].as_u64().unwrap() >= 1);
 }
 
 #[tokio::test]

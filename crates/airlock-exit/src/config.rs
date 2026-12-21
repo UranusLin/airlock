@@ -2,13 +2,13 @@
 //!
 //! | variable | default |
 //! | --- | --- |
-//! | `AIRLOCK_LISTEN_ADDR` | `AIRLOCK_INNER_ADDR`, else `10.77.0.2` |
+//! | `AIRLOCK_LISTEN_ADDR` (must be in `AIRLOCK_INNER_SUBNET`, and equal `AIRLOCK_INNER_ADDR` when that is set) | `AIRLOCK_INNER_ADDR`, else `10.77.0.2` |
 //! | `AIRLOCK_TRANSPARENT_PORT` / `AIRLOCK_CONNECT_PORT` / `AIRLOCK_SOCKS_PORT` | `15001` / `15002` / `15003` |
 //! | `AIRLOCK_INNER_SUBNET` (never carried) | `10.77.0.0/24` |
 //! | `AIRLOCK_CONTROL` (`host:port` on loopback, or `unix:/path`) | `127.0.0.1:15080` |
 //! | `AIRLOCK_FLOW_LOG` (empty or `off` for none) | `/var/log/airlock/flows.jsonl` |
 //! | `AIRLOCK_FLOW_RING` (lines kept for `GET /flows`) | `100000` |
-//! | `AIRLOCK_FLOWLOG_MAX_BYTES` (file cap; one rotated copy `.1` is kept) | `67108864` (64 MiB) |
+//! | `AIRLOCK_FLOWLOG_MAX_BYTES` (file cap; at the cap nothing more is written and the exit fails closed) | `67108864` (64 MiB) |
 //! | `AIRLOCK_MAX_CONNS` (open box connections across the three TCP listeners) | `256` |
 //! | `AIRLOCK_HANDSHAKE_TIMEOUT_MS` (CONNECT head / SOCKS5 negotiation) | `10000` |
 //! | `AIRLOCK_IPR` (pin the exit; no fallback) | unset: auto-discover |
@@ -78,8 +78,13 @@ impl Config {
             })
         };
 
+        let inner_net: Ipv4Net = var("AIRLOCK_INNER_SUBNET")
+            .unwrap_or_else(|| "10.77.0.0/24".into())
+            .parse()
+            .map_err(|e| format!("AIRLOCK_INNER_SUBNET: {e}"))?;
+        let inner_addr = var("AIRLOCK_INNER_ADDR");
         let listen_text = var("AIRLOCK_LISTEN_ADDR")
-            .or_else(|| var("AIRLOCK_INNER_ADDR"))
+            .or_else(|| inner_addr.clone())
             .unwrap_or_else(|| "10.77.0.2".into());
         let listen: Ipv4Addr = listen_text
             .parse()
@@ -87,6 +92,19 @@ impl Config {
         if listen.is_unspecified() {
             return Err(format!(
                 "listen address {listen_text}: must be the inner address, not every interface"
+            ));
+        }
+        // The listeners serve the box only: on the inner interface's address.
+        if !inner_net.contains(listen) {
+            return Err(format!(
+                "listen address {listen_text}: not in AIRLOCK_INNER_SUBNET; the listeners must be on the inner interface"
+            ));
+        }
+        if let Some(a) = &inner_addr
+            && a.parse::<Ipv4Addr>().ok() != Some(listen)
+        {
+            return Err(format!(
+                "AIRLOCK_LISTEN_ADDR={listen_text} differs from AIRLOCK_INNER_ADDR={a}"
             ));
         }
         let at = |port| SocketAddr::new(IpAddr::V4(listen), port);
@@ -119,11 +137,6 @@ impl Config {
             v.parse()
                 .map_err(|_| format!("AIRLOCK_FLOW_RING={v}: not a number"))
         })?;
-
-        let inner_net: Ipv4Net = var("AIRLOCK_INNER_SUBNET")
-            .unwrap_or_else(|| "10.77.0.0/24".into())
-            .parse()
-            .map_err(|e| format!("AIRLOCK_INNER_SUBNET: {e}"))?;
 
         let ms = |k: &str, d: u64| -> Result<u64, String> {
             var(k).map_or(Ok(d), |v| {
@@ -277,6 +290,28 @@ mod tests {
     }
 
     #[test]
+    fn listen_address_must_be_the_inner_address() {
+        // Inside the inner subnet, and the inner address itself when given.
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "127.0.0.1")]).is_err());
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "192.168.1.5")]).is_err());
+        assert!(
+            cfg(&[
+                ("AIRLOCK_INNER_ADDR", "10.77.0.2"),
+                ("AIRLOCK_LISTEN_ADDR", "10.77.0.3")
+            ])
+            .is_err()
+        );
+        assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "10.77.0.2")]).is_ok());
+        // A host-only setup names loopback as its inner network.
+        let c = cfg(&[
+            ("AIRLOCK_INNER_ADDR", "127.0.0.1"),
+            ("AIRLOCK_INNER_SUBNET", "127.0.0.0/8"),
+        ])
+        .unwrap();
+        assert_eq!(c.connect_listen, "127.0.0.1:15002".parse().unwrap());
+    }
+
+    #[test]
     fn listen_address_must_not_be_unspecified() {
         assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "0.0.0.0")]).is_err());
         assert!(cfg(&[("AIRLOCK_LISTEN_ADDR", "::")]).is_err());
@@ -309,7 +344,7 @@ mod tests {
             ("AIRLOCK_CONNECT_PORT", "25002"),
             ("AIRLOCK_CONTROL", "unix:/run/airlock/control.sock"),
             ("AIRLOCK_FLOW_LOG", "off"),
-            ("AIRLOCK_INNER_SUBNET", "10.88.0.0/16"),
+            ("AIRLOCK_INNER_SUBNET", "10.77.0.0/16"),
             ("AIRLOCK_CONNECT_TIMEOUT_MS", "500"),
             ("AIRLOCK_IPR", "abc"),
         ])
@@ -323,12 +358,8 @@ mod tests {
         assert_eq!(c.flow_log, None);
         assert_eq!(c.connect_timeout, Duration::from_millis(500));
         assert_eq!(c.ipr.as_deref(), Some("abc"));
-        let c = cfg(&[
-            ("AIRLOCK_INNER_ADDR", "10.77.0.3"),
-            ("AIRLOCK_LISTEN_ADDR", "127.0.0.1"),
-        ])
-        .unwrap();
-        assert_eq!(c.socks_listen, "127.0.0.1:15003".parse().unwrap());
+        let c = cfg(&[("AIRLOCK_LISTEN_ADDR", "10.77.0.3")]).unwrap();
+        assert_eq!(c.socks_listen, "10.77.0.3:15003".parse().unwrap());
     }
 
     #[test]

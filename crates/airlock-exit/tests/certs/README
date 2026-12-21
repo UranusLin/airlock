@@ -1,0 +1,4 @@
+Test-only certificates for the TLS tests in src/doh.rs (generated with
+openssl on 2026-12-21, valid 100 years). ca.der: a test CA. doh-test.der:
+a leaf for doh.test signed by it. self-signed.der: a self-signed leaf for
+doh.test. The keys protect nothing.

@@ -11,7 +11,7 @@ use std::time::Duration;
 use airlock_exit::dns::Upstream;
 use airlock_exit::dnsmsg::{self, QTYPE_A};
 use airlock_exit::doh::{DohClient, DohOptions, DohServer};
-use airlock_exit::testing::{Behavior, PlainWrap};
+use airlock_exit::testing::{Behavior, DohReply, PlainWrap};
 use common::{Opts, Stack, control, start};
 
 const A: &str = "1.0.0.10:443";
@@ -40,6 +40,9 @@ fn quick() -> DohOptions {
     DohOptions {
         attempt_timeout: Duration::from_millis(300),
         budget: Duration::from_secs(2),
+        build_limit: Duration::from_millis(900),
+        keepalive: None,
+        keepalive_timeout: Duration::from_millis(200),
     }
 }
 
@@ -255,4 +258,195 @@ async fn a_slow_connect_outlives_the_attempt_that_started_it() {
         1,
         "the half-built connection was thrown away"
     );
+}
+
+#[tokio::test]
+async fn an_attempt_waits_for_a_build_already_running_instead_of_detouring() {
+    // The warm-up has started a 700 ms connect to A; a query arriving now
+    // waits for it (attempt limit 300 ms) instead of detouring to B.
+    let st = start(Opts::default()).await;
+    st.factory.set_behavior(
+        A.parse().unwrap(),
+        Behavior::DohH2After(Duration::from_millis(700), answer_all),
+    );
+    st.factory
+        .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+    let c = client(&st, &[A, B], quick());
+    let w = c.clone();
+    tokio::spawn(async move { w.warm().await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    ask(&c, "a.test").await.unwrap();
+    assert_eq!(dials_to(&st, A), 1);
+    assert_eq!(dials_to(&st, B), 0, "detoured while A was still connecting");
+    assert_eq!(c.preferred(), 0);
+}
+
+#[tokio::test]
+async fn the_first_query_after_a_rebuild_keeps_the_preferred_upstream() {
+    // Even when the query itself starts the slow connect to A and detours to
+    // B, A was only slow, not failed: it stays preferred.
+    let st = start(Opts::default()).await;
+    st.factory.set_behavior(
+        A.parse().unwrap(),
+        Behavior::DohH2After(Duration::from_millis(400), answer_all),
+    );
+    st.factory
+        .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+    let c = client(&st, &[A, B], quick());
+    ask(&c, "a.test").await.unwrap();
+    assert_eq!(
+        c.preferred(),
+        0,
+        "a slow connect must not flip the preference"
+    );
+    // The next query uses A's connection, built meanwhile.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before_b = dials_to(&st, B);
+    ask(&c, "b.test").await.unwrap();
+    assert_eq!(dials_to(&st, A), 1);
+    assert_eq!(dials_to(&st, B), before_b);
+}
+
+#[tokio::test]
+async fn a_failed_request_on_an_open_connection_reconnects_to_the_same_upstream_first() {
+    // A closes every connection after one answer: the second query fails on
+    // the open connection, reconnects to A and is answered there.
+    let st = start(Opts::default()).await;
+    st.factory
+        .set_behavior(A.parse().unwrap(), Behavior::DohH2Limit(1, answer_all));
+    st.factory
+        .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+    let c = client(&st, &[A, B], quick());
+    ask(&c, "a.test").await.unwrap();
+    ask(&c, "b.test").await.unwrap();
+    assert_eq!(dials_to(&st, A), 2, "reconnected to A");
+    assert_eq!(dials_to(&st, B), 0, "moved on to B instead");
+    assert_eq!(c.preferred(), 0);
+}
+
+#[tokio::test]
+async fn an_unanswered_keepalive_ping_reconnects_to_the_same_upstream() {
+    let st = start(Opts::default()).await;
+    st.factory
+        .set_behavior(A.parse().unwrap(), Behavior::DohH2Mute(answer_all));
+    st.factory
+        .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+    let c = client(
+        &st,
+        &[A, B],
+        DohOptions {
+            keepalive: Some(Duration::from_millis(100)),
+            ..quick()
+        },
+    );
+    ask(&c, "a.test").await.unwrap();
+    // A stops answering; the PING goes unanswered and the client reconnects
+    // to A on its own, before any query.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(dials_to(&st, A) >= 2, "no reconnect after a lost PING");
+    assert_eq!(dials_to(&st, B), 0);
+}
+
+#[tokio::test]
+async fn a_200_that_is_not_a_dns_response_fails_over() {
+    fn short(_q: &[u8]) -> DohReply {
+        (200, "application/dns-message", vec![0; 5])
+    }
+    fn not_a_response(q: &[u8]) -> DohReply {
+        (200, "application/dns-message", q.to_vec())
+    }
+    fn html(q: &[u8]) -> DohReply {
+        let r = dnsmsg::parse_query(q).unwrap();
+        let body = dnsmsg::upstream_response(r.id, &r.name, 0, &[[6, 6, 6, 6].into()], 60);
+        (200, "text/html", body)
+    }
+    for bad in [short as fn(&[u8]) -> DohReply, not_a_response, html] {
+        let st = start(Opts::default()).await;
+        st.factory
+            .set_behavior(A.parse().unwrap(), Behavior::DohH2Custom(bad));
+        st.factory
+            .set_behavior(B.parse().unwrap(), Behavior::DohH2(answer_all));
+        let c = client(&st, &[A, B], quick());
+        let a = ask(&c, "a.test").await.unwrap();
+        assert_eq!(a.addrs, vec![([9, 8, 7, 6].into(), 60)], "answered by B");
+        assert_eq!(c.preferred(), 1, "A failed, so B is preferred");
+    }
+}
+
+mod probe {
+    use super::*;
+    use airlock_exit::doh::{DohProbe, PROBE_NAME};
+    use airlock_exit::state::{Exit, ExitOptions};
+    use airlock_exit::testing::FakeFactory;
+
+    fn probe_for(addrs: &[&str]) -> Arc<DohProbe> {
+        let servers = addrs
+            .iter()
+            .map(|a| DohServer {
+                addr: a.parse().unwrap(),
+                name: "doh.test".into(),
+                path: "/dns-query".into(),
+            })
+            .collect();
+        Arc::new(DohProbe::new(servers, Arc::new(PlainWrap)))
+    }
+
+    fn opts() -> ExitOptions {
+        ExitOptions {
+            probe_timeout: Duration::from_millis(500),
+            ..ExitOptions::manual()
+        }
+    }
+
+    fn example(query: &[u8]) -> Vec<u8> {
+        let q = dnsmsg::parse_query(query).unwrap();
+        assert_eq!(q.name, PROBE_NAME);
+        dnsmsg::upstream_response(q.id, &q.name, 0, &[[93, 184, 215, 14].into()], 60)
+    }
+
+    #[tokio::test]
+    async fn the_readiness_probe_is_a_doh_query_through_the_new_tunnel() {
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(A.parse().unwrap(), Behavior::DohH2(example));
+        let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A]));
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        assert_eq!(f.doh_requests(), 1, "one DoH query crossed");
+        assert_eq!(exit.snapshot().probes_ok, 1);
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_that_connects_but_carries_no_answer_is_not_ready() {
+        // A TCP handshake succeeds (Echo), but no DNS answer comes back.
+        for broken in [Behavior::Echo, Behavior::Hang, Behavior::Refuse] {
+            let f = Arc::new(FakeFactory::new(true));
+            f.set_behavior(A.parse().unwrap(), broken);
+            let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A]));
+            exit.start();
+            assert!(
+                !exit.wait_ready(Duration::from_millis(900)).await,
+                "{broken:?}"
+            );
+            let s = exit.snapshot();
+            assert_eq!(s.error.as_deref(), Some("probe_failed"), "{broken:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_probe_moves_to_the_next_upstream_when_one_refuses() {
+        fn refused(query: &[u8]) -> Vec<u8> {
+            let q = dnsmsg::parse_query(query).unwrap();
+            dnsmsg::upstream_response(q.id, &q.name, dnsmsg::RCODE_REFUSED, &[], 0)
+        }
+        let f = Arc::new(FakeFactory::new(true));
+        f.set_behavior(A.parse().unwrap(), Behavior::DohH2(refused));
+        f.set_behavior(B.parse().unwrap(), Behavior::DohH2(example));
+        let exit = Exit::with_prober(f.clone(), opts(), probe_for(&[A, B]));
+        exit.start();
+        assert!(exit.wait_ready(Duration::from_secs(2)).await);
+        // On demand (POST /probe): it starts where the last one succeeded.
+        let (ok, _, _) = exit.probe_now().await.unwrap();
+        assert!(ok);
+        assert_eq!(f.doh_requests(), 3, "A, B, then B again");
+    }
 }

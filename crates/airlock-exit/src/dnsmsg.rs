@@ -32,14 +32,23 @@ impl fmt::Display for ParseError {
     }
 }
 
+/// Longest name on the wire, root label included (RFC 1035: 255 octets,
+/// which is 253 characters in text form).
+pub const MAX_NAME_WIRE: usize = 255;
+
 /// A question from the box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
     pub id: u16,
     pub opcode: u8,
     pub rd: bool,
-    /// Lower case, no trailing dot; `""` for the root.
+    /// Lower case, no trailing dot; `""` for the root. Bytes other than
+    /// letters, digits, `-` and `_` are written `\NNN` (for the log and the
+    /// cache key only; never sent anywhere).
     pub name: String,
+    /// The name as the box sent it, uncompressed wire labels with the root
+    /// label: what is forwarded upstream, byte for byte.
+    pub wire_name: Vec<u8>,
     pub qtype: u16,
     pub qclass: u16,
     /// The question section as the box sent it (kept for the answer, so
@@ -74,8 +83,16 @@ fn u32_at(b: &[u8], at: usize) -> Result<u32, ParseError> {
 
 /// Reads a (possibly compressed) name at `at`; returns it (lower case, no
 /// trailing dot) and the offset just after it in the original position.
-fn read_name(b: &[u8], mut at: usize) -> Result<(String, usize), ParseError> {
+fn read_name(b: &[u8], at: usize) -> Result<(String, usize), ParseError> {
+    read_name_wire(b, at).map(|(n, _, after)| (n, after))
+}
+
+/// Like [`read_name`], also returning the uncompressed wire form. Names
+/// longer than [`MAX_NAME_WIRE`] octets are an error (labels cannot pass 63:
+/// a longer length byte is a pointer or an unknown label type).
+fn read_name_wire(b: &[u8], mut at: usize) -> Result<(String, Vec<u8>, usize), ParseError> {
     let mut name = String::new();
+    let mut wire = Vec::new();
     let mut end = None;
     let mut jumps = 0;
     loop {
@@ -83,12 +100,18 @@ fn read_name(b: &[u8], mut at: usize) -> Result<(String, usize), ParseError> {
         match len & 0xc0 {
             0x00 => {
                 if len == 0 {
+                    wire.push(0);
                     let after = end.unwrap_or(at + 1);
-                    return Ok((name, after));
+                    return Ok((name, wire, after));
                 }
                 let label = b
                     .get(at + 1..at + 1 + len)
                     .ok_or(ParseError("truncated label"))?;
+                if wire.len() + 1 + len + 1 > MAX_NAME_WIRE {
+                    return Err(ParseError("name too long"));
+                }
+                wire.push(len as u8);
+                wire.extend_from_slice(label);
                 if !name.is_empty() {
                     name.push('.');
                 }
@@ -100,9 +123,6 @@ fn read_name(b: &[u8], mut at: usize) -> Result<(String, usize), ParseError> {
                     } else {
                         name.push_str(&format!("\\{c:03}"));
                     }
-                }
-                if name.len() > 1024 {
-                    return Err(ParseError("name too long"));
                 }
                 at += 1 + len;
             }
@@ -140,7 +160,7 @@ pub fn parse_query(b: &[u8]) -> Result<Query, ParseError> {
     if u16_at(b, 4)? != 1 {
         return Err(ParseError("not exactly one question"));
     }
-    let (name, after) = read_name(b, 12)?;
+    let (name, wire_name, after) = read_name_wire(b, 12)?;
     let qtype = u16_at(b, after)?;
     let qclass = u16_at(b, after + 2)?;
     Ok(Query {
@@ -148,6 +168,7 @@ pub fn parse_query(b: &[u8]) -> Result<Query, ParseError> {
         opcode: ((flags >> 11) & 0x0f) as u8,
         rd: flags & 0x0100 != 0,
         name,
+        wire_name,
         qtype,
         qclass,
         question: b[12..after + 4].to_vec(),
@@ -163,6 +184,22 @@ fn push_name(out: &mut Vec<u8>, name: &str) {
     out.push(0);
 }
 
+/// The wire form of a text name made of plain labels (a CONNECT/SOCKS5
+/// host, already checked: letters, digits, `-`, `_`, at most 63 per label
+/// and 253 in all). `None` if it does not fit.
+pub fn encode_name(name: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(name.len() + 2);
+    for label in name.split('.').filter(|l| !l.is_empty()) {
+        if label.len() > 63 {
+            return None;
+        }
+        out.push(label.len() as u8);
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.push(0);
+    (out.len() <= MAX_NAME_WIRE).then_some(out)
+}
+
 /// The exit's own query for `name` (ID 0 as RFC 8484 suggests, RD set, no
 /// EDNS options): nothing from the box's packet goes upstream except the
 /// name.
@@ -171,13 +208,44 @@ pub fn build_query(name: &str, qtype: u16) -> Vec<u8> {
 }
 
 pub fn build_query_with_id(id: u16, name: &str, qtype: u16) -> Vec<u8> {
-    let mut out = Vec::with_capacity(32 + name.len());
+    let mut wire = Vec::new();
+    push_name(&mut wire, name);
+    build_query_wire(id, &wire, qtype)
+}
+
+/// The exit's own query (ID `id`, RD set, no EDNS) for a name already in
+/// wire form, forwarded byte for byte.
+pub fn build_query_wire(id: u16, wire_name: &[u8], qtype: u16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16 + wire_name.len());
     out.extend_from_slice(&id.to_be_bytes());
     out.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
-    push_name(&mut out, name);
+    out.extend_from_slice(wire_name);
     out.extend_from_slice(&qtype.to_be_bytes());
     out.extend_from_slice(&QCLASS_IN.to_be_bytes());
     out
+}
+
+/// A negative upstream-style response (used by test fakes): `rcode`, no
+/// answers, and an SOA in the authority section whose TTL and minimum are
+/// `soa_ttl` when given.
+pub fn upstream_negative(id: u16, name: &str, rcode: u8, soa_ttl: Option<u32>) -> Vec<u8> {
+    let mut m = upstream_response(id, name, rcode, &[], 0);
+    if let Some(ttl) = soa_ttl {
+        m[9] = 1; // NSCOUNT
+        push_name(&mut m, name);
+        m.extend_from_slice(&QTYPE_SOA.to_be_bytes());
+        m.extend_from_slice(&QCLASS_IN.to_be_bytes());
+        m.extend_from_slice(&ttl.to_be_bytes());
+        let mut rdata = Vec::new();
+        push_name(&mut rdata, "ns.invalid");
+        push_name(&mut rdata, "admin.invalid");
+        for v in [1u32, 3600, 600, 86400, ttl] {
+            rdata.extend_from_slice(&v.to_be_bytes());
+        }
+        m.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        m.extend_from_slice(&rdata);
+    }
+    m
 }
 
 /// The answer to the box: its ID and question, RA set, `rcode`, and one A
@@ -219,6 +287,7 @@ pub fn build_error(id: u16, rcode: u8) -> Vec<u8> {
 pub fn upstream_response(id: u16, name: &str, rcode: u8, addrs: &[Ipv4Addr], ttl: u32) -> Vec<u8> {
     let mut question = Vec::new();
     push_name(&mut question, name);
+    let wire_name = question.clone();
     question.extend_from_slice(&QTYPE_A.to_be_bytes());
     question.extend_from_slice(&QCLASS_IN.to_be_bytes());
     let q = Query {
@@ -226,6 +295,7 @@ pub fn upstream_response(id: u16, name: &str, rcode: u8, addrs: &[Ipv4Addr], ttl
         opcode: 0,
         rd: true,
         name: name.into(),
+        wire_name,
         qtype: QTYPE_A,
         qclass: QCLASS_IN,
         question,
@@ -418,6 +488,44 @@ mod tests {
             parse_answer(&resp, "many.test").unwrap().addrs.len(),
             MAX_ANSWERS
         );
+    }
+
+    #[test]
+    fn names_keep_their_wire_form_and_respect_the_length_limit() {
+        // "a.b" as one label, then "CoM": text is escaped and lower case,
+        // the wire form is exactly what came in.
+        let wire = [3, b'a', b'.', b'b', 3, b'C', b'o', b'M', 0];
+        let q = parse_query(&build_query_wire(7, &wire, QTYPE_A)).unwrap();
+        assert_eq!(q.name, "a\\046b.com");
+        assert_eq!(q.wire_name, wire.to_vec());
+        // 255 octets is the limit (four 62-byte labels + one 3-byte = 255).
+        let mut ok = Vec::new();
+        for _ in 0..4 {
+            ok.push(62);
+            ok.extend_from_slice(&[b'x'; 62]);
+        }
+        ok.extend_from_slice(&[1, b'y', 0]);
+        assert_eq!(ok.len(), 255);
+        assert!(parse_query(&build_query_wire(1, &ok, QTYPE_A)).is_ok());
+        let mut long = ok.clone();
+        long.pop();
+        long.extend_from_slice(&[1, b'z', 0]);
+        assert!(parse_query(&build_query_wire(1, &long, QTYPE_A)).is_err());
+        // A 64-byte label is not a label (0x40 is a reserved label type).
+        let mut big = vec![64];
+        big.extend_from_slice(&[b'x'; 64]);
+        big.push(0);
+        assert!(parse_query(&build_query_wire(1, &big, QTYPE_A)).is_err());
+        assert!(encode_name(&"x".repeat(64)).is_none());
+        assert_eq!(encode_name("a.b").unwrap(), vec![1, b'a', 1, b'b', 0]);
+    }
+
+    #[test]
+    fn negative_helper_carries_an_soa() {
+        let m = upstream_negative(1, "nope.test", RCODE_NXDOMAIN, Some(900));
+        let a = parse_answer(&m, "nope.test").unwrap();
+        assert_eq!(a.rcode, RCODE_NXDOMAIN);
+        assert_eq!(a.negative_ttl, Some(900));
     }
 
     #[test]

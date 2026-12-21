@@ -7,7 +7,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use airlock_exit::testing::{Behavior, FakeResolver};
-use common::{Opts, SocksTarget, closed_within, http_connect, socks5_connect, start, wait_lines};
+use common::{
+    Opts, SocksTarget, closed_within, http_connect, socks5_connect, start, wait_flows, wait_lines,
+    weight,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -221,13 +224,17 @@ async fn non_public_destinations_refused() {
     let mut s = TcpStream::connect(st.transparent).await.unwrap();
     assert!(closed_within(&mut s, Duration::from_secs(1)).await);
 
-    let lines = wait_lines(&st.log_path, targets.len() + 1, Duration::from_secs(2)).await;
-    assert_eq!(lines.len(), targets.len() + 1);
+    // Cheap refusals: the first per second and listener is a full line
+    // (with its address), the rest are summed in a summary line.
+    let n = targets.len() as u64 + 1;
+    let lines = wait_flows(&st.log_path, n, Duration::from_secs(3)).await;
+    assert_eq!(lines.iter().map(weight).sum::<u64>(), n, "{lines:?}");
     assert!(
         lines
             .iter()
             .all(|l| l["reason"] == "destination_not_public")
     );
+    assert_eq!(lines[0]["ip"], "10.77.0.2", "the first line is in full");
     assert!(st.box_dials().is_empty());
 }
 
@@ -438,8 +445,8 @@ async fn numeric_host_forms_are_policy_checked_and_never_resolved() {
     )
     .await;
     assert_eq!(rep, 2, "mapped loopback");
-    let lines = wait_lines(&st.log_path, 9, Duration::from_secs(2)).await;
-    assert_eq!(lines.len(), 9);
+    let lines = wait_flows(&st.log_path, 9, Duration::from_secs(3)).await;
+    assert_eq!(lines.iter().map(weight).sum::<u64>(), 9, "{lines:?}");
     for l in &lines {
         assert_eq!(l["verdict"], "refused");
         assert_eq!(l["reason"], "destination_not_public", "{l}");

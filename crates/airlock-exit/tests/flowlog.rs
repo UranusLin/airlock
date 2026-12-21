@@ -1,9 +1,10 @@
-//! Flow log: write-order cursor (`seq`), size cap with one rotated file, write
-//! failures counted, and file writes that never block a connection.
+//! Flow log: write-order cursor (`seq`) that continues across restarts, a size
+//! cap that keeps the oldest lines, cheap refusals aggregated, write failures
+//! counted, file writes that never block a connection, paging from the file.
 
 mod common;
 
-use std::io;
+use std::io::{self, Write};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,59 +34,132 @@ fn seq_follows_write_order_not_start_order() {
 }
 
 #[test]
-fn file_is_capped_with_one_rotated_copy() {
+fn at_the_cap_the_file_keeps_the_oldest_lines_and_stops() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("flows.jsonl");
     let log = FlowLog::open_with(Some(&path), 100, 1000).unwrap();
     for _ in 0..40 {
-        log.begin("tcp", "connect").refuse("bad_request");
+        log.begin("tcp", "connect").refuse("connect_failed");
     }
     log.flush();
-    let main = std::fs::metadata(&path).unwrap().len();
-    let rotated = dir.path().join("flows.jsonl.1");
-    let old = std::fs::metadata(&rotated).unwrap().len();
-    assert!(main <= 1000, "main file {main} B over the cap");
-    assert!(old <= 1000 && old > 0, "rotated file {old} B");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.len() <= 1000, "file {} B over the cap", text.len());
+    let seqs: Vec<u64> = text
+        .lines()
+        .map(|l| {
+            serde_json::from_str::<Value>(l).unwrap()["seq"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(seqs[0], 1, "the oldest line is kept");
+    assert_eq!(seqs, (1..=seqs.len() as u64).collect::<Vec<_>>());
     let names: Vec<String> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(names.len(), 2, "only one rotated file is kept: {names:?}");
-    // Both files hold whole JSON lines, the newest in the main file.
-    let last_main: Value = serde_json::from_str(
-        std::fs::read_to_string(&path)
-            .unwrap()
-            .lines()
-            .last()
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(last_main["seq"], 40);
-    for l in std::fs::read_to_string(&rotated).unwrap().lines() {
-        let _: Value = serde_json::from_str(l).unwrap();
-    }
+    assert_eq!(names, vec!["flows.jsonl".to_string()], "nothing rotated");
+    assert!(log.is_full());
+    assert_eq!(log.dropped(), 40 - seqs.len() as u64);
     assert_eq!(log.errors(), 0);
+    assert_eq!(log.since(0).len(), 40, "the ring still has every line");
 }
 
 #[test]
-fn a_failed_rotation_is_counted() {
+fn cheap_refusals_are_aggregated_with_a_summary_line() {
     let dir = tempfile::tempdir().unwrap();
-    let sub = dir.path().join("log");
-    std::fs::create_dir(&sub).unwrap();
-    let path = sub.join("flows.jsonl");
-    let log = FlowLog::open_with(Some(&path), 100, 300).unwrap();
-    log.begin("tcp", "connect").refuse("bad_request");
-    log.flush();
-    std::fs::remove_dir_all(&sub).unwrap();
-    for _ in 0..5 {
-        log.begin("tcp", "connect").refuse("bad_request");
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 100).unwrap();
+    for _ in 0..1000 {
+        let mut f = log.begin("dns", "dns");
+        f.set_bytes(3, 0);
+        f.refuse("bad_query");
     }
+    // A refusal after a dial is never aggregated.
+    for _ in 0..3 {
+        log.begin("tcp", "connect").refuse("connect_failed");
+    }
+    std::thread::sleep(Duration::from_millis(1500));
     log.flush();
+    let lines: Vec<Value> = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let bad: Vec<&Value> = lines
+        .iter()
+        .filter(|l| l["reason"] == "bad_query")
+        .collect();
+    assert_eq!(bad.len(), 2, "{bad:?}");
     assert!(
-        log.errors() > 0,
-        "rotation into a missing directory must count"
+        bad[0].get("count").is_none(),
+        "the first is an individual line"
     );
-    assert_eq!(log.since(0).len(), 6, "the ring keeps every line");
+    assert_eq!(bad[1]["count"], 999);
+    assert_eq!(bad[1]["bytes_up"], 999 * 3);
+    assert_eq!(bad[1]["proto"], "dns");
+    assert_eq!(bad[1]["verdict"], "refused");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|l| l["reason"] == "connect_failed")
+            .count(),
+        3
+    );
+    assert_eq!(log.suppressed().get("bad_query"), Some(&999));
+}
+
+#[test]
+fn seq_and_id_continue_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    {
+        let log = FlowLog::open(Some(&path), 100).unwrap();
+        let long = log.begin("tcp", "transparent");
+        for _ in 0..3 {
+            log.begin("tcp", "connect").refuse("connect_failed");
+        }
+        long.refuse("connect_failed");
+        log.flush();
+    }
+    // A torn last line (a crash mid-write) does not glue onto the next one.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"{\"t\":\"torn")
+        .unwrap();
+    let log = FlowLog::open(Some(&path), 100).unwrap();
+    let f = log.begin("tcp", "connect");
+    assert_eq!(f.id(), 5, "ids continue after the largest");
+    f.refuse("connect_failed");
+    log.flush();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let last: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(last["seq"], 5);
+    assert_eq!(last["id"], 5);
+}
+
+#[test]
+fn paging_reads_the_file_when_the_ring_has_moved_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flows.jsonl");
+    let log = FlowLog::open(Some(&path), 5).unwrap();
+    for _ in 0..20 {
+        log.begin("tcp", "connect").refuse("connect_failed");
+    }
+    let all = log.page(0, 100);
+    assert_eq!(
+        all.iter().map(|r| r.seq).collect::<Vec<_>>(),
+        (1..=20).collect::<Vec<_>>()
+    );
+    let page = log.page(3, 4);
+    assert_eq!(
+        page.iter().map(|r| r.seq).collect::<Vec<_>>(),
+        vec![4, 5, 6, 7]
+    );
+    let tail = log.page(18, 100);
+    assert_eq!(tail.iter().map(|r| r.seq).collect::<Vec<_>>(), vec![19, 20]);
 }
 
 struct Failing;

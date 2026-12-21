@@ -15,3 +15,4 @@ pub mod resolver;
 pub mod state;
 pub mod testing;
 pub mod tunnel;
+pub mod udp;

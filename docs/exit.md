@@ -41,34 +41,69 @@ exit container's resolver (`/etc/resolv.conf` in exit is unused) or the host.
   `AIRLOCK_DOH_UPSTREAMS` changes them (public IPv4 literals only). HTTP/2
   because Quad9 refuses DoH over HTTP/1.1 (`505`). The exit builds its own
   query (ID 0, the name, type A, no EDNS options): nothing from the box's
-  packet except the name goes upstream.
-- **Other types** (AAAA, HTTPS/SVCB, MX, TXT, …) get an empty NOERROR answer
-  at once, without crossing the mixnet, logged `refused` /
-  `type_not_carried`. A name with only IPv6 addresses therefore gets an empty
-  answer to both A and AAAA: a clean "no address" for the program.
+  packet except the name goes upstream, and the name goes byte for byte as
+  the box sent it (case and unusual bytes kept; the log writes such bytes as
+  `\NNN`, but that text is never sent anywhere). A name over 255 octets on
+  the wire (253 characters) is FORMERR, `bad_query`.
+- **AAAA** gets an empty NOERROR answer at once, without crossing the mixnet,
+  and writes **no** flow line (every `getaddrinfo` asks for AAAA next to A);
+  it is counted in `/state` as `aaaa_empty`.
+- **Other types** (HTTPS/SVCB, MX, TXT, …) get an empty NOERROR answer at
+  once, without crossing the mixnet, logged `refused` / `type_not_carried`.
+  A name with only IPv6 addresses therefore gets an empty answer to both A
+  and AAAA: a clean "no address" for the program.
 - **Not ready:** while the tunnel is not `ready`, every query, of any type, is
   answered SERVFAIL at once (no wait, even for a cached name) and logged
   `refused` with `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped`.
-- **Lossy mixnet:** an attempt is limited to `AIRLOCK_DOH_TIMEOUT_MS` (5 s)
-  and a query to 12 s. It starts with the upstream that last answered and goes
-  round the list twice. A connection still being built when its attempt times
-  out keeps being built (up to 15 s) and the next attempt on that upstream
-  uses it. One warm HTTP/2 connection per upstream is reused for
-  every query; it is opened as soon as the tunnel becomes ready (first build,
-  start, rebuild), belongs to that tunnel, and is cut with the tunnel's relays,
-  after which the next query reconnects through the new tunnel.
-- **Cache:** by name, TTL clamped to 5..300 s; NXDOMAIN and empty answers
-  too (SOA-derived TTL, else 5 s). Failures are not cached. At most
+- **Lossy mixnet.** A query has 12 s in all (the budget covers the whole
+  exchange, connection waits included) and goes round the upstream list
+  twice, starting with the preferred one (the one that last answered).
+  - A connection is built in its own task, limited to 15 s, so it outlives
+    the attempt that started it. An attempt that finds a build to its
+    upstream already running (the warm-up after a rebuild, another query)
+    waits for it, keeping one attempt's time (5 s) of the budget for a
+    detour. An attempt that starts a build waits `AIRLOCK_DOH_TIMEOUT_MS`
+    (5 s) for it, then moves on; later attempts join the same build. A
+    request on an open connection is limited to 5 s.
+  - A success on another upstream changes the preference only if the
+    preferred upstream *failed* during that query; one that was only still
+    connecting keeps it, so the first query after a rebuild does not flip
+    it. A build that fails or passes its 15 s moves the preference on.
+  - A failed attempt: a connection that cannot be built, an HTTP status other
+    than 200, a 200 whose body is not a DNS response (content type not
+    `application/dns-message`, under 12 bytes, QR not set, another ID), or
+    REFUSED/SERVFAIL from the upstream.
+  - One HTTP/2 connection per upstream is reused for every query. It is
+    opened as soon as the tunnel becomes ready (first build, start, rebuild),
+    belongs to that tunnel, and is cut with the tunnel's relays, after which
+    the next query reconnects through the new tunnel. It is kept alive with
+    an HTTP/2 PING every 20 s (10 s to answer); an unanswered PING drops it
+    and reconnects to the same upstream at once. A request that fails on a
+    connection that was already open reconnects to the same upstream once
+    before the query moves on.
+- **Cache:** by name, TTL clamped to 5..300 s. Negative answers (NXDOMAIN, an
+  empty NOERROR, an upstream FORMERR) are cached too, their SOA-derived TTL
+  (else 5 s) clamped to 5..60 s. Failures are not cached. At most
   `AIRLOCK_DNS_CACHE` (4096) names. Identical queries in flight share one
   upstream query.
 - **Answers to the box:** the box's ID and question, A records under the
   queried name (CNAME chains flattened), at most 12, TTL = what is left in the
-  cache. Upstream SERVFAIL or failure → SERVFAIL; NXDOMAIN → NXDOMAIN.
-- **Limits:** 256 UDP queries in progress (beyond: SERVFAIL, `too_many_queries`),
-  64 DNS-over-TCP connections, 10 s idle per TCP connection.
-- **The same resolver serves CONNECT and SOCKS5 names.** The address it
-  returns is policy-checked like any other, so a public name that resolves to
-  a private, loopback or inner address is refused (`destination_not_public`).
+  cache. Upstream SERVFAIL or failure → SERVFAIL; NXDOMAIN → NXDOMAIN;
+  upstream FORMERR → FORMERR.
+- **Limits:** 256 UDP queries in progress (beyond: SERVFAIL at once,
+  `too_many_queries`), 64 DNS-over-TCP connections, 10 s idle per TCP
+  connection. These are the per-box limits (one box per exit). Over-limit and
+  malformed queries are answered at once and their lines aggregated (see
+  [Flow log](#flow-log)), so a flood holds the listener no longer than it
+  lasts: tests send 100 000 malformed datagrams and 10 000 excess
+  connections, and the next legitimate query is answered.
+- **Flow log full:** while the flow-log file is full, every query is SERVFAIL
+  and logged `flowlog_full`, and nothing crosses (fail closed).
+- **The same resolver serves CONNECT and SOCKS5 names.** The connection goes
+  to the first public address of the answer; if none is public, the first
+  address is policy-checked and refused, so a public name that resolves only
+  to private, loopback or inner addresses is refused
+  (`destination_not_public`).
   Those lookups write no DNS line of their own; the connection's line has the
   `host`.
 - **Transparent `host`:** the transparent listener logs the name that most
@@ -76,20 +111,25 @@ exit container's resolver (`/etc/resolv.conf` in exit is unused) or the host.
 
 ### DNS flow-log lines
 
-Every query from the box writes one line: `proto:"dns"`, `via:"dns"`, `host` =
-the queried name, `ip` = the first address answered (or null), `port` 53,
-`bytes_up`/`bytes_down` = query and answer sizes, `ms_connect` = time to
-answer, and:
+Every query from the box writes one line (AAAA excepted, see above):
+`proto:"dns"`, `via:"dns"`, `host` = the queried name, `ip` = the first
+address answered (or null), `port` 53, `bytes_up`/`bytes_down` = query and
+answer sizes, `ms_connect` null (a lookup has no connection of its own),
+`ms_total` = time to answer, and:
 
 | verdict | reason | when |
 | --- | --- | --- |
 | `tunnelled` | null | answered from the upstream |
 | `tunnelled` | `cache` | answered from the cache (it crossed the mixnet earlier) |
-| `tunnelled` | `nxdomain` / `no_a_record` | the upstream said no such name / no A record |
+| `tunnelled` | `nxdomain` / `no_a_record` / `formerr` | the upstream said no such name / no A record / FORMERR |
 | `refused` | `tunnel_not_ready` / `tunnel_failed` / `tunnel_stopped` | SERVFAIL, tunnel not ready |
+| `refused` | `flowlog_full` | SERVFAIL, the flow log is full |
 | `refused` | `upstream_failed` | SERVFAIL, every DoH attempt failed |
-| `refused` | `type_not_carried` | empty NOERROR for a non-A query |
+| `refused` | `type_not_carried` | empty NOERROR for a non-A, non-AAAA query |
 | `refused` | `bad_query` / `class_not_carried` / `opcode_not_supported` / `too_many_queries` | FORMERR / REFUSED / NOTIMP / SERVFAIL |
+
+Every `refused` reason in this table except `upstream_failed` is a cheap
+refusal and aggregated.
 
 ## Other UDP
 
@@ -102,8 +142,13 @@ The line has `ip: null` and `port: 0`: after a REDIRECT, the original
 destination of a UDP datagram cannot be read by an unprivileged process
 (`SO_ORIGINAL_DST` works for TCP only; TPROXY and NFLOG need capabilities that
 `airlock-exit` does not have). The inner-interface capture shows the
-destination. At most 20 such lines are written per second; the rest are
-counted in the exit's own log.
+destination. These lines are aggregated like every cheap refusal (one per
+second plus a summary line with `count`).
+
+The UDP sockets (DNS and the sink) live in `src/udp.rs`, the only module
+allowed to use `UdpSocket`, and only to answer: `tests/no_direct_dial.rs`
+forbids `.connect(` and connected sends there and requires every `send_to`
+to go to `peer`, bound only from a `recv_from` result.
 
 ## Limits on box connections
 
@@ -126,7 +171,7 @@ counted in the exit's own log.
 
 Never carried: the inner subnet, `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`,
 `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`,
-`192.0.2.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`,
+`192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`,
 `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`. The IPv4-mapped IPv6 form of a
 blocked address (`[::ffff:127.0.0.1]`, SOCKS5 ATYP 4) is refused as
 `destination_not_public`; any other IPv6 destination as `ipv6_not_carried`.
@@ -160,9 +205,15 @@ valid address (`999.1`) is `bad_request`.
 ## Tunnel health
 
 The tunnel exposes no health signal, so `airlock-exit` probes it. Every
-`AIRLOCK_PROBE_INTERVAL_MS` (30 s; `0` disables), on a fixed schedule, it opens
-a connection through the tunnel to `9.9.9.9:443` with a 10 s limit and closes
-it at once.
+`AIRLOCK_PROBE_INTERVAL_MS` (30 s; `0` disables), on a fixed schedule, it
+exchanges data through the tunnel: a fresh connection to a DoH upstream, a
+TLS handshake, HTTP/2, and one A query for `example.com`. Success = a DNS
+response to that query with rcode NOERROR. (A TCP handshake alone is not
+enough: live runs showed tunnels that passed a handshake while carrying no
+data.) An upstream that fails or answers anything else is followed by the
+next one, starting with the one that last succeeded, all within one 10 s
+limit per probe. Probes do not use the resolver's connections and write no
+flow line.
 
 - Two consecutive failures fail the tunnel: open relays are cut and new
   connections are refused with `tunnel_failed`. A tunnel that dies is
@@ -179,7 +230,10 @@ it at once.
 - `setup_ms` is the build time only; `first_probe_ms` is the probe that let
   the tunnel go ready. The report's tunnel setup time is their sum.
 - A dial that reports the bridge closed fails the tunnel the same way.
-- `POST /tunnel/stop` is never followed by an automatic rebuild.
+- `POST /tunnel/stop` is never followed by an automatic rebuild, and cancels
+  a build in progress.
+- `POST /tunnel/start` while a build hangs (first build or a rebuild)
+  cancels that build and starts a new one.
 - Probes are not written to the flow log; they are counted in `/state`
   (the readiness probe included).
 - `AIRLOCK_PROBE_INTERVAL_MS=0` disables the periodic probe only; the probe
@@ -194,9 +248,10 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | request | response |
 | --- | --- |
 | `GET /state` | the state object below |
-| `GET /flows[?since=<seq>]` | flow-log lines with `seq > since`, in write order, from the in-memory ring (`AIRLOCK_FLOW_RING`, default 100000), as NDJSON; a dump, not a stream. The cursor is `seq`, not `id`: lines are written when a flow ends, so a long flow has a low `id` and a high `seq` |
+| `GET /flows[?since=<seq>][&limit=<n>]` | up to `n` (default 10000) flow-log lines with `seq > since`, in write order, as NDJSON; a page, not a stream: ask again with the last `seq`. From the in-memory ring (`AIRLOCK_FLOW_RING`, default 100000) when it reaches back to the cursor, else from the file. The cursor is `seq`, not `id`: lines are written when a flow ends, so a long flow has a low `id` and a high `seq` |
 | `POST /tunnel/stop` | stops the tunnel (open relays end, new connections refused `tunnel_stopped`); 200 + state |
-| `POST /tunnel/start` | starts a build unless one is ready or running; 202 + state |
+| `POST /tunnel/start` | starts a build unless one is ready (a build in progress is cancelled and replaced); 202 + state |
+| `POST /probe` | one probe through the ready tunnel now: `{"ok":bool,"ms":n,"generation":n}`; 409 + state if no tunnel is ready. Counted in `probes_ok`/`probes_failed`, not in the watchdog's run of failures |
 
 `GET /state` fields, in order:
 
@@ -211,7 +266,12 @@ The endpoint is plain HTTP/1.1 on `AIRLOCK_CONTROL`: a Unix socket
 | `probes_ok` | number | successful probes since start |
 | `probes_failed` | number | failed probes since start |
 | `last_probe_ms` | number \| null | duration of the most recent probe, successful or not; null before the first |
-| `flowlog_errors` | number | flow-log lines that could not be written to the file (write error, failed rotation, writer queue full); the ring still has them |
+| `flowlog_errors` | number | flow-log lines that could not be written to the file (write error, writer queue full); the ring still has them |
+| `generation` | number | bumped by every lifecycle change (build, start, stop, failure); a new value means a different tunnel |
+| `flowlog_full` | bool | the flow-log file reached its cap: nothing more is written, new box connections and DNS queries are refused `flowlog_full` |
+| `flowlog_dropped` | number | lines not written to the file because it was full (the ring still has them) |
+| `suppressed` | object | cheap refusals not written individually, by reason (each is in a summary line's `count`) |
+| `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (they write no line) |
 
 ### Health check
 
@@ -249,14 +309,38 @@ on the socket, instead of deleting it.
 
 One JSON object per line at `AIRLOCK_FLOW_LOG` (`/var/log/airlock/flows.jsonl`,
 on the host `.airlock/log/flows.jsonl`). The schema is in the plan (Task 2),
-plus `seq`:
+plus `seq` and, on summary lines only, `count`:
 
 - `id` is assigned when a flow starts; `seq` when its line is written (1, 2,
-  3… in file order, restarting at 1 when `airlock-exit` restarts). Use `seq`
-  as the cursor.
-- The file is capped at `AIRLOCK_FLOWLOG_MAX_BYTES` (64 MiB): when the next
-  line would pass the cap, the file becomes `flows.jsonl.1` (replacing an
-  older one) and a new file starts. At most two files exist.
+  3… in file order). Both **continue across restarts**: on start,
+  `airlock-exit` reads the existing file and continues after its largest
+  `seq` and `id` (a torn last line from a crash is ended with a newline
+  first). Use `seq` as the cursor.
+- **Cheap refusals are aggregated.** A refusal decided without a dial
+  through the tunnel costs the box nothing and could be sent at line rate
+  (`bad_query`, `too_many_queries`, `too_many_connections`,
+  `udp_not_carried`, `type_not_carried`, `class_not_carried`,
+  `opcode_not_supported`, `bad_request`, `not_connect`, `handshake_timeout`,
+  `socks_cmd_not_supported`, `no_original_dst`, `destination_not_public`,
+  `ipv6_not_carried`, `tunnel_not_ready`, `tunnel_failed`, `tunnel_stopped`,
+  `flowlog_full`). Per `(proto, via, reason)`, at most one individual line is
+  written per second; if more occurred in that second, one summary line
+  follows within the next second: the same schema with `host`/`ip` null,
+  `port` 0, `bytes_up` summed, `ms_*` null and `"count": N`, the number of
+  refusals it stands for. Totals are in `/state` as `suppressed`. Refusals
+  after a dial or an upstream exchange (`connect_timeout`, `connect_failed`,
+  `resolve_failed`, `upstream_failed`, `client_gone`, …) and every carried
+  flow are always written individually. Before aggregation, 100 000
+  malformed datagrams per second produced about 72 000 lines per second.
+- **The cap keeps the oldest lines.** The file is capped at
+  `AIRLOCK_FLOWLOG_MAX_BYTES` (64 MiB), counted when a line is queued. When
+  the next line would pass the cap, nothing more is written: nothing is
+  rotated or overwritten, `/state` shows `flowlog_full: true`, and lines are
+  counted in `flowlog_dropped` (the ring still has them). **While the file is
+  full the exit fails closed:** new box connections (all three listeners)
+  and DNS queries are refused `flowlog_full`, so no traffic crosses unlogged.
+  Connections already open run on. To resume, move the file away and restart
+  `exit`.
 - Lines are written by a dedicated thread fed by a bounded queue, so a slow
   disk never blocks a connection. A line that cannot be written is counted in
   `flowlog_errors`.
@@ -265,7 +349,7 @@ plus `seq`:
 
 | variable | default |
 | --- | --- |
-| `AIRLOCK_LISTEN_ADDR` (never `0.0.0.0`) | `AIRLOCK_INNER_ADDR`, else `10.77.0.2` |
+| `AIRLOCK_LISTEN_ADDR` (must be in `AIRLOCK_INNER_SUBNET` and equal `AIRLOCK_INNER_ADDR` when that is set; never `0.0.0.0`) | `AIRLOCK_INNER_ADDR`, else `10.77.0.2` |
 | `AIRLOCK_TRANSPARENT_PORT` / `AIRLOCK_CONNECT_PORT` / `AIRLOCK_SOCKS_PORT` | `15001` / `15002` / `15003` |
 | `AIRLOCK_INNER_SUBNET` (never carried) | `10.77.0.0/24` |
 | `AIRLOCK_CONTROL` | `127.0.0.1:15080` (compose: `unix:/run/airlock/control.sock`) |
@@ -297,7 +381,9 @@ These are read by `box/exit-entry.sh`, not by the binary:
 
 `exit-entry.sh` runs as root with `NET_ADMIN`, `CHOWN`, `SETUID`, `SETGID` and
 `SETPCAP`. It installs the firewall and makes the two state directories
-writable. Then it `exec`s `airlock-exit` through `setpriv` as `AIRLOCK_UID`, with
+writable. Its own chains are replaced with one `iptables-restore --noflush`
+commit per table, so running it again never leaves a moment where a chain is
+empty. Then it `exec`s `airlock-exit` through `setpriv` as `AIRLOCK_UID`, with
 no capabilities in any set and `no_new_privs`. The container also runs with
 `no-new-privileges`, a read-only root filesystem and a pids limit.
 

@@ -5,7 +5,8 @@
 #
 # Fails closed: any error stops the container. Idempotent: running it again in
 # the same network namespace leaves exactly one copy of every rule (own chains
-# are flushed and refilled; jumps are added only if missing).
+# are replaced in one atomic iptables-restore commit per table; jumps are
+# added only if missing).
 set -eu
 
 INNER_ADDR=${AIRLOCK_INNER_ADDR:-10.77.0.2}
@@ -56,47 +57,60 @@ ip6tables -P INPUT DROP
 ip6tables -P FORWARD DROP
 ip6tables -P OUTPUT DROP
 
-# --- IPv4 nat: what the box's packets are redirected to
+# --- IPv4 nat and filter, each table replaced in one atomic commit
+# (iptables-restore --noflush: our own chains are declared, which empties and
+# refills them in the same transaction; other chains are left alone). A
+# second run of this script therefore never leaves a moment where a chain is
+# empty and box packets would fall through to the built-in policies.
+#
+# nat: what the box's packets are redirected to
 #   TCP to exit's CONNECT/SOCKS5 ports: delivered as addressed
 #   DNS (TCP and UDP port 53) to any address: exit's own DNS port
 #   all other UDP, to any address: the UDP sink (logged, dropped)
 #   anything else addressed to exit itself (inner or outer address): not
 #     redirected, so the filter below drops it
 #   all other TCP: the transparent listener
-iptables -t nat -N AIRLOCK_INNER 2>/dev/null || true
-iptables -t nat -F AIRLOCK_INNER
-iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$CONNECT_PORT" -j RETURN
-iptables -t nat -A AIRLOCK_INNER -d "$INNER_ADDR" -p tcp --dport "$SOCKS_PORT" -j RETURN
-iptables -t nat -A AIRLOCK_INNER -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
-iptables -t nat -A AIRLOCK_INNER -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT"
-iptables -t nat -A AIRLOCK_INNER -p udp -j REDIRECT --to-ports "$UDP_SINK_PORT"
-iptables -t nat -A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
-iptables -t nat -A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports "$TRANSPARENT_PORT"
-iptables -t nat -C PREROUTING -i "$inner_if" -j AIRLOCK_INNER 2>/dev/null \
-  || iptables -t nat -A PREROUTING -i "$inner_if" -j AIRLOCK_INNER
-
-# --- IPv4 filter: what the box may reach on exit (after the redirect)
 iptables -P FORWARD DROP
-iptables -N AIRLOCK_INNER_IN 2>/dev/null || true
-iptables -F AIRLOCK_INNER_IN
-iptables -A AIRLOCK_INNER_IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -A AIRLOCK_INNER_IN -m conntrack --ctstate INVALID -j DROP
-for port in "$TRANSPARENT_PORT" "$CONNECT_PORT" "$SOCKS_PORT" "$DNS_PORT"; do
-  iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p tcp --dport "$port" -j ACCEPT
-done
-iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p udp --dport "$DNS_PORT" -j ACCEPT
-iptables -A AIRLOCK_INNER_IN -d "$INNER_ADDR" -p udp --dport "$UDP_SINK_PORT" -j ACCEPT
-iptables -A AIRLOCK_INNER_IN -j DROP
+jump_nat=""
+iptables -t nat -C PREROUTING -i "$inner_if" -j AIRLOCK_INNER 2>/dev/null \
+  || jump_nat="-A PREROUTING -i $inner_if -j AIRLOCK_INNER"
+jump_in=""
 iptables -C INPUT -i "$inner_if" -j AIRLOCK_INNER_IN 2>/dev/null \
-  || iptables -I INPUT 1 -i "$inner_if" -j AIRLOCK_INNER_IN
-
-# exit opens nothing towards the box; it only answers.
-iptables -N AIRLOCK_INNER_OUT 2>/dev/null || true
-iptables -F AIRLOCK_INNER_OUT
-iptables -A AIRLOCK_INNER_OUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -A AIRLOCK_INNER_OUT -j DROP
+  || jump_in="-I INPUT 1 -i $inner_if -j AIRLOCK_INNER_IN"
+jump_out=""
 iptables -C OUTPUT -o "$inner_if" -j AIRLOCK_INNER_OUT 2>/dev/null \
-  || iptables -I OUTPUT 1 -o "$inner_if" -j AIRLOCK_INNER_OUT
+  || jump_out="-I OUTPUT 1 -o $inner_if -j AIRLOCK_INNER_OUT"
+
+iptables-restore --noflush <<EOF_RULES
+*nat
+:AIRLOCK_INNER - [0:0]
+-A AIRLOCK_INNER -d $INNER_ADDR -p tcp --dport $CONNECT_PORT -j RETURN
+-A AIRLOCK_INNER -d $INNER_ADDR -p tcp --dport $SOCKS_PORT -j RETURN
+-A AIRLOCK_INNER -p tcp --dport 53 -j REDIRECT --to-ports $DNS_PORT
+-A AIRLOCK_INNER -p udp --dport 53 -j REDIRECT --to-ports $DNS_PORT
+-A AIRLOCK_INNER -p udp -j REDIRECT --to-ports $UDP_SINK_PORT
+-A AIRLOCK_INNER -m addrtype --dst-type LOCAL -j RETURN
+-A AIRLOCK_INNER -p tcp -j REDIRECT --to-ports $TRANSPARENT_PORT
+$jump_nat
+COMMIT
+*filter
+:AIRLOCK_INNER_IN - [0:0]
+-A AIRLOCK_INNER_IN -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A AIRLOCK_INNER_IN -m conntrack --ctstate INVALID -j DROP
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p tcp --dport $TRANSPARENT_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p tcp --dport $CONNECT_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p tcp --dport $SOCKS_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p tcp --dport $DNS_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p udp --dport $DNS_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -d $INNER_ADDR -p udp --dport $UDP_SINK_PORT -j ACCEPT
+-A AIRLOCK_INNER_IN -j DROP
+:AIRLOCK_INNER_OUT - [0:0]
+-A AIRLOCK_INNER_OUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+-A AIRLOCK_INNER_OUT -j DROP
+$jump_in
+$jump_out
+COMMIT
+EOF_RULES
 
 # --- state directories (volumes): flow log and control socket
 # A socket left by an earlier container cannot always be removed by the

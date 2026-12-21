@@ -4,9 +4,22 @@
 //! literals, and every item marked `#[cfg(test)]` (matched by braces, wherever
 //! it is in the file), and fails on any construct that could.
 //!
-//! `UdpSocket` is allowed in one module only: the DNS listener (`src/dns.rs`),
-//! which binds the inner address to answer the box's queries and never
-//! connects anywhere.
+//! `UdpSocket` is allowed in one module only, `src/udp.rs`, and only to
+//! answer. The rule implemented there:
+//! - no `.connect(`, and no connected send (`.send(`, `try_send(`,
+//!   `poll_send(`);
+//! - every `send_to(` / `try_send_to(` / `poll_send_to(` has the identifier
+//!   `peer` as its last argument;
+//! - `peer` is bound only by a `let` statement that contains `recv_from` (the
+//!   sender of the datagram being answered): any other `let` binding `peer`,
+//!   a `peer =` assignment, a `peer:` parameter, field or ascription, and a
+//!   closure parameter `|peer` are refused.
+//!
+//! Limit: a `match` arm pattern that binds `peer` from something other than
+//! `recv_from` is not detected; the module is small enough to review by eye.
+//!
+//! `dangerous` (rustls's API for replacing certificate verification) is
+//! forbidden everywhere.
 
 use std::fs;
 use std::path::Path;
@@ -34,13 +47,21 @@ const FORBIDDEN: &[&str] = &[
     "libc::sendmsg",
     "process::Command",
     "Command::new",
+    "dangerous",
 ];
 
 /// Identifiers forbidden as whole words (catches `use std::process::{Command}`).
 const FORBIDDEN_WORDS: &[&str] = &["Command", "TcpSocket", "socket2"];
 
 /// The one module where `UdpSocket` may appear.
-const UDP_MODULE: &str = "dns.rs";
+const UDP_MODULE: &str = "udp.rs";
+
+/// Sends that need no destination (a connected socket); never in the UDP
+/// module.
+const CONNECTED_SENDS: &[&str] = &[".connect(", ".send(", "try_send(", "poll_send("];
+
+/// Sends with a destination; the last argument must be `peer`.
+const ADDRESSED_SENDS: &[&str] = &["send_to("];
 
 /// Names that must not be renamed by `use … as` or hidden behind `type`.
 const NO_ALIAS: &[&str] = &[
@@ -359,10 +380,8 @@ fn scan(name: &str, src: &str) -> Vec<String> {
             hit(at, format!("`UdpSocket` outside {UDP_MODULE}"));
         }
     } else {
-        // The DNS listener answers where a query came from; it never
-        // connects a socket anywhere.
-        for (at, _) in code.match_indices(".connect(") {
-            hit(at, format!("`.connect(` in {UDP_MODULE}"));
+        for (at, what) in udp_violations(&code) {
+            hit(at, what);
         }
     }
     for (at, stmt) in statements(&code, "use") {
@@ -400,6 +419,93 @@ fn scan(name: &str, src: &str) -> Vec<String> {
         }
     }
     hits
+}
+
+/// The arguments of the call whose `(` is at `open`, split at top-level
+/// commas.
+fn call_args(code: &str, open: usize) -> Vec<String> {
+    let mut depth = 0;
+    let mut args = vec![String::new()];
+    for ch in code[open..].chars() {
+        match ch {
+            '(' | '[' | '{' => {
+                depth += 1;
+                if depth == 1 {
+                    continue;
+                }
+            }
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            ',' if depth == 1 => {
+                args.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(last) = args.last_mut() {
+            last.push(ch);
+        }
+    }
+    args.into_iter().map(|a| a.trim().to_string()).collect()
+}
+
+/// The UDP module may only answer the sender of a received datagram.
+fn udp_violations(code: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    for s in CONNECTED_SENDS {
+        for (at, _) in code.match_indices(s) {
+            out.push((at, format!("`{s}` in {UDP_MODULE}")));
+        }
+    }
+    for s in ADDRESSED_SENDS {
+        for (at, _) in code.match_indices(s) {
+            let args = call_args(code, at + s.len() - 1);
+            if args.last().map(String::as_str) != Some("peer") {
+                out.push((
+                    at,
+                    format!("`{s}` to something other than `peer` in {UDP_MODULE}"),
+                ));
+            }
+        }
+    }
+    let allowed_lets: Vec<(usize, usize)> = statements(code, "let")
+        .into_iter()
+        .filter(|(_, stmt)| stmt.contains("recv_from"))
+        .map(|(at, stmt)| (at, at + stmt.len()))
+        .collect();
+    for (at, stmt) in statements(code, "let") {
+        // The pattern is what comes before the `=`.
+        let pattern = stmt.split('=').next().unwrap_or("");
+        if has_word(pattern, "peer") && !stmt.contains("recv_from") {
+            out.push((
+                at,
+                format!("`peer` bound without `recv_from` in {UDP_MODULE}"),
+            ));
+        }
+    }
+    for (at, _) in code.match_indices("peer") {
+        let before = code[..at].chars().next_back();
+        let rest = &code[at + 4..];
+        if before.is_some_and(is_ident) || rest.chars().next().is_some_and(is_ident) {
+            continue;
+        }
+        let next = rest.trim_start();
+        let in_allowed_let = allowed_lets.iter().any(|(s, e)| at >= *s && at < *e);
+        if (next.starts_with(':') && !next.starts_with("::"))
+            || code[..at].trim_end().ends_with('|')
+            || (next.starts_with('=') && !next.starts_with("==") && !in_allowed_let)
+        {
+            out.push((
+                at,
+                format!("`peer` set other than by `recv_from` in {UDP_MODULE}"),
+            ));
+        }
+    }
+    out
 }
 
 /// Every forbidden crate named in any dependency section of a manifest.
@@ -563,10 +669,37 @@ fn scanner_catches_aliases_processes_and_raw_sockets() {
     assert!(flagged("unsafe { libc::connect(fd, a, l) };") >= 1);
     assert!(flagged("use libc::{connect, sockaddr};") >= 1);
     assert_eq!(flagged("libc::getsockopt(fd, l, o, p, n)"), 0);
-    // UdpSocket only in the DNS listener module, and never connected there.
+    // rustls's escape hatch for certificate verification.
+    assert!(flagged("cfg.dangerous().set_certificate_verifier(v);") >= 1);
+}
+
+#[test]
+fn udp_sockets_only_in_udp_rs_and_only_answering_the_sender() {
+    let udp = |src: &str| scan("src/udp.rs", src);
     assert_eq!(flagged("let s = UdpSocket::bind(a);"), 1);
-    assert_eq!(scan("src/dns.rs", "let s = UdpSocket::bind(a);").len(), 0);
-    assert_eq!(scan("src/dns.rs", "s.connect(peer)").len(), 1);
+    assert_eq!(scan("src/dns.rs", "let s = UdpSocket::bind(a);").len(), 1);
+    assert_eq!(udp("let s = UdpSocket::bind(a);").len(), 0);
+    let answer =
+        "let (n, peer) = match sock.recv_from(&mut buf).await { Ok(x) => x, Err(_) => return };
+        tokio::spawn(async move { let _ = sock.send_to(&resp, peer).await; });";
+    assert_eq!(udp(answer), Vec::<String>::new());
+    assert_eq!(udp("s.connect(peer)").len(), 1);
+    assert_eq!(udp("s.send(&b).await").len(), 1);
+    assert_eq!(udp("s.try_send(&b)").len(), 1);
+    assert_eq!(udp("s.send_to(&b, target).await").len(), 1);
+    assert_eq!(
+        udp("s.send_to(&b, \"9.9.9.9:53\".parse().unwrap())").len(),
+        1
+    );
+    assert_eq!(udp("s.try_send_to(&b, other)").len(), 1);
+    assert_eq!(udp("s.poll_send_to(cx, &b, peer)").len(), 0);
+    assert!(!udp("let peer = \"1.1.1.1:53\".parse()?; s.send_to(&b, peer)").is_empty());
+    assert!(!udp("fn f(peer: SocketAddr) { s.send_to(&b, peer); }").is_empty());
+    assert!(
+        !udp("let (n, mut peer) = s.recv_from(&mut b).await?; peer = x; s.send_to(&b, peer)")
+            .is_empty()
+    );
+    assert!(!udp("let f = |peer| s.send_to(&b, peer);").is_empty());
 }
 
 #[test]

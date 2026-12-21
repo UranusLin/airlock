@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use airlock_exit::control;
 use airlock_exit::dns::{self, ResolverOptions, TunnelResolver, Upstream};
 use airlock_exit::flowlog::FlowLog;
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
@@ -15,6 +14,7 @@ use airlock_exit::policy::Ipv4Net;
 use airlock_exit::resolver::{NoResolver, Resolver};
 use airlock_exit::state::{Exit, ExitOptions};
 use airlock_exit::testing::FakeFactory;
+use airlock_exit::{control, udp};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -33,6 +33,10 @@ pub struct Opts {
     pub resolver_opts: ResolverOptions,
     /// Probes and automatic rebuild are off unless a test opts in.
     pub exit_opts: ExitOptions,
+    /// The flow-log file's cap.
+    pub flowlog_max_bytes: u64,
+    /// Lines kept in memory for `GET /flows`.
+    pub flow_ring: usize,
 }
 
 impl Default for Opts {
@@ -48,6 +52,8 @@ impl Default for Opts {
             dns_upstream: None,
             resolver_opts: ResolverOptions::default(),
             exit_opts: ExitOptions::manual(),
+            flowlog_max_bytes: airlock_exit::flowlog::DEFAULT_MAX_BYTES,
+            flow_ring: 10_000,
         }
     }
 }
@@ -79,7 +85,7 @@ pub struct DnsAddrs {
 pub async fn start(opts: Opts) -> Stack {
     let dir = tempfile::tempdir().unwrap();
     let log_path = dir.path().join("flows.jsonl");
-    let log = FlowLog::open(Some(&log_path), 10_000).unwrap();
+    let log = FlowLog::open_with(Some(&log_path), opts.flow_ring, opts.flowlog_max_bytes).unwrap();
     let factory = Arc::new(FakeFactory::new(opts.gate_open));
     let exit = Exit::with_options(factory.clone(), opts.exit_opts);
     exit.start();
@@ -131,8 +137,8 @@ pub async fn start(opts: Opts) -> Stack {
     let dns = match tunnel_resolver {
         None => None,
         Some(r) => {
-            let udp = dns::bind_udp("127.0.0.1:0".parse().unwrap()).await.unwrap();
-            let sink = dns::bind_udp("127.0.0.1:0".parse().unwrap()).await.unwrap();
+            let udp = udp::bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
+            let sink = udp::bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
             let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addrs = DnsAddrs {
                 resolver: r.clone(),
@@ -140,9 +146,9 @@ pub async fn start(opts: Opts) -> Stack {
                 tcp: tcp.local_addr().unwrap(),
                 udp_sink: sink.local_addr().unwrap(),
             };
-            tokio::spawn(dns::serve_udp(udp, r.clone()));
+            tokio::spawn(udp::serve_dns(udp, r.clone()));
             tokio::spawn(dns::serve_tcp(tcp, r.clone()));
-            tokio::spawn(dns::serve_udp_sink(sink, log.clone()));
+            tokio::spawn(udp::serve_sink(sink, log.clone()));
             Some(addrs)
         }
     };
@@ -196,6 +202,24 @@ pub async fn wait_lines(path: &Path, n: usize, within: Duration) -> Vec<Value> {
             return lines;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// How many flows a line stands for: a summary line's `count`, else 1.
+pub fn weight(l: &Value) -> u64 {
+    l["count"].as_u64().unwrap_or(1)
+}
+
+/// Waits until the flow log's lines stand for at least `n` flows (summary
+/// lines count as their `count`).
+pub async fn wait_flows(path: &Path, n: u64, within: Duration) -> Vec<Value> {
+    let deadline = Instant::now() + within;
+    loop {
+        let lines = read_log(path);
+        if lines.iter().map(weight).sum::<u64>() >= n || Instant::now() > deadline {
+            return lines;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
 

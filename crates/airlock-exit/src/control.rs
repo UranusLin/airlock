@@ -2,10 +2,14 @@
 //! inner interface, so nothing in the box can reach it).
 //!
 //! - `GET /state` → [`crate::state::StateView`] as JSON
-//! - `GET /flows[?since=<seq>]` → flow-log lines kept in memory with `seq`
-//!   above the cursor, in write order, as JSON lines
+//! - `GET /flows[?since=<seq>][&limit=<n>]` → up to `n` (default 10000)
+//!   flow-log lines with `seq` above the cursor, in write order, as JSON
+//!   lines; from the ring, or from the file when the cursor is older
 //! - `POST /tunnel/stop` → stops the tunnel (open relays end), returns state
-//! - `POST /tunnel/start` → starts a build unless one is ready or running, 202
+//! - `POST /tunnel/start` → starts a build unless one is ready (a build in
+//!   progress is replaced), 202
+//! - `POST /probe` → one probe through the ready tunnel now:
+//!   `{"ok":bool,"ms":n,"generation":n}`, or 409 when no tunnel is ready
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +19,9 @@ use tokio::net::TcpListener;
 
 use crate::flowlog::FlowLog;
 use crate::state::Exit;
+
+/// Lines per `GET /flows` response unless `limit` says otherwise.
+pub const DEFAULT_PAGE: usize = 10_000;
 
 pub async fn serve_tcp(listener: TcpListener, exit: Arc<Exit>, log: Arc<FlowLog>) {
     loop {
@@ -85,23 +92,41 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
     let state_json = |exit: &Exit| {
         let mut view = exit.snapshot();
         view.flowlog_errors = log.errors();
+        view.flowlog_full = log.is_full();
+        view.flowlog_dropped = log.dropped();
+        view.suppressed = log.suppressed();
+        view.aaaa_empty = log.counter("aaaa_empty");
         serde_json::to_string(&view).unwrap_or_default()
+    };
+    let param = |name: &str| {
+        query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix(name).and_then(|v| v.strip_prefix('=')))
+            .and_then(|v| v.parse::<u64>().ok())
     };
     match (method, path) {
         ("GET", "/state") => respond(&mut s, "200 OK", JSON, &state_json(&exit)).await,
         ("GET", "/flows") => {
-            let since = query
-                .split('&')
-                .find_map(|kv| kv.strip_prefix("since="))
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
+            let since = param("since").unwrap_or(0);
+            let limit = param("limit").unwrap_or(DEFAULT_PAGE as u64) as usize;
+            let l = log.clone();
+            let recs = tokio::task::spawn_blocking(move || l.page(since, limit))
+                .await
+                .unwrap_or_default();
             let mut body = String::new();
-            for rec in log.since(since) {
+            for rec in recs {
                 body.push_str(&serde_json::to_string(&rec).unwrap_or_default());
                 body.push('\n');
             }
             respond(&mut s, "200 OK", "application/x-ndjson", &body).await
         }
+        ("POST", "/probe") => match exit.probe_now().await {
+            Some((ok, ms, generation)) => {
+                let body = serde_json::json!({"ok": ok, "ms": ms, "generation": generation});
+                respond(&mut s, "200 OK", JSON, &body.to_string()).await
+            }
+            None => respond(&mut s, "409 Conflict", JSON, &state_json(&exit)).await,
+        },
         ("POST", "/tunnel/stop") => {
             exit.stop().await;
             respond(&mut s, "200 OK", JSON, &state_json(&exit)).await
@@ -110,7 +135,7 @@ async fn handle<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, exit: Arc<Exit>, lo
             exit.start();
             respond(&mut s, "202 Accepted", JSON, &state_json(&exit)).await
         }
-        (_, "/state" | "/flows" | "/tunnel/stop" | "/tunnel/start") => {
+        (_, "/state" | "/flows" | "/tunnel/stop" | "/tunnel/start" | "/probe") => {
             respond(
                 &mut s,
                 "405 Method Not Allowed",

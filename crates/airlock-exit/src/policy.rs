@@ -50,6 +50,7 @@ const BLOCKED: &[(Ipv4Addr, u8)] = &[
     (Ipv4Addr::new(172, 16, 0, 0), 12),   // RFC 1918
     (Ipv4Addr::new(192, 0, 0, 0), 24),    // IETF protocol assignments
     (Ipv4Addr::new(192, 0, 2, 0), 24),    // TEST-NET-1 (documentation)
+    (Ipv4Addr::new(192, 88, 99, 0), 24),  // 6to4 relay anycast (deprecated)
     (Ipv4Addr::new(192, 168, 0, 0), 16),  // RFC 1918
     (Ipv4Addr::new(198, 18, 0, 0), 15),   // benchmarking
     (Ipv4Addr::new(198, 51, 100, 0), 24), // TEST-NET-2 (documentation)
@@ -113,6 +114,7 @@ mod tests {
             "192.0.2.1",
             "198.51.100.7",
             "203.0.113.7",
+            "192.88.99.1",
         ] {
             assert!(!is_public(ip.parse().unwrap(), &inner()), "{ip}");
         }

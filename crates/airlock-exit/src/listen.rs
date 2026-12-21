@@ -297,7 +297,9 @@ fn inet_aton(host: &str) -> Option<Ipv4Addr> {
 fn http_status(reason: &str) -> &'static str {
     match reason {
         policy::NOT_PUBLIC => "403 Forbidden",
-        "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" => "503 Service Unavailable",
+        "tunnel_not_ready" | "tunnel_failed" | "tunnel_stopped" | "flowlog_full" => {
+            "503 Service Unavailable"
+        }
         "connect_timeout" => "504 Gateway Timeout",
         "bad_request" => "400 Bad Request",
         "handshake_timeout" => "408 Request Timeout",
@@ -540,14 +542,27 @@ async fn dial_inner(
     if let Dest::Name(name) = &dest {
         flow.set_host(Some(name.clone()));
     }
+    // Fail closed: with the flow log full nothing is carried, because
+    // nothing could be logged.
+    if ctx.log.is_full() {
+        return Err("flowlog_full");
+    }
     let lease = ctx.exit.acquire()?;
     let ip = match dest {
         Dest::V4(ip) => ip,
         Dest::Name(name) => {
-            let ip = match ctx.resolver.resolve(&name).await {
-                Ok(ip) => ip,
+            let addrs = match ctx.resolver.resolve(&name).await {
+                Ok(a) if !a.is_empty() => a,
+                Ok(_) => return Err("no_a_record"),
                 Err(reason) => return Err(static_reason(&reason)),
             };
+            // The first public address of the answer; if there is none, the
+            // first one, which the policy then refuses.
+            let ip = addrs
+                .iter()
+                .copied()
+                .find(|ip| policy::is_public(*ip, &ctx.inner_net))
+                .unwrap_or(addrs[0]);
             flow.set_ip(Some(ip.to_string()));
             if !policy::is_public(ip, &ctx.inner_net) {
                 return Err(policy::NOT_PUBLIC);

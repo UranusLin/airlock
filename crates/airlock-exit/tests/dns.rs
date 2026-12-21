@@ -121,12 +121,19 @@ async fn aaaa_and_other_types_get_an_empty_noerror_without_crossing() {
         assert!(a.addrs.is_empty(), "qtype {qtype}");
     }
     assert_eq!(up.calls(), 0, "non-A queries must not cross the mixnet");
-    let lines = wait_lines(&st.log_path, 4, ms(2000)).await;
-    for l in &lines {
-        assert_eq!(l["verdict"], "refused");
-        assert_eq!(l["reason"], "type_not_carried");
-        assert_eq!(l["host"], "example.test");
-    }
+    // AAAA writes no line; it is counted in /state.
+    let (_, body) = control(st.control, "GET", "/state").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["aaaa_empty"], 1, "{v}");
+    // The other three are cheap refusals: one line, then a summary line.
+    let lines = wait_lines(&st.log_path, 2, ms(2500)).await;
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[0]["verdict"], "refused");
+    assert_eq!(lines[0]["reason"], "type_not_carried");
+    assert_eq!(lines[0]["host"], "example.test");
+    assert!(lines[0].get("count").is_none());
+    assert_eq!(lines[1]["reason"], "type_not_carried");
+    assert_eq!(lines[1]["count"], 2);
 }
 
 #[tokio::test]
@@ -290,13 +297,17 @@ async fn not_ready_is_servfail_at_once_even_for_a_cached_name() {
     // A by-name CONNECT refused for the same reason still logs the name.
     let (_c, head) = http_connect(st.connect, "example.test:443").await;
     assert!(head.contains("X-Airlock-Reason: tunnel_stopped"), "{head}");
-    let lines = wait_lines(&st.log_path, 5, ms(2000)).await;
-    assert_eq!(lines[3]["reason"], "tunnel_stopped", "{}", lines[3]);
-    assert_eq!(lines[4]["host"], "example.test", "{}", lines[4]);
-    let lines = wait_lines(&st.log_path, 3, ms(2000)).await;
+    // The three DNS refusals within a second: one line, then a summary.
+    let lines = wait_lines(&st.log_path, 4, ms(2500)).await;
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines[1]["proto"], "dns");
     assert_eq!(lines[1]["verdict"], "refused");
     assert_eq!(lines[1]["reason"], "tunnel_stopped");
-    assert_eq!(lines[2]["reason"], "tunnel_stopped");
+    assert_eq!(lines[2]["proto"], "tcp");
+    assert_eq!(lines[2]["reason"], "tunnel_stopped", "{}", lines[2]);
+    assert_eq!(lines[2]["host"], "example.test", "{}", lines[2]);
+    assert_eq!(lines[3]["proto"], "dns");
+    assert_eq!(lines[3]["count"], 2, "{}", lines[3]);
 }
 
 #[tokio::test]
@@ -482,4 +493,123 @@ async fn non_dns_udp_is_refused_and_logged_without_a_reply() {
     assert_eq!(l["verdict"], "refused");
     assert_eq!(l["reason"], "udp_not_carried");
     assert_eq!(l["bytes_up"], 13);
+}
+
+#[tokio::test]
+async fn dns_lines_have_no_connect_time() {
+    let st = dns_stack(upstream()).await;
+    let d = st.dns.as_ref().unwrap();
+    answer(
+        &udp_query(d.udp, "example.test", QTYPE_A).await,
+        "example.test",
+    );
+    answer(
+        &udp_query(d.udp, "example.test", QTYPE_A).await,
+        "example.test",
+    );
+    let lines = wait_lines(&st.log_path, 2, ms(2000)).await;
+    for l in &lines {
+        assert!(l["ms_connect"].is_null(), "{l}");
+        assert!(l["ms_total"].is_u64(), "{l}");
+    }
+}
+
+#[tokio::test]
+async fn the_name_goes_upstream_byte_for_byte() {
+    let up = Arc::new(FakeUpstream::wildcard([5, 5, 5, 5], 60));
+    let st = dns_stack(up.clone()).await;
+    let d = st.dns.as_ref().unwrap();
+    // One label holding a dot and a space, then mixed case.
+    let wire = [4, b'a', b'.', b' ', b'b', 3, b'C', b'o', b'M', 0];
+    let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    s.send_to(&dnsmsg::build_query_wire(0x4242, &wire, QTYPE_A), d.udp)
+        .await
+        .unwrap();
+    let mut buf = [0u8; 512];
+    tokio::time::timeout(ms(2000), s.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    let raw = up.raw_queries();
+    assert_eq!(raw.len(), 1);
+    assert_eq!(
+        &raw[0][12..12 + wire.len()],
+        &wire,
+        "name rewritten on the way up"
+    );
+    let lines = wait_lines(&st.log_path, 1, ms(2000)).await;
+    assert_eq!(
+        lines[0]["host"], "a\\046\\032b.com",
+        "escaped for the log only"
+    );
+}
+
+#[tokio::test]
+async fn a_name_over_255_octets_is_formerr() {
+    let up = upstream();
+    let st = dns_stack(up.clone()).await;
+    let d = st.dns.as_ref().unwrap();
+    let mut wire = Vec::new();
+    for _ in 0..5 {
+        wire.push(60);
+        wire.extend_from_slice(&[b'x'; 60]);
+    }
+    wire.push(0);
+    let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    s.send_to(&dnsmsg::build_query_wire(0x4242, &wire, QTYPE_A), d.udp)
+        .await
+        .unwrap();
+    let mut buf = [0u8; 512];
+    tokio::time::timeout(ms(2000), s.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(buf[3] & 0x0f, dnsmsg::RCODE_FORMERR);
+    assert_eq!(up.calls(), 0);
+}
+
+#[tokio::test]
+async fn negative_answers_are_cached_for_at_most_a_minute() {
+    let up = Arc::new(
+        FakeUpstream::new(&[])
+            .with_negative("gone.test", RCODE_NXDOMAIN, Some(900))
+            .with_negative("odd.test", dnsmsg::RCODE_FORMERR, None),
+    );
+    let st = dns_stack(up.clone()).await;
+    let d = st.dns.as_ref().unwrap();
+    for _ in 0..2 {
+        let a = answer(&udp_query(d.udp, "gone.test", QTYPE_A).await, "gone.test");
+        assert_eq!(a.rcode, RCODE_NXDOMAIN);
+        let r = udp_query(d.udp, "odd.test", QTYPE_A).await;
+        assert_eq!(r[3] & 0x0f, dnsmsg::RCODE_FORMERR);
+    }
+    assert_eq!(
+        up.calls(),
+        2,
+        "both negative answers came from the cache the second time"
+    );
+    let ttl = d.resolver.cached_ttl("gone.test").unwrap();
+    assert!(
+        ttl <= Duration::from_secs(60) && ttl > Duration::from_secs(50),
+        "{ttl:?}"
+    );
+    let ttl = d.resolver.cached_ttl("odd.test").unwrap();
+    assert!(ttl <= Duration::from_secs(5), "{ttl:?}");
+    let lines = wait_lines(&st.log_path, 4, ms(2000)).await;
+    let odd: Vec<&Value> = lines.iter().filter(|l| l["host"] == "odd.test").collect();
+    assert_eq!(odd[0]["verdict"], "tunnelled");
+    assert_eq!(odd[0]["reason"], "formerr");
+}
+
+#[tokio::test]
+async fn connect_takes_the_first_public_address_of_the_answer() {
+    let up = Arc::new(FakeUpstream::new(&[(
+        "mixed.test",
+        &[[127, 0, 0, 1], [10, 77, 0, 2], [8, 8, 4, 4]],
+        60,
+    )]));
+    let st = dns_stack(up).await;
+    let (_c, head) = http_connect(st.connect, "mixed.test:443").await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(st.box_dials(), vec!["8.8.4.4:443".parse().unwrap()]);
 }

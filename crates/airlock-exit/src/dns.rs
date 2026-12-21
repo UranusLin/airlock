@@ -12,37 +12,35 @@
 //!   reason) while the tunnel is not ready, even for a cached name, whatever
 //!   the query type.
 //! - Answers are cached by name with their TTL clamped to
-//!   [`ResolverOptions::min_ttl`]..[`ResolverOptions::max_ttl`] (5 s..300 s);
-//!   NXDOMAIN and empty answers too (SOA-derived TTL, else the minimum).
-//!   Upstream failures are not cached.
+//!   [`ResolverOptions::min_ttl`]..[`ResolverOptions::max_ttl`] (5 s..300 s).
+//!   Negative answers (NXDOMAIN, an empty NOERROR, an upstream FORMERR) are
+//!   cached too, with their SOA-derived TTL (else the minimum) clamped to
+//!   `min_ttl`..[`ResolverOptions::max_negative_ttl`] (5 s..60 s). Upstream
+//!   failures are not cached.
+//! - The name goes upstream byte for byte as the box sent it (no text
+//!   round trip); names over 255 octets on the wire are FORMERR.
 //! - Identical lookups in flight share one upstream query.
 //! - Every query from the box writes one flow-log line (`proto:"dns"`,
-//!   `via:"dns"`, `host` = the name, `port` 53).
+//!   `via:"dns"`, `host` = the name, `port` 53), except AAAA queries answered
+//!   with an empty NOERROR, which are only counted (`aaaa_empty` in `/state`).
+//!   Cheap refusals are aggregated by the flow log.
 //! - The same resolver serves CONNECT/SOCKS5 names ([`Resolver`]) and
 //!   remembers which name last resolved to an address, for the transparent
 //!   listener's `host`.
 //!
-//! [`serve_udp_sink`] receives every other UDP datagram from the box (the
-//! firewall redirects it to a second port) and logs it `proto:"udp"`,
-//! `refused`, `udp_not_carried`. The original destination of a redirected
-//! datagram cannot be read without privileges (`SO_ORIGINAL_DST` is TCP-only),
-//! so those lines have `ip: null` and `port: 0`.
-//!
-//! This is the only module that may use `UdpSocket` (`tests/no_direct_dial.rs`
-//! enforces it): sockets bound on the inner address that answer the sender and
-//! never connect anywhere.
+//! The UDP sockets themselves live in `udp.rs`, the only module allowed to
+//! use `UdpSocket`.
 
 use std::collections::{HashMap, VecDeque};
-use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 
-use crate::dnsmsg::{self, QCLASS_IN, QTYPE_A};
+use crate::dnsmsg::{self, QCLASS_IN, QTYPE_A, QTYPE_AAAA};
 use crate::flowlog::FlowLog;
 use crate::resolver::Resolver;
 use crate::state::{Exit, Phase};
@@ -61,6 +59,8 @@ pub struct ResolverOptions {
     pub cache_entries: usize,
     pub min_ttl: Duration,
     pub max_ttl: Duration,
+    /// Upper bound for caching a negative answer.
+    pub max_negative_ttl: Duration,
     /// UDP queries answered at the same time; beyond, SERVFAIL at once.
     pub max_queries: usize,
     /// Open DNS-over-TCP connections.
@@ -75,6 +75,7 @@ impl Default for ResolverOptions {
             cache_entries: 4096,
             min_ttl: Duration::from_secs(5),
             max_ttl: Duration::from_secs(300),
+            max_negative_ttl: Duration::from_secs(60),
             max_queries: 256,
             tcp_conns: 64,
             tcp_idle: Duration::from_secs(10),
@@ -152,10 +153,29 @@ impl TunnelResolver {
         lock(&self.cache).len()
     }
 
-    /// Resolves `name` to A records: the tunnel's refusal while it is not
-    /// ready, else the cache, else one upstream query shared by every caller
-    /// asking for the same name meanwhile. The flag says "from the cache".
-    async fn lookup_a(&self, name: &str) -> (Outcome, bool) {
+    /// How long `name` (text form) stays cached from now, if it is.
+    pub fn cached_ttl(&self, name: &str) -> Option<Duration> {
+        lock(&self.cache)
+            .get(name)
+            .map(|r| r.expires.saturating_duration_since(Instant::now()))
+    }
+
+    /// The flow log this resolver writes to.
+    pub fn log(&self) -> &Arc<FlowLog> {
+        &self.log
+    }
+
+    /// UDP queries answered at the same time.
+    pub fn max_queries(&self) -> usize {
+        self.opts.max_queries.max(1)
+    }
+
+    /// Resolves `name` (text form, the cache key) to A records, sending
+    /// `wire` (the same name in wire form) upstream: the tunnel's refusal
+    /// while it is not ready, else the cache, else one upstream query shared
+    /// by every caller asking for the same name meanwhile. The flag says
+    /// "from the cache".
+    async fn lookup_a(&self, name: &str, wire: &[u8]) -> (Outcome, bool) {
         if self.exit.phase() != Phase::Ready {
             return (Err(self.exit.phase().refusal()), false);
         }
@@ -176,8 +196,9 @@ impl TunnelResolver {
                     // the others, and the cache still fills.
                     if let Some(me) = self.me.upgrade() {
                         let name = name.to_string();
+                        let wire = wire.to_vec();
                         tokio::spawn(async move {
-                            let out = me.fetch(&name).await;
+                            let out = me.fetch(&name, &wire).await;
                             if let Ok(r) = &out {
                                 me.remember(&name, r);
                             }
@@ -196,10 +217,10 @@ impl TunnelResolver {
         (out, false)
     }
 
-    /// One upstream query for `name`, built by the exit (never the box's
-    /// packet).
-    async fn fetch(&self, name: &str) -> Outcome {
-        let query = dnsmsg::build_query(name, QTYPE_A);
+    /// One upstream query for `name`, built by the exit around the name's
+    /// wire form (never the rest of the box's packet).
+    async fn fetch(&self, name: &str, wire: &[u8]) -> Outcome {
+        let query = dnsmsg::build_query_wire(0, wire, QTYPE_A);
         let resp = match self.upstream.exchange(&query).await {
             Ok(r) => r,
             Err(e) => {
@@ -219,17 +240,21 @@ impl TunnelResolver {
                 return Err("upstream_failed");
             }
         };
-        if a.rcode != dnsmsg::RCODE_NOERROR && a.rcode != dnsmsg::RCODE_NXDOMAIN {
-            tracing::warn!(name, rcode = a.rcode, "DNS upstream answered an error");
-            return Err("upstream_failed");
-        }
-        let ttl = if a.addrs.is_empty() {
-            a.negative_ttl
+        let negative = match a.rcode {
+            dnsmsg::RCODE_NOERROR => a.addrs.is_empty(),
+            dnsmsg::RCODE_NXDOMAIN | dnsmsg::RCODE_FORMERR => true,
+            _ => {
+                tracing::warn!(name, rcode = a.rcode, "DNS upstream answered an error");
+                return Err("upstream_failed");
+            }
+        };
+        let (ttl, max) = if negative {
+            (a.negative_ttl, self.opts.max_negative_ttl)
         } else {
-            a.ttl
+            (a.ttl, self.opts.max_ttl)
         };
         let ttl = Duration::from_secs(u64::from(ttl.unwrap_or(0)))
-            .clamp(self.opts.min_ttl, self.opts.max_ttl);
+            .clamp(self.opts.min_ttl, max.max(self.opts.min_ttl));
         Ok(Resolved {
             rcode: a.rcode,
             addrs: a.addrs.iter().map(|(ip, _)| *ip).collect(),
@@ -273,7 +298,6 @@ impl TunnelResolver {
     /// Answers one DNS message from the box and logs it. `None`: not even a
     /// header to answer.
     pub async fn answer(&self, packet: &[u8]) -> Option<Vec<u8>> {
-        let t0 = Instant::now();
         let mut flow = self.log.begin("dns", "dns");
         flow.set_port(53);
         let q = match dnsmsg::parse_query(packet) {
@@ -299,17 +323,28 @@ impl TunnelResolver {
         if self.exit.phase() != Phase::Ready {
             return refuse(flow, dnsmsg::RCODE_SERVFAIL, self.exit.phase().refusal());
         }
+        // Fail closed: nothing crosses while the flow log cannot record it.
+        if self.log.is_full() {
+            return refuse(flow, dnsmsg::RCODE_SERVFAIL, "flowlog_full");
+        }
         if q.opcode != 0 {
             return refuse(flow, dnsmsg::RCODE_NOTIMP, "opcode_not_supported");
         }
         if q.qclass != QCLASS_IN {
             return refuse(flow, dnsmsg::RCODE_REFUSED, "class_not_carried");
         }
+        if q.qtype == QTYPE_AAAA {
+            // Every getaddrinfo asks for AAAA next to A. The empty NOERROR
+            // costs nothing and carries nothing: counted, not logged.
+            flow.discard();
+            self.log.bump("aaaa_empty");
+            return Some(dnsmsg::build_response(&q, dnsmsg::RCODE_NOERROR, &[]));
+        }
         if q.qtype != QTYPE_A {
-            // AAAA and every other type: an empty NOERROR, nothing crosses.
+            // Every other type: an empty NOERROR, nothing crosses.
             return refuse(flow, dnsmsg::RCODE_NOERROR, "type_not_carried");
         }
-        let (out, cached) = self.lookup_a(&q.name).await;
+        let (out, cached) = self.lookup_a(&q.name, &q.wire_name).await;
         let r = match out {
             Ok(r) => r,
             Err(reason) => return refuse(flow, dnsmsg::RCODE_SERVFAIL, reason),
@@ -320,6 +355,8 @@ impl TunnelResolver {
         flow.set_ip(r.addrs.first().map(|ip| ip.to_string()));
         let reason = if r.rcode == dnsmsg::RCODE_NXDOMAIN {
             Some("nxdomain")
+        } else if r.rcode == dnsmsg::RCODE_FORMERR {
+            Some("formerr")
         } else if r.addrs.is_empty() {
             Some("no_a_record")
         } else if cached {
@@ -327,22 +364,38 @@ impl TunnelResolver {
         } else {
             None
         };
-        flow.tunnelled(
-            reason,
-            t0.elapsed().as_millis() as u64,
-            packet.len() as u64,
-            resp.len() as u64,
-        );
+        flow.answered(reason, packet.len() as u64, resp.len() as u64);
         Some(resp)
+    }
+
+    /// The answer to a UDP query that arrived while every slot was busy:
+    /// SERVFAIL (if it has a question) and a `too_many_queries` line.
+    pub fn refuse_busy(&self, packet: &[u8]) -> Option<Vec<u8>> {
+        let mut flow = self.log.begin("dns", "dns");
+        flow.set_port(53);
+        let resp = dnsmsg::parse_query(packet).ok().map(|q| {
+            flow.set_host(Some(q.name.clone()));
+            dnsmsg::build_response(&q, dnsmsg::RCODE_SERVFAIL, &[])
+        });
+        flow.set_bytes(
+            packet.len() as u64,
+            resp.as_ref().map_or(0, |r| r.len()) as u64,
+        );
+        flow.refuse("too_many_queries");
+        resp
     }
 }
 
 impl Resolver for TunnelResolver {
-    fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Ipv4Addr, String>> {
+    fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Vec<Ipv4Addr>, String>> {
         Box::pin(async move {
-            match self.lookup_a(host).await.0 {
+            let Some(wire) = dnsmsg::encode_name(host) else {
+                return Err("bad_request".into());
+            };
+            match self.lookup_a(host, &wire).await.0 {
                 Ok(r) if r.rcode == dnsmsg::RCODE_NXDOMAIN => Err("nxdomain".into()),
-                Ok(r) => r.addrs.first().copied().ok_or_else(|| "no_a_record".into()),
+                Ok(r) if r.addrs.is_empty() => Err("no_a_record".into()),
+                Ok(r) => Ok(r.addrs),
                 Err(reason) => Err(reason.into()),
             }
         })
@@ -350,47 +403,6 @@ impl Resolver for TunnelResolver {
 
     fn name_for(&self, ip: Ipv4Addr) -> Option<String> {
         lock(&self.names).by_ip.get(&ip).cloned()
-    }
-}
-
-/// Binds a UDP socket for [`serve_udp`] or [`serve_udp_sink`].
-pub async fn bind_udp(addr: SocketAddr) -> io::Result<UdpSocket> {
-    UdpSocket::bind(addr).await
-}
-
-/// DNS over UDP: one task per datagram, the answer goes back to the sender.
-pub async fn serve_udp(sock: UdpSocket, r: Arc<TunnelResolver>) {
-    let sock = Arc::new(sock);
-    let limit = Arc::new(Semaphore::new(r.opts.max_queries.max(1)));
-    let mut buf = vec![0u8; 4096];
-    loop {
-        let (n, peer) = match sock.recv_from(&mut buf).await {
-            Ok(x) => x,
-            Err(e) => {
-                tracing::warn!(error = %e, "DNS UDP receive failed");
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                continue;
-            }
-        };
-        let packet = buf[..n].to_vec();
-        let Ok(permit) = limit.clone().try_acquire_owned() else {
-            let mut flow = r.log.begin("dns", "dns");
-            flow.set_port(53);
-            if let Ok(q) = dnsmsg::parse_query(&packet) {
-                flow.set_host(Some(q.name.clone()));
-                let resp = dnsmsg::build_response(&q, dnsmsg::RCODE_SERVFAIL, &[]);
-                let _ = sock.send_to(&resp, peer).await;
-            }
-            flow.refuse("too_many_queries");
-            continue;
-        };
-        let (sock, r) = (sock.clone(), r.clone());
-        tokio::spawn(async move {
-            if let Some(resp) = r.answer(&packet).await {
-                let _ = sock.send_to(&resp, peer).await;
-            }
-            drop(permit);
-        });
     }
 }
 
@@ -445,46 +457,5 @@ async fn handle_tcp(mut s: TcpStream, r: Arc<TunnelResolver>) {
         if s.write_all(&out).await.is_err() {
             return;
         }
-    }
-}
-
-/// Lines per second the UDP sink writes; datagrams beyond are counted and
-/// reported in the exit's own log, not the flow log.
-const SINK_LINES_PER_SEC: u32 = 20;
-
-/// Every non-DNS UDP datagram from the box: dropped (never answered, never
-/// sent on) and logged `proto:"udp"`, `refused`, `udp_not_carried`.
-pub async fn serve_udp_sink(sock: UdpSocket, log: Arc<FlowLog>) {
-    let mut buf = vec![0u8; 2048];
-    let mut window = Instant::now();
-    let (mut lines, mut suppressed) = (0u32, 0u64);
-    loop {
-        let n = match sock.recv_from(&mut buf).await {
-            Ok((n, _)) => n,
-            Err(e) => {
-                tracing::warn!(error = %e, "UDP sink receive failed");
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                continue;
-            }
-        };
-        if window.elapsed() >= Duration::from_secs(1) {
-            if suppressed > 0 {
-                tracing::warn!(
-                    suppressed,
-                    "UDP datagrams refused without a flow line (rate limit)"
-                );
-            }
-            window = Instant::now();
-            lines = 0;
-            suppressed = 0;
-        }
-        if lines >= SINK_LINES_PER_SEC {
-            suppressed += 1;
-            continue;
-        }
-        lines += 1;
-        let mut flow = log.begin("udp", "transparent");
-        flow.set_bytes(n as u64, 0);
-        flow.refuse("udp_not_carried");
     }
 }

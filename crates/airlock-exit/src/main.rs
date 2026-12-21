@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use airlock_exit::config::{Config, ControlAddr};
 use airlock_exit::dns::{self, ResolverOptions, TunnelResolver};
-use airlock_exit::doh::{DohClient, DohOptions, TlsWrap};
+use airlock_exit::doh::{DohClient, DohOptions, DohProbe, TlsWrap};
 use airlock_exit::flowlog::FlowLog;
 use airlock_exit::listen::{self, ConnLimit, Ctx, OrigDst};
 use airlock_exit::state::Exit;
 use airlock_exit::tunnel::NymFactory;
-use airlock_exit::{control, tunnel::TunnelFactory};
+use airlock_exit::{control, tunnel::TunnelFactory, udp};
 use tokio::net::TcpListener;
 
 fn main() {
@@ -77,7 +77,12 @@ async fn run() -> Result<(), String> {
         cfg.flowlog_max_bytes,
     )
     .map_err(|e| format!("flow log {:?}: {e}", cfg.flow_log))?;
-    let exit = Exit::with_options(factory.clone(), cfg.exit_options());
+    // Readiness and watchdog probes exchange data: TLS and one DoH query
+    // through the tunnel (a tunnel can pass a TCP handshake and carry
+    // nothing).
+    let tls: Arc<TlsWrap> = Arc::new(TlsWrap::new()?);
+    let prober = Arc::new(DohProbe::new(cfg.doh_servers.clone(), tls.clone()));
+    let exit = Exit::with_prober(factory.clone(), cfg.exit_options(), prober);
 
     let bind = |what: &'static str, addr| async move {
         TcpListener::bind(addr)
@@ -88,10 +93,10 @@ async fn run() -> Result<(), String> {
     let connect = bind("connect", cfg.connect_listen).await?;
     let socks = bind("socks5", cfg.socks_listen).await?;
     let dns_tcp = bind("dns", cfg.dns_listen).await?;
-    let dns_udp = dns::bind_udp(cfg.dns_listen)
+    let dns_udp = udp::bind(cfg.dns_listen)
         .await
         .map_err(|e| format!("dns listener on udp {}: {e}", cfg.dns_listen))?;
-    let udp_sink = dns::bind_udp(cfg.udp_sink_listen)
+    let udp_sink = udp::bind(cfg.udp_sink_listen)
         .await
         .map_err(|e| format!("udp sink on {}: {e}", cfg.udp_sink_listen))?;
 
@@ -99,7 +104,7 @@ async fn run() -> Result<(), String> {
     let doh = DohClient::new(
         exit.clone(),
         cfg.doh_servers.clone(),
-        Arc::new(TlsWrap::new()?),
+        tls.clone(),
         DohOptions {
             attempt_timeout: cfg.doh_timeout,
             ..DohOptions::default()
@@ -176,9 +181,9 @@ async fn run() -> Result<(), String> {
     tokio::spawn(listen::serve_transparent(transparent, ctx.clone(), orig));
     tokio::spawn(listen::serve_connect(connect, ctx.clone()));
     tokio::spawn(listen::serve_socks5(socks, ctx.clone()));
-    tokio::spawn(dns::serve_udp(dns_udp, resolver.clone()));
+    tokio::spawn(udp::serve_dns(dns_udp, resolver.clone()));
     tokio::spawn(dns::serve_tcp(dns_tcp, resolver.clone()));
-    tokio::spawn(dns::serve_udp_sink(udp_sink, log.clone()));
+    tokio::spawn(udp::serve_sink(udp_sink, log.clone()));
     tokio::spawn(doh.keep_warm());
 
     shutdown_signal().await;

@@ -6,15 +6,43 @@
 //! failure or stop without relying on the tunnel's streams to error. A build
 //! that completes after its generation ended is shut down and discarded.
 
+use std::collections::BTreeMap;
 use std::net::SocketAddrV4;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
-use crate::tunnel::{Tunnel, TunnelFactory};
+use crate::tunnel::{BoxFuture, Tunnel, TunnelFactory};
+
+/// How a tunnel is probed: before it goes `ready`, and by the watchdog.
+/// Works on a bare tunnel (the readiness probe runs before the tunnel is
+/// installed, so no lease exists yet). `Ok` only if data crossed both ways.
+pub trait Prober: Send + Sync {
+    fn probe<'a>(&'a self, tunnel: &'a dyn Tunnel) -> BoxFuture<'a, Result<(), String>>;
+}
+
+/// A TCP handshake to `target` through the tunnel, closed at once. Tests use
+/// it; the binary probes with a DNS-over-HTTPS query (`doh::DohProbe`),
+/// because a tunnel can pass a handshake while carrying no data.
+pub struct TcpProbe(pub SocketAddrV4);
+
+impl Prober for TcpProbe {
+    fn probe<'a>(&'a self, tunnel: &'a dyn Tunnel) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let mut stream = tunnel
+                .tcp_connect(self.0)
+                .await
+                .map_err(|e| format!("{e:?}"))?;
+            use tokio::io::AsyncWriteExt;
+            let _ = tokio::time::timeout(Duration::from_secs(1), stream.shutdown()).await;
+            Ok(())
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -49,6 +77,11 @@ impl Phase {
 /// | `probes_failed` | number | failed health probes since start |
 /// | `last_probe_ms` | number \| null | duration of the most recent probe (success or failure); null before the first |
 /// | `flowlog_errors` | number | flow-log lines that could not be written to the file (filled in by the control endpoint) |
+/// | `generation` | number | bumped by every lifecycle change (build, stop, failure); a new value means a different tunnel |
+/// | `flowlog_full` | bool | the flow-log file reached its cap; new box connections and DNS queries are refused `flowlog_full` |
+/// | `flowlog_dropped` | number | lines not written to the file because it was full |
+/// | `suppressed` | object | cheap refusals not written individually, by reason (counted in summary lines) |
+/// | `aaaa_empty` | number | AAAA queries answered with an empty NOERROR (no flow line) |
 #[derive(Clone, Debug, Serialize)]
 pub struct StateView {
     pub state: &'static str,
@@ -61,6 +94,11 @@ pub struct StateView {
     pub probes_failed: u64,
     pub last_probe_ms: Option<u64>,
     pub flowlog_errors: u64,
+    pub generation: u64,
+    pub flowlog_full: bool,
+    pub flowlog_dropped: u64,
+    pub suppressed: BTreeMap<String, u64>,
+    pub aaaa_empty: u64,
 }
 
 /// Health probing and automatic recovery.
@@ -68,9 +106,10 @@ pub struct StateView {
 pub struct ExitOptions {
     /// Time between probes while ready; `None` disables probing.
     pub probe_interval: Option<Duration>,
-    /// Limit for one probe connection.
+    /// Limit for one probe (readiness or watchdog).
     pub probe_timeout: Duration,
-    /// Where a probe connects through the tunnel.
+    /// Where the default probe ([`TcpProbe`]) connects through the tunnel;
+    /// unused when a [`Prober`] is given.
     pub probe_target: SocketAddrV4,
     /// Consecutive failed probes that fail the tunnel.
     pub probe_failures: u32,
@@ -168,11 +207,15 @@ struct Inner {
     probes_ok: u64,
     probes_failed: u64,
     last_probe_ms: Option<u64>,
+    /// The build running now (first build or a rebuild loop), aborted by a
+    /// new `start` or a `stop`.
+    build_task: Option<AbortHandle>,
 }
 
 pub struct Exit {
     factory: Arc<dyn TunnelFactory>,
     opts: ExitOptions,
+    prober: Arc<dyn Prober>,
     inner: Mutex<Inner>,
     phase_tx: watch::Sender<Phase>,
 }
@@ -184,11 +227,22 @@ impl Exit {
         Self::with_options(factory, ExitOptions::manual())
     }
 
+    /// Probes with [`TcpProbe`] to `opts.probe_target`.
     pub fn with_options(factory: Arc<dyn TunnelFactory>, opts: ExitOptions) -> Arc<Self> {
+        let prober = Arc::new(TcpProbe(opts.probe_target));
+        Self::with_prober(factory, opts, prober)
+    }
+
+    pub fn with_prober(
+        factory: Arc<dyn TunnelFactory>,
+        opts: ExitOptions,
+        prober: Arc<dyn Prober>,
+    ) -> Arc<Self> {
         let (phase_tx, _) = watch::channel(Phase::Connecting);
         Arc::new(Exit {
             factory,
             opts,
+            prober,
             inner: Mutex::new(Inner {
                 phase: Phase::Connecting,
                 generation: 0,
@@ -201,6 +255,7 @@ impl Exit {
                 probes_ok: 0,
                 probes_failed: 0,
                 last_probe_ms: None,
+                build_task: None,
             }),
             phase_tx,
         })
@@ -215,26 +270,29 @@ impl Exit {
         self.phase_tx.send_replace(phase);
     }
 
-    /// Starts building a tunnel unless one is ready or a build is running.
+    /// Starts building a tunnel unless one is ready. A build still running
+    /// (a hung first build, or a rebuild loop) is cancelled and replaced.
     /// Returns true if a build was started. The tunnel goes ready only after
     /// a probe through it has succeeded.
     pub fn start(self: &Arc<Self>) -> bool {
-        let generation = {
-            let mut inner = self.lock();
-            let building = inner.phase == Phase::Connecting && inner.generation > 0;
-            if inner.phase == Phase::Ready || building {
-                return false;
-            }
-            inner.generation += 1;
-            inner.attempt_started = Instant::now();
-            inner.setup_ms = None;
-            inner.first_probe_ms = None;
-            inner.error = None;
-            self.set_phase(&mut inner, Phase::Connecting);
-            inner.generation
-        };
+        let mut inner = self.lock();
+        if inner.phase == Phase::Ready {
+            return false;
+        }
+        if let Some(old) = inner.build_task.take() {
+            tracing::info!("a new start cancels the build in progress");
+            old.abort();
+        }
+        inner.generation += 1;
+        inner.attempt_started = Instant::now();
+        inner.setup_ms = None;
+        inner.first_probe_ms = None;
+        inner.error = None;
+        self.set_phase(&mut inner, Phase::Connecting);
+        let generation = inner.generation;
         let me = self.clone();
-        tokio::spawn(async move { me.first_build(generation).await });
+        let task = tokio::spawn(async move { me.first_build(generation).await });
+        inner.build_task = Some(task.abort_handle());
         true
     }
 
@@ -272,7 +330,7 @@ impl Exit {
                 tracing::error!(generation, error = %e, "tunnel build failed");
                 inner.error = Some(e);
                 self.set_phase(&mut inner, Phase::Failed);
-                self.spawn_recovery(generation);
+                self.spawn_recovery_locked(&mut inner, generation);
             }
             Attempt::Superseded => {}
         }
@@ -354,22 +412,22 @@ impl Exit {
         inner.generation == generation && inner.phase == Phase::Ready
     }
 
-    /// One probe: a connection through `tunnel` to the probe target, closed
-    /// at once. Counted in the state; never written to the flow log.
+    /// One probe through `tunnel` with the [`Prober`], limited to
+    /// `probe_timeout`. Counted in the state; never written to the flow log.
     async fn probe(&self, tunnel: &dyn Tunnel) -> (bool, u64) {
         let t0 = Instant::now();
-        let attempt = tokio::time::timeout(
-            self.opts.probe_timeout,
-            tunnel.tcp_connect(self.opts.probe_target),
-        )
-        .await;
+        let attempt =
+            tokio::time::timeout(self.opts.probe_timeout, self.prober.probe(tunnel)).await;
         let ok = match attempt {
-            Ok(Ok(mut stream)) => {
-                use tokio::io::AsyncWriteExt;
-                let _ = tokio::time::timeout(Duration::from_secs(1), stream.shutdown()).await;
-                true
+            Ok(Ok(())) => true,
+            Ok(Err(e)) => {
+                tracing::debug!(error = %e, "probe failed");
+                false
             }
-            _ => false,
+            Err(_) => {
+                tracing::debug!("probe timed out");
+                false
+            }
         };
         let took = t0.elapsed().as_millis() as u64;
         let mut inner = self.lock();
@@ -412,12 +470,24 @@ impl Exit {
         }
     }
 
-    fn spawn_recovery(self: &Arc<Self>, generation: u64) {
+    /// One probe on demand through the ready tunnel (`POST /probe`):
+    /// `(ok, ms, generation)`, or `None` when no tunnel is ready. Counted like
+    /// any probe; it does not feed the watchdog's count of failures.
+    pub async fn probe_now(&self) -> Option<(bool, u64, u64)> {
+        let lease = self.acquire().ok()?;
+        let (ok, ms) = self.probe(lease.tunnel.as_ref()).await;
+        Some((ok, ms, lease.generation))
+    }
+
+    /// Starts the rebuild loop. Called with the lock held (`inner`), so the
+    /// loop's abort handle is recorded before anyone can replace it.
+    fn spawn_recovery_locked(self: &Arc<Self>, inner: &mut Inner, generation: u64) {
         if self.opts.backoff.is_empty() {
             return;
         }
         let me = self.clone();
-        tokio::spawn(async move { me.recover(generation).await });
+        let task = tokio::spawn(async move { me.recover(generation).await });
+        inner.build_task = Some(task.abort_handle());
     }
 
     /// After a failure (not a stop): rebuild with backoff, and go ready only
@@ -494,7 +564,8 @@ impl Exit {
             inner.error = Some(reason.to_string());
             inner.cut.fire("tunnel_failed");
             self.set_phase(&mut inner, Phase::Failed);
-            self.spawn_recovery(inner.generation);
+            let g = inner.generation;
+            self.spawn_recovery_locked(&mut inner, g);
             inner.tunnel.take()
         };
         if let Some(t) = tunnel {
@@ -515,6 +586,9 @@ impl Exit {
             let mut inner = self.lock();
             inner.generation += 1;
             inner.error = Some("stopped".into());
+            if let Some(b) = inner.build_task.take() {
+                b.abort();
+            }
             inner.cut.fire(reason);
             self.set_phase(&mut inner, Phase::Stopped);
             inner.tunnel.take()
@@ -568,6 +642,11 @@ impl Exit {
             probes_failed: inner.probes_failed,
             last_probe_ms: inner.last_probe_ms,
             flowlog_errors: 0,
+            generation: inner.generation,
+            flowlog_full: false,
+            flowlog_dropped: 0,
+            suppressed: BTreeMap::new(),
+            aaaa_empty: 0,
         }
     }
 
