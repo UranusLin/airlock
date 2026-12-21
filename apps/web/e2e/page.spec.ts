@@ -51,6 +51,10 @@ for (const width of [390, 1440]) {
     const row = page.locator('.evidence-row:not([hidden])').first();
     await expect(row).toBeVisible();
     await row.screenshot({ path: join(SHOTS, `evidence-${width}.png`) });
+    // every row's evidence open: still no horizontal page scroll
+    const show = page.getByRole('button', { name: 'Show evidence' });
+    while ((await show.count()) > 0) await show.first().click();
+    await expect(page.getByRole('button', { name: 'Show evidence' })).toHaveCount(0);
     const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow2).toBeLessThanOrEqual(0);
     expect(problems).toEqual([]);

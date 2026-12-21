@@ -115,6 +115,8 @@ export interface TimelineSample {
   detectS: number | null;
   recoverS: number | null;
   relaysDropped: number | null;
+  /** flow ids of the relays cut, where the run records them */
+  relayIds: number[];
   byPhase: Record<string, Record<string, number>> | null;
 }
 

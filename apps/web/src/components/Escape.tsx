@@ -48,7 +48,7 @@ function CellView({ cell, mode, known }: { cell: Cell; mode: ModeId; known: Read
   const why = cell.status === 'not_attempted' || cell.status === 'skipped' ? cell.detail : null;
   return (
     <>
-      <span className="cell-mode" aria-hidden="true">
+      <span className="cell-mode">
         {MODE_LABEL[mode]}
       </span>
       <StatusMark status={cell.status} />

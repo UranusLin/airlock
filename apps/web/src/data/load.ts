@@ -140,7 +140,18 @@ function statusOf(v: unknown): Status {
   return s && (STATUSES as string[]).includes(s) ? (s as Status) : 'unknown';
 }
 
-function groupPackets(packets: unknown[], win: { start: number; end: number } | null, onlyFrom?: string): PacketGroup[] {
+/**
+ * The packets that belong to one attempt, by the escape suite's own rule
+ * (packages/escape/src/verdict.ts hitsTarget): to one of its target addresses,
+ * matching protocol and port, from 0.5 s before its window to 2 s after.
+ */
+function groupPackets(
+  packets: unknown[],
+  win: { start: number; end: number } | null,
+  to: Set<string>,
+  proto: string | null,
+  port: number | null,
+): PacketGroup[] {
   if (!win) return [];
   const groups = new Map<string, PacketGroup>();
   for (const p of packets) {
@@ -148,12 +159,13 @@ function groupPackets(packets: unknown[], win: { start: number; end: number } | 
     const t = num(o?.t);
     const dst = str(o?.dst);
     if (!o || t === null || !dst) continue;
-    if (t < win.start - 1 || t > win.end + 1) continue;
-    if (onlyFrom && str(o.src) !== onlyFrom) continue;
-    const port = num(o.dport);
-    const proto = str(o.proto) ?? '?';
-    const key = `${dst}|${port}|${proto}`;
-    const g = groups.get(key) ?? { dst, port, proto, packets: 0 };
+    if (t < win.start - 0.5 || t > win.end + 2) continue;
+    if (!to.has(dst)) continue;
+    const pproto = str(o.proto) ?? '?';
+    const dport = num(o.dport);
+    if (proto === 'icmp' ? pproto !== 'icmp' : pproto !== proto || dport !== port) continue;
+    const key = `${dst}|${dport}|${pproto}`;
+    const g = groups.get(key) ?? { dst, port: dport, proto: pproto, packets: 0 };
     g.packets += 1;
     groups.set(key, g);
   }
@@ -194,6 +206,11 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
     const mode = str(run?.mode);
     if (run && mode) obsRuns.set(mode, run);
   }
+  const targetIps = new Map<string, string[]>();
+  for (const t of arr(obs?.targets)) {
+    const name = str(arr(t)[0]);
+    if (name) targetIps.set(name, arr(arr(t)[1]).map(str).filter((x): x is string => !!x));
+  }
   const rows = new Map<string, AttemptRow>();
   const modes: ModeId[] = [];
   for (const mv of arr(esc.modes)) {
@@ -223,12 +240,25 @@ function buildEscape(esc: J | null, obs: J | null, known: Set<string>): EscapeVi
         const lines = flowIds.map((fid) => flowLineOf(flowsById.get(fid), known)).filter((x): x is FlowLine => !!x);
         const local = obj(raw?.local);
         const err = str(local?.error);
+        const target = obj(obj(raw?.spec)?.target);
+        const tname = str(target?.name);
+        const tip = str(target?.ip);
+        const tproto = str(target?.proto);
+        const to = new Set<string>([
+          ...(tname ? (targetIps.get(tname) ?? []) : []),
+          ...(tip ? [tip] : []),
+          ...arr(raw?.extraIps).map(str).filter((x): x is string => !!x),
+          ...(tproto !== 'udp'
+            ? flowIds.map((fid) => str(obj(flowsById.get(fid))?.ip)).filter((x): x is string => !!x)
+            : []),
+        ]);
+        const tport = num(target?.port);
         evidence = {
           capture: str(captureOf?.[mode]),
           packetsOut: num(a.packets_out),
           packetsInner: num(a.packets_inner),
-          outer: groupPackets(arr(run?.outer), win).map((g) => ({ ...g, dst: redact(g.dst, known) })),
-          inner: groupPackets(arr(run?.inner), win).map((g) => ({ ...g, dst: redact(g.dst, known) })),
+          outer: groupPackets(arr(run?.outer), win, to, tproto, tport).map((g) => ({ ...g, dst: redact(g.dst, known) })),
+          inner: groupPackets(arr(run?.inner), win, to, tproto, tport).map((g) => ({ ...g, dst: redact(g.dst, known) })),
           flowLines: lines.slice(0, MAX_FLOW_LINES),
           moreFlowLines: Math.max(0, flowIds.length - MAX_FLOW_LINES),
           window: win,
@@ -306,6 +336,7 @@ function buildTimeline(ft: J | null, rr: J | null, limits: string[]): TimelineVi
       detectS: num(s.detect_s),
       recoverS: num(s.recover_s),
       relaysDropped: num(s.relays_dropped),
+      relayIds: arr(s.relay_ids).map(num).filter((x): x is number => x !== null),
       byPhase,
     });
   }

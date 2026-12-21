@@ -36,7 +36,8 @@ function Strip({ s, max, bound, index }: { s: TimelineSample; max: number; bound
         <span className="strip-name">Sample {s.sample}</span>
         <span className="strip-facts">
           blackhole at {utc(s.blackholeAt)}; declared failed after <strong>{n(detect, ' s')}</strong>; relays dropped{' '}
-          <strong>{n(s.relaysDropped)}</strong>; a request completed again <strong>{n(s.recoverS, ' s')}</strong> after the
+          <strong>{n(s.relaysDropped)}</strong>
+          {s.relayIds.length ? ` (flow ${s.relayIds.join(', ')})` : ''}; a request completed again <strong>{n(s.recoverS, ' s')}</strong> after the
           blackhole was lifted
         </span>
       </div>

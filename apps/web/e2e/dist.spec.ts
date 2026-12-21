@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { findIpv4 } from '../src/data/ip.ts';
 import { resolveRunDir } from '../src/data/load.ts';
@@ -17,6 +17,13 @@ function files(dir: string): string[] {
     return statSync(p).isDirectory() ? files(p) : [p];
   });
 }
+
+test('the build is of the run runs/latest points at', () => {
+  const { runId, dir } = resolveRunDir(RUNS);
+  const built = join(DIST, 'runs', runId, 'escape.json');
+  expect(existsSync(built), `dist has no runs/${runId}: rebuild`).toBe(true);
+  expect(readFileSync(built, 'utf8')).toBe(readFileSync(join(dir, 'escape.json'), 'utf8'));
+});
 
 test('the built page shows no IPv4 address that is not in the run files', () => {
   const { dir } = resolveRunDir(RUNS);

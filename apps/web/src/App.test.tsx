@@ -60,6 +60,7 @@ describe('replay', () => {
     const dir = fixture((d) => {
       editJson(d, 'escape.json', (j) => {
         const a = j.modes[0].attempts[0];
+        a.seen_ip = '203.0.113.7';
         a.detail = `${a.detail}; local address ${leak}`;
         a.program_error = `connect from ${leak} failed`;
       });
@@ -92,17 +93,43 @@ describe('replay', () => {
   });
 });
 
+describe('evidence', () => {
+  it('shows the same packet counts as escape.json for every attempt and column', () => {
+    const data = loadLatest(RUNS);
+    for (const row of data.escape!.rows) {
+      for (const [mode, cell] of Object.entries(row.cells)) {
+        const e = cell!.evidence;
+        if (!e) continue;
+        const out = e.outer.reduce((a, g) => a + g.packets, 0);
+        const inner = e.inner.reduce((a, g) => a + g.packets, 0);
+        expect(out, `${mode} ${row.id} outside`).toBe(e.packetsOut ?? 0);
+        if (e.packetsInner !== null) expect(inner, `${mode} ${row.id} inner`).toBe(e.packetsInner);
+      }
+    }
+  });
+});
+
 describe('agent', () => {
   it('renders skipped steps as skipped with the reason', () => {
-    const data = loadLatest(RUNS);
-    render(<App data={data} />);
-    const skipped = data.agent!.steps.filter((s) => s.status === 'skipped');
-    expect(skipped.length).toBeGreaterThan(0);
-    for (const s of skipped) {
-      const el = screen.getByTestId(`agent-${s.step}`);
-      expect(el.textContent).toMatch(/skipped/i);
-      expect(el.textContent).toContain(s.reason!);
-      expect(el.querySelector('a[href*="/tx/"]')).toBeNull();
+    // forced in a fixture, so the test holds for a run made with a key too
+    const dir = fixture((d) =>
+      editJson(d, 'agent.json', (j) => {
+        j.steps[0] = { ...j.steps[0], status: 'skipped', reason: 'no key', skipped: 'no key', tx: null };
+      }),
+    );
+    try {
+      const data = loadRunDir('fixture', dir);
+      render(<App data={data} />);
+      const skipped = data.agent!.steps.filter((s) => s.status === 'skipped');
+      expect(skipped.length).toBeGreaterThan(0);
+      for (const s of skipped) {
+        const el = screen.getByTestId(`agent-${s.step}`);
+        expect(el.textContent).toMatch(/skipped/i);
+        expect(el.textContent).toContain(s.reason!);
+        expect(el.querySelector('a[href*="/tx/"]')).toBeNull();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -111,7 +138,7 @@ describe('agent', () => {
     const dir = fixture((d) =>
       editJson(d, 'agent.json', (j) => {
         for (const s of j.steps) s.tx = null;
-        j.steps.push({ step: 'pay', status: 'ok', reason: null, tx: hash, chain: 97, ms: 10, flow_ids: [] });
+        j.steps.push({ step: 'pay-fixture', status: 'ok', reason: null, tx: hash, chain: 97, ms: 10, flow_ids: [] });
       }),
     );
     try {
@@ -160,16 +187,17 @@ describe('missing files', () => {
   it('tolerates samples and summaries with missing optional fields', () => {
     const dir = fixture((d) => {
       editJson(d, 'failure-timeline.json', (j) => {
-        delete j.samples[0].recovered_at;
-        delete j.samples[0].recover_s;
-        delete j.samples[1].relays_dropped;
+        const [a, b] = j.samples ?? [];
+        if (a) delete a.recovered_at, delete a.recover_s;
+        if (b) delete b.relays_dropped;
       });
       editJson(d, 'escape.json', (j) => {
-        delete j.summary['guard-doc'].detected;
+        if (j.summary?.['guard-doc']) delete j.summary['guard-doc'].detected;
         delete j.capture;
       });
       editJson(d, 'latency.json', (j) => {
-        delete j.flows[0].mixnet.median_ms;
+        const f = (j.flows ?? []).find((x: any) => x.mixnet);
+        if (f) delete f.mixnet.median_ms;
         delete j.settings;
       });
     });
