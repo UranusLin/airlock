@@ -595,6 +595,18 @@ function errorAnswer(result: unknown): string | null {
 
 const firstLine = (e: string | null | undefined): string => (e ?? '').split('\n')[0]!.slice(0, 200);
 
+/** The error most of a call's tries ended with (the first such on a tie): one try's transport error does not hide the answer the others got. */
+function commonError(attempts: unknown[]): string {
+  const counts = new Map<string, number>();
+  for (const a of attempts) {
+    const e = firstLine(str(obj(a)?.error));
+    if (e) counts.set(e, (counts.get(e) ?? 0) + 1);
+  }
+  let best = '';
+  for (const [e, n] of counts) if (n > (counts.get(best) ?? 0)) best = e;
+  return best;
+}
+
 /**
  * The evidence step's parts: the anchor on 97 (required), the anchor on 5611
  * and the Greenfield upload (extras). Judged from the calls as well as the
@@ -615,7 +627,7 @@ function partsOf(s: J, known: Set<string>): StepPart[] {
     let why = str(a.reason);
     if (!done && !why) {
       const bad = [...calls].reverse().find((c) => String(c.chain) === id && c.ok === false);
-      const err = bad ? firstLine(str(obj(arr(bad.attempts).at(-1))?.error)) : '';
+      const err = bad ? commonError(arr(bad.attempts)) : '';
       why = bad ? `${str(bad.name)} failed${err ? `: ${err}` : ''}` : 'not recorded why';
     }
     out.push({ id: `anchor-${id}`, label, done, text: done ? 'done' : `not done: ${redact(why ?? '', known)}` });

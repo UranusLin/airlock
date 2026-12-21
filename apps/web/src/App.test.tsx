@@ -273,6 +273,71 @@ describe('agent, keyed run', () => {
     expect(ev.textContent).not.toMatch(/uploaded\s*true/);
   });
 
+  it("the opBNB anchor's reason is the answer most of its tries got, not the last try's transport error", () => {
+    render(<App data={keyed()} />);
+    expect(screen.getByTestId('extra-anchor-5611').textContent).toMatch(/exceeds the balance of the account/);
+  });
+
+  it('renders the evidence and identity detail written after the first keyed run: done flags, reasons, deploy and registration links', () => {
+    const anchorTx = '0x' + '11'.repeat(32);
+    const deployTx = '0x' + '22'.repeat(32);
+    const regTx = '0x' + '33'.repeat(32);
+    const dir = fixture((d) =>
+      editJson(d, 'agent.json', (j) => {
+        const ev = j.steps.find((s: any) => s.step === 'evidence');
+        ev.status = 'ok';
+        ev.reason =
+          'anchor on chain 97 done; extras: opBNB anchor not done: no balance on chain 5611; Greenfield upload not done: no balance on Greenfield testnet';
+        ev.tx = anchorTx;
+        ev.calls = [];
+        ev.detail = {
+          sha256: '0x' + 'ab'.repeat(32),
+          bytes: 10,
+          required: 'the anchor on chain 97',
+          anchors: {
+            '97': { done: true, contract: '0x' + 'cd'.repeat(20), tx: anchorTx, deploy_tx: deployTx, reason: null },
+            '5611': { done: false, contract: null, tx: null, deploy_tx: null, reason: 'no balance on chain 5611' },
+          },
+          greenfield: { attempted: false, bucket: 'b', object: 'routing-report.md', uploaded: false, reason: 'no balance on Greenfield testnet' },
+          extras_not_done: ['opBNB anchor not done: no balance on chain 5611'],
+        };
+        const id = j.steps.find((s: any) => s.step === 'identity');
+        id.status = 'ok';
+        id.reason = 'already registered: the registry shows 1 identity for the agent address; no new registration';
+        id.calls = [];
+        id.detail = {
+          registry: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
+          agent_url: 'https://airlock-nym.vercel.app',
+          balance: '1',
+          agent_id: 3326,
+          owner_checked: true,
+          token_uri: 'data:application/json;base64,' + 'A'.repeat(600),
+          registered_tx: regTx,
+        };
+      }),
+    );
+    try {
+      render(<App data={loadRunDir('fixture', dir)} />);
+      const ev = screen.getByTestId('agent-evidence');
+      expect(within(ev).getByTestId('extra-anchor-97').textContent).toMatch(/required: done/);
+      expect(within(ev).getByTestId('extra-anchor-5611').textContent).toMatch(/not done: no balance on chain 5611/);
+      expect(within(ev).getByTestId('extra-greenfield').textContent).toMatch(/not done: no balance on Greenfield testnet/);
+      expect(within(ev).getByTestId('extra-greenfield').textContent).not.toMatch(/wrong/);
+      const evLinks = [...ev.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+      expect(evLinks).toContain(`https://testnet.bscscan.com/tx/${deployTx}`);
+      expect(evLinks).toContain(`https://testnet.bscscan.com/tx/${anchorTx}`);
+      expect(evLinks).toContain(`https://testnet.bscscan.com/address/0x${'cd'.repeat(20)}`);
+      expect(ev.textContent).toContain('extras: opBNB anchor not done');
+      const id = screen.getByTestId('agent-identity');
+      expect(id.textContent).toContain('already registered');
+      expect(id.textContent).toContain('3326');
+      expect([...id.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain(`https://testnet.bscscan.com/tx/${regTx}`);
+      expect(id.textContent).toMatch(/characters in agent\.json/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('Part 4 is said to be time only', () => {
     render(<App data={keyed()} />);
     expect(screen.getByTestId('latency-covers').textContent).toMatch(/time only.*not the agent's own transactions/);
