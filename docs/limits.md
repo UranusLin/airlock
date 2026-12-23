@@ -96,7 +96,8 @@ is.
   with a local patch (`vendor/nym-sdk`, diff in
   `vendor/nym-sdk.airlock.diff`) for a stall in ordered streams that is
   reported upstream as [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400),
-  with a fix in review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416).
+  fixed upstream by [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416)
+  (merged into `develop` on 2026-12-23, not in a crate release yet).
   The patch was written independently with the same idea; Airlock did not
   discover the issue. It skips a gap after 2 s, and the skip has a cost (at
   least 10 of 33 skipped frames arrived later, in the committed diagnosis

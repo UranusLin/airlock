@@ -20,8 +20,9 @@ applies):
 1. src/mixnet/stream/mod.rs (marked "AIRLOCK PATCH")
    Context: Airlock hit a stall on nym-sdk / nym-smolmix 4.0.0 that is
    already reported upstream, https://github.com/nymtech/nym/issues/7400,
-   with a fix in review, https://github.com/nymtech/nym/pull/7416 (opt-in
-   per stream, 1.5 s, set only by IpMixStream). This change is a local
+   and fixed upstream by https://github.com/nymtech/nym/pull/7416 (opt-in
+   per stream, 1.5 s, set only by IpMixStream; merged into develop on
+   2026-12-23, not in a crate release yet). This change is a local
    stop-gap with the same idea, written independently (no code from that
    pull request). It is to be dropped once a nym-sdk release contains the
    upstream fix. Unlike the upstream fix, it applies to every stream.

@@ -15,8 +15,9 @@ license = "Apache-2.0"
 [profile.release]
 strip = true
 
-# nym-sdk 4.0.0 with a local stop-gap for nymtech/nym#7400 (upstream fix in
-# review: nymtech/nym#7416) in vendor/nym-sdk/src/mixnet/stream/mod.rs
+# nym-sdk 4.0.0 with a local stop-gap for nymtech/nym#7400 (upstream fix
+# nymtech/nym#7416 merged into develop on 2026-12-23, not released yet) in
+# vendor/nym-sdk/src/mixnet/stream/mod.rs
 # ("AIRLOCK PATCH"): the stream's reorder buffer skips a gap once a frame has
 # waited 2 s behind it. To be dropped when a release has the upstream fix.
 # See vendor/nym-sdk/NOTICE.airlock and docs/exit.md.

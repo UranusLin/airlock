@@ -395,9 +395,13 @@ handshake while carrying no data.)
 (`MixnetStream`). In nym-sdk 4.0.0 a stream delivers frames strictly in
 order, and the only skip is when 8 MiB are pending. We hit the resulting
 stall on 4.0.0; it is reported upstream as
-https://github.com/nymtech/nym/issues/7400, with a fix in review,
+https://github.com/nymtech/nym/issues/7400. The upstream fix,
 https://github.com/nymtech/nym/pull/7416 (opt-in per stream, 1.5 s, set only
-by `IpMixStream`). In `runs/diag-20261221-152824`: short gaps are common and
+by `IpMixStream`), was merged into `develop` on 2026-12-23 and is not in a
+crate release yet. A Nym maintainer listed two differences from our patch in
+the issue: upstream waits 1.5 s where ours waits 2 s, and upstream checks
+only when a frame arrives, while ours also checks from the router's sweep and
+so can skip a gap on an idle stream. In `runs/diag-20261221-152824`: short gaps are common and
 usually fill in about 0.1 s; in one unpatched run a missing sequence number
 was still missing about 198 s later while reply messages kept arriving.
 

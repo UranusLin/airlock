@@ -508,8 +508,9 @@ the run it was built from.
 
 Airlock uses the Nym mixnet through `nym-smolmix` 4.0.0. On nym-sdk 4.0.0 we
 hit a stall that is already reported upstream as
-[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), with a fix in
-review in [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416). A
+[nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400). The upstream
+fix, [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416), was merged
+into `develop` on 2026-12-23 and is not in a crate release yet. A
 stream delivers frames strictly in order, and the only skip is at 8 MiB
 pending; in one unpatched run a missing sequence number was still missing
 about 198 s later while reply messages kept arriving. Until a release
