@@ -17,7 +17,7 @@ import type { LatencyFile, Manifest } from '../src/files.js';
 import { CAP, FLOWS, median, p95, stats, WANT } from '../src/latency.js';
 import type { FlowResult, Sample } from '../src/latency.js';
 import { flowResults, parseSampler } from '../src/measure.js';
-import { build, markdown } from '../src/render.js';
+import { build, markdown, upstreamFix } from '../src/render.js';
 import type { Inputs } from '../src/render.js';
 import { sourceIpRecord } from '../src/sourceip.js';
 
@@ -588,5 +588,18 @@ describe('latency maths and the sampler output', () => {
     expect(r.find((f) => f.id === 'dns-lookup')?.mixnet).toMatchObject({ successes: 1, complete: true, median_ms: 800 });
     expect(r.find((f) => f.id === 'eth_blockNumber-97')?.mixnet).toMatchObject({ successes: 0, complete: false });
     expect(box.node).toBe('v24.22.1');
+  });
+});
+
+describe('what a report says about the upstream fix', () => {
+  it('keeps the wording of the day for runs before the merge', () => {
+    expect(upstreamFix('20261221-151340')).toMatch(/^fix in review in /);
+    expect(upstreamFix('20261222-235959')).toMatch(/^fix in review in /);
+  });
+  it('says merged, not released, from the day of the merge', () => {
+    for (const id of ['20261223-000000', '20270105-101010']) {
+      expect(upstreamFix(id)).toContain('merged into develop on 2026-12-23');
+      expect(upstreamFix(id)).toContain('not in a crate release yet');
+    }
   });
 });

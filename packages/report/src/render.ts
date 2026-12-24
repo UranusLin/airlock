@@ -414,11 +414,24 @@ const and = (xs: Array<string | number>): string => (xs.length <= 1 ? xs.join(''
 const pct = (a: number, b: number) => (b === 0 ? 'n/a' : `${Math.round((a / b) * 1000) / 10}%`);
 const fmt = (x: number | null, unit = '') => (x === null ? 'n/a' : `${x}${unit}`);
 
+const PR_LINK = '[nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416)';
+
+/**
+ * What a report says about the upstream fix is what was true on the day of its run, so a
+ * committed report re-renders to the same text. The fix was merged into develop on 2026-12-23;
+ * run ids start with the run's date (YYYYMMDD).
+ */
+export function upstreamFix(runId: string): string {
+  return runId.slice(0, 8) < '20261223'
+    ? `fix in review in ${PR_LINK}`
+    : `fixed upstream by ${PR_LINK}, merged into develop on 2026-12-23 and not in a crate release yet`;
+}
+
 export function limits(r: ReportJson): string[] {
   const t = r.bypass.data.timeline;
   const lat = r.latency.data;
   return [
-    `Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([${DIFF_LINK}](../../${DIFF_LINK})); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), fixed upstream by [nymtech/nym#7416](https://github.com/nymtech/nym/pull/7416), merged into develop on 2026-12-23 and not in a crate release yet; the patch is dropped when a release carries the fix`,
+    `Nym SDK patched: nym-sdk 4.0.0 is vendored with a local stop-gap that skips a stalled stream gap after 2 s ([${DIFF_LINK}](../../${DIFF_LINK})); the stall is upstream issue [nymtech/nym#7400](https://github.com/nymtech/nym/issues/7400), ${upstreamFix(r.run_id)}; the patch is dropped when a release carries the fix`,
     `the mixnet is lossy, and a fresh-connect failure rate for the whole path was not measured in this run: exit's own dial through the tunnel (15 s limit) timed out on ${r.connect.connect_timeouts} of ${r.connect.connects} box TCP connections in the ${r.connect.stages.join(' and ')} stage${r.connect.stages.length === 1 ? '' : 's'} (${pct(r.connect.connect_timeouts, r.connect.connects)}; the escape suite's blackholes excluded, they cause timeouts on purpose), but clients can give up first: ${r.connect.client_connect_timeouts.latency_mixnet ?? 'n/a'} latency attempt(s) and ${r.connect.client_connect_timeouts.agent ?? 'n/a'} agent tr(ies) ended in the client's own connect timeout (Node's fetch: 10 s, DNS lookup included), and the latency flows reuse their connections, so few fresh connections were made${r.tries.agent ? `; ${r.tries.agent.failures} of the agent's ${r.tries.agent.attempts} tries failed (${r.tries.agent.timeouts} timed out${r.tries.agent.client_connect ? `, ${r.tries.agent.client_connect} of them by the client's own connect timeout` : ''}), every try recorded in agent.json` : ''}${r.tries.latency_mixnet ? `; ${r.tries.latency_mixnet.failures} of ${r.tries.latency_mixnet.attempts} latency attempts through the mixnet failed (${r.tries.latency_mixnet.timeouts} timed out${r.tries.latency_mixnet.client_connect ? `, ${r.tries.latency_mixnet.client_connect} of them by the client's own connect timeout` : ''}), counted in Part 4` : ''}`,
     ...agentLimits(r),
     ...matchLimits(r),
